@@ -412,13 +412,20 @@ No new secret: `verify-subscription` reuses `APPLE_ISSUER_ID`,
 `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` and `APPLE_BUNDLE_ID`, already set for
 `verify-apple-purchase`.
 
-### Step 2 — Google Play: create the subscription products — STILL TO DO
+### Step 2 — Google Play: create the subscription products — NOT A BLOCKER
+
+> **Moot since the owner switched selling off (confirmed 2026-11-05).**
+> `phase_promos.sales_enabled` has been false since 2026-09-24 and all three
+> rows of `subscription_plans` have `active = false` since 2026-10-21, both
+> set from WEB Admin. The app offers nothing for sale on either platform, so
+> this step blocks no release and must not be reported as one. Do it only if
+> selling is switched back on.
 
 Nothing has been created on Play yet, so on Android every price button
 stays "Sắp mở": `canBuy` requires the STORE to have returned the product,
 and an id typed into WEB Admin cannot light up a button on its own. An AAB
 can be uploaded before this is done — the rest of the app works — but
-nobody can buy a subscription on Android until it is.
+nobody could buy a subscription on Android until it is.
 
 Play Console → the app → **Monetise** → **Subscriptions**.
 
