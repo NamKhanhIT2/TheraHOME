@@ -8,6 +8,7 @@ import { Icon } from '@/components/icons/Icon';
 import { MascotFace, type MascotCue, type MascotMood } from '@/components/home/MascotFace';
 import { NeumorphicBox } from '@/components/home/NeumorphicBox';
 import { useI18n } from '@/lib/i18n';
+import { modalSheet } from '@/lib/tablet';
 
 export interface AssistantBubbleProps {
   onOpenAIChat: () => void;
@@ -301,6 +302,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
+    ...modalSheet,
     padding: 20,
   },
   option: {

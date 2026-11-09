@@ -4,7 +4,7 @@
 // "own" flips to sender_type: 'specialist' and sending posts as the
 // specialist instead of the patient. See CLAUDE.md.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Dimensions, FlatList, Image, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -25,10 +25,10 @@ import { CHAT_FOLLOW_NEW_MESSAGES } from '@/lib/chatListProps';
 const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const COMPOSER_EMOJIS = ['😀', '😂', '🥰', '👍', '🙏', '❤️', '🎉', '💪'];
 const timeOf = (value: string) => new Date(value).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-const { height: WINDOW_HEIGHT } = Dimensions.get('window');
 const CHAT_SESSION_GAP_MS = 30 * 60 * 1000;
 
 export default function AdminChatThreadScreen() {
+  const { height: WINDOW_HEIGHT } = useWindowDimensions();
   const theme = useTheme();
   const { threadId } = useLocalSearchParams<{ threadId: string }>();
   const staffUserId = useSession().session?.user.id;

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Dimensions, FlatList, Image, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
@@ -26,11 +26,11 @@ import { CHAT_FOLLOW_NEW_MESSAGES } from '@/lib/chatListProps';
 const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const TIME_LOCALE: Record<string, string> = { vi: 'vi-VN', en: 'en-GB', ms: 'ms-MY' };
 const timeOf = (value: string) => new Date(value).toLocaleTimeString(TIME_LOCALE[useAppStore.getState().language] ?? 'vi-VN', { hour: '2-digit', minute: '2-digit' });
-const { height: WINDOW_HEIGHT } = Dimensions.get('window');
 const CHAT_SESSION_GAP_MS = 30 * 60 * 1000;
 const SPECIALIST_IMAGE = require('../../assets/therahome-specialist.png');
 
 export default function HumanChatScreen() {
+  const { height: WINDOW_HEIGHT } = useWindowDimensions();
   const theme = useTheme();
   const { t } = useI18n();
   const userId = useSession().session?.user.id;

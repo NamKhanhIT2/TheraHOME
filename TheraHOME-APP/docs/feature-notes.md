@@ -9096,3 +9096,132 @@ Riêng đường `user_banned` vẫn chưa nhìn thấy tận mắt: muốn th�
 tạm một tài khoản, mà ghi vào `auth.users` vẫn bị bộ phân loại chặn. Chủ máy
 ban một tài khoản QA trên dashboard (Authentication → Users → Ban user) là
 kiểm được trong vài giây.
+
+## 2026-11-09 — iPad: một cột canh giữa, không phải "bật cờ là xong"
+
+`ios.supportsTablet` vẫn là `false` từ đầu, nên App Store xếp app là
+iPhone-only và iPad chạy nó trong khung iPhone thu nhỏ. Bật cờ lên chỉ đổi
+một chuyện: app được cấp trọn 820–1032pt bề ngang, và **không có chỗ nào
+trong code biết làm gì với nó**. Toàn bộ layout vẽ cho ~390pt.
+
+Cách đã chọn: **nền tràn máy, nội dung giữ trong một cột**
+(`src/lib/tablet.ts`). Màn rộng ≥ `TABLET_MIN_WIDTH` (700) thì nội dung rộng
+tối đa `CONTENT_MAX_WIDTH` (600) và canh giữa; dưới ngưỡng đó `contentWidth`
+chính là bề ngang cửa sổ và `gutter` bằng 0, nên **mọi style trên điện thoại
+cho ra đúng giá trị cũ** — không cần kiểm tra lại máy nhỏ.
+
+Lý do chọn cột thay vì dựng lại hai cột: các luật trong
+`docs/home-ui-rules.md` (mask dissolve theo pixel, đường cong mờ theo tâm
+hàng, stack 14pt, thanh kính nổi) đều là tỉ lệ đo trên một màn điện thoại.
+Trong cột 600pt chúng vẫn đo trên đúng những con số đó. Trải ra 820pt thì
+chúng không hỏng — chúng mất ý nghĩa.
+
+Áp ở đâu:
+- `ScreenContainer` — một chỗ sửa, hơn 20 màn ngoài tabs (Hồ sơ, Thông báo,
+  Chat, Onboarding, Day, Quiz…) có cột. Điện thoại không sinh thêm view nào.
+- Home — ảnh hero + gradient trời vẫn full-bleed; chỉ stack cuộn và header
+  vào cột (header là `position:absolute left/right 0`, nên nó cộng `gutter`
+  vào `paddingHorizontal` chứ không đổi cha).
+- `HomeGlassNav` — `left/right: 14 + gutter`, nếu không 5 tab nằm cách nhau
+  cả gang tay.
+- Cửa hàng — pager và ảnh giữ full-bleed, chỉ panel chữ cộng `gutter` vào
+  padding.
+- Lộ trình, Cộng đồng — `columnStyle` trên `contentContainerStyle`.
+
+**Ba chỗ `Dimensions.get('window')` ở cấp module** (`app/chat/human.tsx`,
+`app/chat/admin-thread/[threadId].tsx`, `app/(tabs)/community/index.tsx`) đã
+chuyển sang `useWindowDimensions`. Giá trị cấp module chốt một lần lúc app
+khởi động: trên điện thoại không ai thấy, trên iPad xoay máy hoặc vào Split
+View là nó sai vĩnh viễn tới khi kill app. `maskStops` của Cộng đồng vì thế
+phải thêm `WINDOW_HEIGHT` vào deps.
+
+`requireFullScreen: true` đi kèm `supportsTablet`: app vẫn khoá dọc, nên
+phải từ chối multitasking, nếu không iPad bắt buộc hỗ trợ cả 4 hướng. **Cho
+xoay ngang là một quyết định riêng chưa làm** — nó kéo theo thiết kế trạng
+thái ngang cho từng màn, và Split View thì cửa sổ có thể hẹp hơn cả iPhone.
+
+Kiểm trên **iPad Air 11-inch (M3)** — đúng máy App Review dùng khi từ chối
+1.0.3 (50) ngày 2026-11-04 — bản Release simulator: Home, Lộ trình, Cửa hàng,
+Cộng đồng, Hồ sơ, và Hồ sơ → Apple Health.
+
+**Màn Apple Health hiện đầy đủ trên iPad**, nêu tên HealthKit, liệt kê 4 mục
+đọc, nói rõ app không ghi gì — tức là thứ đã làm bản 1.0.3 (50) bị từ chối
+giờ reviewer nhìn thấy được. Nhưng **simulator iPad không tái hiện đúng cảnh
+của reviewer**: ở đó `isHealthDataAvailable()` trả về `true`, nên trạng thái
+hiện "Đã kết nối, hôm nay chưa có số liệu", trong khi iPad thật không có app
+Sức khoẻ và sẽ ra `unsupported`. Nhánh `unsupported` chỉ kiểm được trên máy
+thật hoặc bằng cách tạm ép `supported = false` trong `useHealthActivity`.
+
+Android cũng cần đúng việc này nhưng chưa làm — tablet Android cài được từ
+trước nên nó đang hỏng sẵn, chỉ là chưa ai dùng.
+
+**Hai chỗ phải sửa sau khi nhìn bản thật trên iPad** (cùng ngày, owner xem
+màn hình):
+
+1. *Trang chủ, chữ đè lên người.* Không phải chữ sai chỗ — là kiểu cắt ảnh
+   đổi hành vi. Ảnh hero 941×1672 (tỉ lệ 0,563) rộng hơn mọi tỉ lệ điện
+   thoại, nên trên điện thoại `Math.max` luôn chọn cạnh CHIỀU CAO: ảnh cao
+   đúng bằng khung, khung hình y hệt thiết kế. iPad 820×1180 đủ rộng để
+   chiều NGANG thắng, ảnh cao hơn khung ~217pt, và toàn bộ phần dư treo
+   xuống dưới vì `styles.photo` neo `top: -60` — đẩy người mẫu xuống đúng
+   chỗ "NGÀY n/N" ngồi. Sửa: chia đôi phần dư (`top: -60 - overflow / 2`),
+   tức `object-position: 50% 50%` thay cho `50% 0%`. Trên mọi điện thoại
+   `overflow` bằng 0 nên biểu thức cho ra đúng -60 như cũ.
+
+2. *Lộ trình, hố trống bằng bàn tay.* Chính là `listSpacer` — khoảng đệm cố
+   ý đẩy danh sách ngày xuống dưới nếp gấp (2026-10-28). Phép đo "phần còn
+   lại của vùng nhìn thấy sau lịch và thẻ hôm nay" ngầm giả định nội dung
+   rộng bằng màn hình; trên tablet cột vẫn rộng như điện thoại còn màn hình
+   thì không, nên phần còn lại phình ra ~314pt. Sửa: **chỉ trên tablet**
+   chặn khoảng đệm ở `TABLET_LIST_GAP` (16pt). Luật nếp gấp trên điện thoại
+   không đổi. Hệ quả có chủ ý: trên iPad tiêu đề giai đoạn đầu ló ra — đúng
+   thứ luật 2026-10-28 cấm, nhưng owner yêu cầu lấp chỗ trống và trên màn
+   này cái ló ra chính là lời mời cuộn mà cái hố đã không làm được.
+
+**Ba chỉnh dọc nữa trên Home, chỉ cho tablet** (owner xem bản thật, cùng
+ngày). Đặt tên hằng số ngay cạnh các số đo hero trong `app/(tabs)/home.tsx`:
+
+- `TABLET_HEADER_DROP = 16` (hàng header rời mép) và `TABLET_HEADER_EXTRA =
+  40` (cộng vào `headerHeight`, tức khoảng hở header ↔ hàng 4 ô tròn rộng
+  thêm 24). **Nguyên nhân gốc:** thanh trạng thái iPad cao 24pt còn iPhone
+  đời mới ~60, nên mọi thứ ở trên bị dồn sát mép. Lưu ý `heroGapWanted` trừ
+  đi `headerHeight`, nên tăng nó KHÔNG đẩy khối ngày xuống — khối ngày neo
+  theo tỉ lệ bức ảnh.
+- `TABLET_COPY_DROP = 40` cộng vào `heroCopyTop`: "NGÀY n/N" vẫn chạm bàn
+  chân người mẫu sau khi sửa khung ảnh, vì ảnh trên iPad cắt theo cạnh ngang
+  nên tỉ lệ `DAY_BLOCK_RATIO` không còn đặt số vào đúng chỗ nó từng đặt.
+- `TABLET_CARDS_EXTRA = 100` cộng vào `styles.cards.paddingTop`. Con số 140
+  cũ được chọn năm 2026-10-24 để thẻ đầu tiên **không ló lên trên mask đáy
+  khi đứng yên**; trên iPad `heroGapWanted` (384) nhỏ hơn `heroGapRoom`
+  (534) nên hero dừng sớm ~150pt và phần chú thích biểu đồ đau ló ra. Cộng
+  lại chỗ thiếu thì iPad hành xử như điện thoại.
+
+**Vùng chạm: đã rà, không phải nâng gì.** Nút header 50×50, MetricCircle 64
+(Pressable 72), nút "Bắt đầu" ~46, tab nav cao 50 × rộng ~126, núm nước
+`hitSlop` 10, nút đổi khoảng ngày `minHeight: 40` + `hitSlop` 8 = 56 — đều
+≥ 44pt. Những thứ nhỏ hơn (logo 22, tick 15 trên `GlassArticleCard`) là hình
+trang trí. Và 1pt trên iPad bằng 1pt trên iPhone về kích thước vật lý: vì
+cột giữ tỉ lệ điện thoại nên nút trên iPad to đúng bằng trên iPhone, chỉ
+trông nhỏ hơn vì màn hình quanh nó rộng.
+
+**Quét các màn còn lại trên iPad, và lỗ hổng của `ScreenContainer`.** Đi hết
+Thông báo, Chỉnh sửa hồ sơ, Cài đặt thông báo, Chi tiết ngày, Chat AI, Chi
+tiết bài viết — đều nằm đúng trong cột. Nhưng bảng chọn "Bạn muốn trò chuyện
+với ai?" trải hết 820pt trong khi màn phía sau rộng 600pt.
+
+**Vì sao:** `<Modal>` của React Native vẽ ở gốc cây ứng dụng, **bên ngoài**
+cột mà `ScreenContainer` dựng. Nên mọi bảng trượt trong Modal đều thoát khỏi
+cột, không riêng cái này. Rà cả repo thấy 7 chỗ: `AssistantBubble`,
+`StoreCartModal`, `OrderFormModal`, `IncomingCallSheet` (màn cuộc gọi đến),
+`CheckInSheet`, `MemberStreakSheet`, bảng thao tác trong
+`app/community/[postId].tsx`.
+
+**Sửa:** `modalSheet` trong `src/lib/tablet.ts` — `width: '100%'`,
+`maxWidth: CONTENT_MAX_WIDTH`, `alignSelf: 'center'` — spread vào style của
+từng bảng. Không bọc `isTablet`: trên điện thoại `maxWidth` rộng hơn mọi màn
+nên nó không bao giờ ràng buộc, và như thế thì chỗ nào thêm bảng trượt mới
+cũng chỉ cần spread một dòng. Đã kiểm lại bảng chọn trợ lý và giỏ hàng trên
+iPad Air 11-inch (M3): cả hai giờ rộng 600pt, canh giữa, thẳng hàng với cột.
+
+**Chưa kiểm được bằng mắt:** `IncomingCallSheet` (phải có cuộc gọi thật) và
+màn tập cùng chuyên viên (camera chấm động tác không chạy trên simulator).

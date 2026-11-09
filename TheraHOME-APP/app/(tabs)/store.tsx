@@ -6,6 +6,7 @@ import Reanimated, { runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSha
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { storeColors, useTheme } from '@/theme';
+import { useTabletLayout } from '@/lib/tablet';
 import { HomeGlassNav, NAV_BODY_HEIGHT, navBottomOffset } from '@/components/home/HomeGlassNav';
 import { HomeMascot } from '@/components/home/HomeMascot';
 import { VerticalGradient } from '@/components/home/VerticalGradient';
@@ -135,6 +136,9 @@ export default function StoreScreen() {
   const focusFadeStyle = useTabFocusFade();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  // The pager and its photograph stay full-bleed — only the words below
+  // them are held to the column, or a product name runs the width of an iPad.
+  const { gutter } = useTabletLayout();
   const available = height - insets.top;
   // A third of the screen for the photo left the longest product — two-line
   // name, description, member card — scrolling its own panel. The photo
@@ -256,7 +260,7 @@ export default function StoreScreen() {
 
               <Dots count={products.length} active={index} />
 
-              <View style={[styles.panel, { backgroundColor: storeColors.panel, paddingBottom: navClearance }]}>
+              <View style={[styles.panel, { backgroundColor: storeColors.panel, paddingBottom: navClearance, paddingHorizontal: 24 + gutter }]}>
                 {/* Fixed furniture; only the words inside cross-fade.
                     The copy scrolls rather than pushing: a product with a
                     two-line name AND a description AND a member card is

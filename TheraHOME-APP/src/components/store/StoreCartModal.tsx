@@ -8,6 +8,7 @@ import { useI18n } from '@/lib/i18n';
 import { formatStorePrice, storePrice } from '@/lib/storePricing';
 import type { StoreItemRow } from '@/hooks/useStore';
 import type { StoreMarket } from '@/hooks/useMarket';
+import { modalSheet } from '@/lib/tablet';
 
 interface StoreCartModalProps {
   visible: boolean;
@@ -109,7 +110,7 @@ export function StoreCartModal({ visible, items, market, onClose, onOrder, onRem
 
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
-  sheet: { maxHeight: '78%', borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1, overflow: 'hidden', shadowColor: homeGlassColors.shadow, shadowOffset: { width: 0, height: -8 }, shadowOpacity: 0.42, shadowRadius: 24, elevation: 20 },
+  sheet: { ...modalSheet, maxHeight: '78%', borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1, overflow: 'hidden', shadowColor: homeGlassColors.shadow, shadowOffset: { width: 0, height: -8 }, shadowOpacity: 0.42, shadowRadius: 24, elevation: 20 },
   handle: { width: 42, height: 4, borderRadius: 2, backgroundColor: homeGlassColors.hairlineNav, alignSelf: 'center', marginTop: 10 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 14, paddingBottom: 14 },
   headerCopy: { flex: 1 },

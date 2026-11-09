@@ -5,6 +5,7 @@ import { Icon } from '@/components/icons/Icon';
 import { RemoteImage } from '@/components/ui/RemoteImage';
 import { useI18n } from '@/lib/i18n';
 import type { CommunityHighlightRow } from '@/hooks/useCommunity';
+import { modalSheet } from '@/lib/tablet';
 
 export interface MemberStreakSheetProps {
   member: (CommunityHighlightRow & { rank: number }) | null;
@@ -91,6 +92,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(8,6,16,0.6)',
   },
   sheet: {
+    ...modalSheet,
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
     borderWidth: 1,

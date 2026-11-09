@@ -3,6 +3,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { homeGlassColors, useTheme } from '@/theme';
+import { useTabletLayout } from '@/lib/tablet';
 
 export interface ScreenContainerProps {
   children: React.ReactNode;
@@ -17,6 +18,11 @@ export interface ScreenContainerProps {
 /** Safe-area + `theme.colors.bgApp` background wrapper used by every screen. */
 export function ScreenContainer({ children, style, edges, tone = 'app' }: ScreenContainerProps) {
   const theme = useTheme();
+  // Every screen that goes through here gets the tablet column for free —
+  // the background still fills the device, the content does not spread
+  // across it. A phone renders `children` with no extra view at all, so
+  // nothing about an existing layout moves. See src/lib/tablet.ts.
+  const { isTablet, contentWidth } = useTabletLayout();
   return (
     <SafeAreaView
       edges={edges ?? ['top', 'bottom']}
@@ -41,7 +47,11 @@ export function ScreenContainer({ children, style, edges, tone = 'app' }: Screen
        * `children` mount, so a screen that declares its own <StatusBar>
        * inside still wins. */}
       <StatusBar style={tone === 'app' && !theme.dark ? 'dark' : 'light'} />
-      {children}
+      {isTablet ? (
+        <View style={[styles.column, { width: contentWidth }]}>{children}</View>
+      ) : (
+        children
+      )}
     </SafeAreaView>
   );
 }
@@ -49,6 +59,10 @@ export function ScreenContainer({ children, style, edges, tone = 'app' }: Screen
 const styles = StyleSheet.create({
   base: {
     flex: 1,
+  },
+  column: {
+    flex: 1,
+    alignSelf: 'center',
   },
 });
 

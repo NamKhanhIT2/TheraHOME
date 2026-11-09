@@ -5,6 +5,7 @@ import { Icon } from '@/components/icons/Icon';
 import { useI18n } from '@/lib/i18n';
 import { hapticConfirm } from '@/lib/haptics';
 import type { CheckInMood, DailyCheckIn } from '@/hooks/useCommunity';
+import { modalSheet } from '@/lib/tablet';
 
 const MOODS: { key: CheckInMood; emoji: string; label: 'moodEasy' | 'moodNormal' | 'moodHard' }[] = [
   { key: 'easy', emoji: '😊', label: 'moodEasy' },
@@ -172,6 +173,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(8,6,16,0.6)',
   },
   sheet: {
+    ...modalSheet,
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
     borderWidth: 1,

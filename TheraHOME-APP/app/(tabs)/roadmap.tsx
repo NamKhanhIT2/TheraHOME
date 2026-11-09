@@ -4,6 +4,7 @@ import MaskedView from '@react-native-masked-view/masked-view';
 import { router, useFocusEffect } from 'expo-router';
 import Reanimated, { FadeOut } from 'react-native-reanimated';
 import { homeGlassColors, useTheme } from '@/theme';
+import { columnStyle, useTabletLayout } from '@/lib/tablet';
 import { useSession } from '@/hooks/useSession';
 import { useProfile } from '@/hooks/useProfile';
 import { useActivatedPrograms, useCatalogProgramDays, useDefaultProductId, useProducts, useRoadmapProducts, type DayRow } from '@/hooks/usePrograms';
@@ -51,11 +52,15 @@ const ROADMAP_STOPS = [
  * this is a constant rather than a column that would always hold 10. */
 const SESSION_MINUTES = 10;
 
+/** What is left between the "today" card and the day list on a tablet. */
+const TABLET_LIST_GAP = 16;
+
 export default function RoadmapScreen() {
   const theme = useTheme();
   const { t, language } = useI18n();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
+  const tablet = useTabletLayout();
   // Nothing may show through the floating bar — the same rule, and the same
   // mechanism, as Home (docs/home-ui-rules.md).
   const maskStops = useMemo(() => {
@@ -342,8 +347,17 @@ export default function RoadmapScreen() {
     // The scroll view's own visible height: the screen, less the status
     // bar, less the floating bar and the gap it sits in.
     const visible = windowHeight - insets.top - (navBottomOffset(insets.bottom) + 72);
-    return Math.max(0, visible - (contentTop + todayCardBottom));
-  }, [todayCardBottom, contentTop, windowHeight, insets.top, insets.bottom]);
+    const toFold = Math.max(0, visible - (contentTop + todayCardBottom));
+    // The fold rule (owner, 2026-10-28) assumes the content is as wide as
+    // the screen is: on a phone the calendar and the card nearly fill the
+    // visible area, so what is left is a thin strip. On a tablet the column
+    // stays phone-width while the screen does not, so the same subtraction
+    // leaves a hand-sized hole and the screen reads as broken (owner,
+    // 2026-11-09: "khoảng trống thừa lớn"). There the list simply follows
+    // the card, and the first phase header shows — which is the invitation
+    // to scroll that the hole was failing to be.
+    return tablet.isTablet ? Math.min(toFold, TABLET_LIST_GAP) : toFold;
+  }, [todayCardBottom, contentTop, windowHeight, insets.top, insets.bottom, tablet.isTablet]);
 
   /** Walks with the day list below, so a phase header is drawn once. Reset
    * on every render, which is exactly the scope it is read in. */
@@ -375,7 +389,7 @@ export default function RoadmapScreen() {
           explicit request); same pattern as the chat screens. */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView
-        contentContainerStyle={[styles.scrollBody, { paddingBottom: navBottomOffset(insets.bottom) + 96 }]}
+        contentContainerStyle={[styles.scrollBody, columnStyle(tablet), { paddingBottom: navBottomOffset(insets.bottom) + 96 }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >

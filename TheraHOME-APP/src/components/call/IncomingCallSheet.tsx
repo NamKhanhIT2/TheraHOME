@@ -24,6 +24,7 @@ import { useRingtone } from '@/hooks/useRingtone';
 import { dismissCall, isCallDismissed, isSystemRinging, subscribeSystemRinging, wasAnsweredHere } from '@/lib/callkeep';
 import { useAnswerCall, useCallTerminator, useCallerProfile, useIncomingCall } from '@/hooks/useCalls';
 import { useI18n } from '@/lib/i18n';
+import { modalSheet } from '@/lib/tablet';
 
 export function IncomingCallSheet({ enabled, userId, isStaff }: {
   enabled: boolean;
@@ -172,7 +173,7 @@ function Action({ color, icon, label, onPress, disabled }: {
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },
-  card: { width: '100%', borderRadius: 28, paddingVertical: 28, paddingHorizontal: 24, alignItems: 'center', gap: 10 },
+  card: { ...modalSheet, borderRadius: 28, paddingVertical: 28, paddingHorizontal: 24, alignItems: 'center', gap: 10 },
   brandAvatar: { width: 76, height: 76, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', gap: 48, marginTop: 14, marginBottom: 6 },
   actionWrap: { alignItems: 'center', gap: 7 },

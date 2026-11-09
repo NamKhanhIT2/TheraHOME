@@ -4,6 +4,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { homeGlassColors } from '@/theme';
 import { Icon } from '@/components/icons/Icon';
+import { useTabletLayout } from '@/lib/tablet';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
 import { hapticSelect } from '@/lib/haptics';
 import { NeumorphicBox } from './NeumorphicBox';
@@ -123,9 +124,12 @@ export function HomeGlassNav({ active, onNavigate, trailing }: HomeGlassNavProps
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const bottom = navBottomOffset(insets.bottom);
+  // On a tablet the bar follows the content column instead of spanning the
+  // device, or its five tabs end up a hand's width apart. See src/lib/tablet.ts.
+  const { gutter } = useTabletLayout();
 
   return (
-    <View style={[styles.wrap, { bottom }]} pointerEvents="box-none">
+    <View style={[styles.wrap, { bottom, left: 14 + gutter, right: 14 + gutter }]} pointerEvents="box-none">
       {/* The ground the bar is cast from, blended into the screen rather
           than laid on it as a block: the same colour, fading out upward. A
           raised surface needs something of its own kind underneath or the

@@ -18,6 +18,7 @@ import { useI18n } from '@/lib/i18n';
 import { formatStorePrice, storePrice } from '@/lib/storePricing';
 import { usePlaceStoreOrder, type StoreItemRow } from '@/hooks/useStore';
 import type { StoreMarket } from '@/hooks/useMarket';
+import { modalSheet } from '@/lib/tablet';
 
 interface OrderFormModalProps {
   product: StoreItemRow | null;
@@ -310,6 +311,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   keyboard: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
+    ...modalSheet,
     maxHeight: '92%',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,

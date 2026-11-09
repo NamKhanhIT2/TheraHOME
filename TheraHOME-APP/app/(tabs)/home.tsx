@@ -22,6 +22,7 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { useQueryClient } from '@tanstack/react-query';
 import { homeGlassColors, useTheme } from '@/theme';
+import { columnStyle, useTabletLayout } from '@/lib/tablet';
 import { useTabFocusFade } from '@/hooks/useTabFocusFade';
 import { usePopOnChange } from '@/hooks/usePopOnChange';
 import { TransitionText } from '@/components/motion/TransitionText';
@@ -123,6 +124,29 @@ const DAY_BLOCK_RATIO = 499 / 956;
  * gap above it has to know where it ends — see `heroGap`. */
 const HERO_COPY_H = 237;
 
+/* --- tablet-only vertical corrections (owner, 2026-11-09, looking at an
+   iPad Air 11-inch) -------------------------------------------------------
+   A tablet's status bar is 24pt where a modern iPhone's is ~60, so every
+   piece of top furniture starts that much nearer the edge, and on a screen
+   this large the header and the metric row read as stuck together. These
+   are measured in points, not scaled: a point is the same physical size on
+   both devices, so the aim is the gap a phone already has, not a bigger one. */
+
+/** The fixed header row itself, down off the status bar. */
+const TABLET_HEADER_DROP = 16;
+/** What the scrolling stack starts below the header — the rest of this is
+ *  the gap between the header's buttons and the four metric circles. */
+const TABLET_HEADER_EXTRA = 40;
+/** The day numeral and the lines under it, clear of the figure's feet.
+ *  `heroGapWanted` is anchored to the photograph's own ratio, so it cannot
+ *  do this on its own: the photograph is cropped differently here. */
+const TABLET_COPY_DROP = 40;
+/** The hero stops short of the bottom mask on a tablet — `heroGapWanted`
+ *  asks for less than `heroGapRoom` offers — and 140 is no longer enough to
+ *  keep the first card under it. Peeking at rest is what the 140 was chosen
+ *  to prevent (2026-10-24); on the iPad the chart's legend was showing. */
+const TABLET_CARDS_EXTRA = 100;
+
 /**
  * There used to be a live `expo-blur` BlurView here, fading in over the hero
  * so the metrics, the gauge and the day counter blurred as they scrolled
@@ -221,6 +245,7 @@ export default function HomeScreen() {
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const tablet = useTabletLayout();
   // Reanimated, not RN's Animated. Both can drive this off the native side,
   // but RN's updates its nodes from the scroll event in its own display-link
   // pass — after the scroll view has already drawn that frame — so every
@@ -431,11 +456,21 @@ export default function HomeScreen() {
   // photo is scaled to cover that and centred horizontally — which lands its
   // top edge where `object-position: 50% 0%` would.
   const photoBoxHeight = windowHeight + 60;
+  // The photograph stays full-bleed; only the content column narrows.
   const photoScale = Math.max(windowWidth / HERO_PHOTO_W, photoBoxHeight / HERO_PHOTO_H);
   const photoWidth = HERO_PHOTO_W * photoScale;
   const photoHeight = HERO_PHOTO_H * photoScale;
+  // On every phone the crop is height-driven — the photo is exactly as tall
+  // as the box, so this is 0 and the framing is untouched. A tablet is wide
+  // enough that the crop becomes WIDTH-driven: the photo then overflows the
+  // box downward, and hanging all of that overflow below the fold drops the
+  // subject onto the day numeral and the line under it (owner, 2026-11-09:
+  // "chữ đang đè lên người"). Centring the overflow is `object-position:
+  // 50% 50%` — it puts her back between the arc and the text.
+  const photoOverflow = Math.max(0, photoHeight - photoBoxHeight);
   const photoGeometry = {
     left: (windowWidth - photoWidth) / 2,
+    top: -60 - photoOverflow / 2,
     width: photoWidth,
     height: photoHeight,
   };
@@ -499,7 +534,7 @@ export default function HomeScreen() {
     opacity: interpolate(scrollY.value, [0, HERO_FADE * 0.42], [0, 1], Extrapolation.CLAMP),
   }));
 
-  const headerHeight = insets.top + 70;
+  const headerHeight = insets.top + 70 + (tablet.isTablet ? TABLET_HEADER_EXTRA : 0);
   // Where the floating nav's top edge sits above the bottom of the screen —
   // HomeGlassNav's own offset plus its 60pt body (50pt pill + 5pt padding
   // either side). Content must be fully hidden by the time it reaches here.
@@ -519,7 +554,7 @@ export default function HomeScreen() {
   const heroGapRoom = tabTop - MASK_BOTTOM_RAMP - 8 - headerHeight - HERO_FIXED_H - HERO_COPY_H;
   const heroGap = Math.max(48, Math.min(heroGapWanted, heroGapRoom));
   const gaugeGap = Math.round((heroGap * GAUGE_GAP_REF) / HERO_GAP_REF);
-  const heroCopyTop = heroGap - gaugeGap;
+  const heroCopyTop = heroGap - gaugeGap + (tablet.isTablet ? TABLET_COPY_DROP : 0);
   // Alpha, not colour: these are the mask's own transparency. The dissolve
   // sits just ABOVE the header's lower edge, so content is still at full
   // strength everywhere it has open space, and loses itself in the band the
@@ -728,6 +763,7 @@ export default function HomeScreen() {
         >
           <View
             ref={contentRef}
+            style={columnStyle(tablet)}
             onLayout={(event) => {
               const next = Math.round(event.nativeEvent.layout.height);
               if (next === contentHeight.current) return;
@@ -913,7 +949,7 @@ export default function HomeScreen() {
               scroll the button was still on screen, still drawn, and every
               tap on it landed on empty padding instead (owner, 2026-11-03).
               The cards themselves still take their own taps. */}
-          <FadeGroup style={styles.cards} pointerEvents="box-none">
+          <FadeGroup style={[styles.cards, tablet.isTablet ? { paddingTop: 140 + TABLET_CARDS_EXTRA } : null]} pointerEvents="box-none">
             {/* Each of these reveals its own rows — a card is too big a
                 unit for an edge effect, and the owner wants the pieces to
                 arrive in order rather than as one slab. */}
@@ -994,7 +1030,7 @@ export default function HomeScreen() {
       </Reanimated.View>
 
       {/* Header sits above the scroll view so it stays put. */}
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
+      <View style={[styles.header, { paddingTop: insets.top + 8 + (tablet.isTablet ? TABLET_HEADER_DROP : 0), paddingHorizontal: 18 + tablet.gutter }]} pointerEvents="box-none">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('profile')}

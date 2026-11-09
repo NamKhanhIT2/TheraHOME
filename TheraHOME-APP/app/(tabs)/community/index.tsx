@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Dimensions, FlatList, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type ViewToken } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewToken } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Reanimated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useTheme, homeGlassColors } from '@/theme';
+import { columnStyle, useTabletLayout } from '@/lib/tablet';
 import { useSession } from '@/hooks/useSession';
 import { useProfile } from '@/hooks/useProfile';
 import {
@@ -80,7 +81,6 @@ const FEED_STOPS = [
   { offset: 1, color: homeGlassColors.purpleSky[2] },
 ];
 
-const { width: WINDOW_WIDTH, height: WINDOW_HEIGHT } = Dimensions.get('window');
 
 function FeedSkeleton() {
   return (
@@ -164,6 +164,8 @@ function ChallengeBanner({ userId, onShareCompletion, onDismiss }: { userId: str
 }
 
 export default function CommunityScreen() {
+  const { width: WINDOW_WIDTH, height: WINDOW_HEIGHT } = useWindowDimensions();
+  const tablet = useTabletLayout();
   const theme = useTheme();
   // Modals draw under the Android navigation bar (edge-to-edge), so the
   // report sheet keeps the bottom inset clear — same as AssistantBubble.
@@ -235,7 +237,7 @@ export default function CommunityScreen() {
       { offset: at(navTop + 14), color: c, opacity: 0 },
       { offset: 1, color: c, opacity: 0 },
     ];
-  }, [insets.bottom, insets.top]);
+  }, [WINDOW_HEIGHT, insets.bottom, insets.top]);
   const [showShare, setShowShare] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [showChallenge, setShowChallenge] = useState(true);
@@ -709,7 +711,7 @@ export default function CommunityScreen() {
         extraData={listExtraData}
         keyExtractor={(p) => p.id}
         renderItem={renderPost}
-        contentContainerStyle={styles.scrollBody}
+        contentContainerStyle={[styles.scrollBody, columnStyle(tablet)]}
         viewabilityConfig={viewabilityConfigRef.current}
         onViewableItemsChanged={onViewableItemsChangedRef.current}
         initialNumToRender={3}
