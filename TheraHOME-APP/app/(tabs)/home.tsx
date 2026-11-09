@@ -141,11 +141,8 @@ const TABLET_HEADER_EXTRA = 40;
  *  `heroGapWanted` is anchored to the photograph's own ratio, so it cannot
  *  do this on its own: the photograph is cropped differently here. */
 const TABLET_COPY_DROP = 40;
-/** The hero stops short of the bottom mask on a tablet — `heroGapWanted`
- *  asks for less than `heroGapRoom` offers — and 140 is no longer enough to
- *  keep the first card under it. Peeking at rest is what the 140 was chosen
- *  to prevent (2026-10-24); on the iPad the chart's legend was showing. */
-const TABLET_CARDS_EXTRA = 100;
+/** What the card stack opens with on a phone — see `styles.cards`. */
+const CARDS_TOP = 140;
 
 /**
  * There used to be a live `expo-blur` BlurView here, fading in over the hero
@@ -555,6 +552,15 @@ export default function HomeScreen() {
   const heroGap = Math.max(48, Math.min(heroGapWanted, heroGapRoom));
   const gaugeGap = Math.round((heroGap * GAUGE_GAP_REF) / HERO_GAP_REF);
   const heroCopyTop = heroGap - gaugeGap + (tablet.isTablet ? TABLET_COPY_DROP : 0);
+  // How far the hero stops ABOVE the bottom mask, and therefore how much the
+  // card stack has to add to `CARDS_TOP` to stay under it. On a phone
+  // `heroGapWanted` all but fills `heroGapRoom`, so what is left is a thin
+  // strip the 140 already covers. A tablet asks for a fraction of the room it
+  // is given — and the fraction grows with the screen, from 87pt on an iPad
+  // mini to 203 on a 13-inch — so no constant can be right for all of them.
+  // A fixed 100 was: it held on the mini, and left the chart's legend showing
+  // on everything from the 11-inch up. Measure it instead.
+  const cardsTop = CARDS_TOP + (tablet.isTablet ? Math.max(0, heroGapRoom - heroGap - TABLET_COPY_DROP) : 0);
   // Alpha, not colour: these are the mask's own transparency. The dissolve
   // sits just ABOVE the header's lower edge, so content is still at full
   // strength everywhere it has open space, and loses itself in the band the
@@ -949,7 +955,7 @@ export default function HomeScreen() {
               scroll the button was still on screen, still drawn, and every
               tap on it landed on empty padding instead (owner, 2026-11-03).
               The cards themselves still take their own taps. */}
-          <FadeGroup style={[styles.cards, tablet.isTablet ? { paddingTop: 140 + TABLET_CARDS_EXTRA } : null]} pointerEvents="box-none">
+          <FadeGroup style={[styles.cards, { paddingTop: cardsTop }]} pointerEvents="box-none">
             {/* Each of these reveals its own rows — a card is too big a
                 unit for an edge effect, and the owner wants the pieces to
                 arrive in order rather than as one slab. */}
@@ -1226,7 +1232,7 @@ const styles = StyleSheet.create({
     // scroll position where the hero has already blurred away — the owner
     // wanted it entering view by then (2026-10-24). 140 brings it up without
     // letting it peek above the bottom mask at rest.
-    paddingTop: 140,
+    paddingTop: CARDS_TOP,
     paddingHorizontal: 14,
     gap: GLASS_CARD_GAP,
   },

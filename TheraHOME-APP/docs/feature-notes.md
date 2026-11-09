@@ -9225,3 +9225,20 @@ iPad Air 11-inch (M3): cả hai giờ rộng 600pt, canh giữa, thẳng hàng v
 
 **Chưa kiểm được bằng mắt:** `IncomingCallSheet` (phải có cuộc gọi thật) và
 màn tập cùng chuyên viên (camera chấm động tác không chạy trên simulator).
+
+**`TABLET_CARDS_EXTRA = 100` là một hằng số sai, và nó đã lọt qua bài kiểm
+bằng mắt.** Con số đó do đo trên đúng một máy (iPad Air 11-inch) rồi chọn;
+tính lại cho từng cỡ thì phần hở hero phải bù là 87pt ở iPad mini, 110 ở Air
+11, 124 ở Pro 11, 199 ở Air 13, 203 ở Pro 13 — **lớn dần theo màn hình**, vì
+`heroGapWanted` neo theo tỉ lệ bức ảnh còn `heroGapRoom` lớn theo chiều cao
+máy. 100 chỉ đủ cho mini. Ngay trên chính máy đã kiểm nó cũng thiếu 10pt,
+nhưng dải mask đáy che mất nên ảnh chụp trông vẫn đúng — **ảnh chụp không
+chứng minh được một con số**.
+
+Thay bằng đo trực tiếp:
+`cardsTop = CARDS_TOP + max(0, heroGapRoom - heroGap - TABLET_COPY_DROP)`.
+Mọi iPad giờ cho đúng 140pt hở dưới vạch mask, bằng quan hệ mà thiết kế điện
+thoại vốn có, và nhánh điện thoại vẫn ra đúng 140 như cũ. Đã dựng và chụp
+thật trên **iPad Pro 13-inch (M5)** và **iPad mini (A17 Pro)** — hai đầu biên
+— ngoài iPad Air 11-inch (M3). Bài học: hằng số nào phụ thuộc chiều cao màn
+hình thì phải tính, không được đo một máy rồi chốt.
