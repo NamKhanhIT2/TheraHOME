@@ -9242,3 +9242,28 @@ thoại vốn có, và nhánh điện thoại vẫn ra đúng 140 như cũ. Đã
 thật trên **iPad Pro 13-inch (M5)** và **iPad mini (A17 Pro)** — hai đầu biên
 — ngoài iPad Air 11-inch (M3). Bài học: hằng số nào phụ thuộc chiều cao màn
 hình thì phải tính, không được đo một máy rồi chốt.
+
+## 2026-11-12 (tối) — Supabase: cron chỉ gọi ra ngoài khi có việc; dọn lịch sử cron
+
+Chủ app hỏi về Log Ingestion 4,54/1 GB và Log Query 320/100 GB. Các chỉ số này
+về 0 theo **chu kỳ thanh toán, từ ngày 15 tới ngày 15**, không theo tháng lịch.
+Tài liệu Supabase (11/2026) ghi việc tính phí log "chưa áp dụng". Thứ thật sự
+đáng lo là egress (5,79/5 GB).
+
+- **Log Query** = số GB log bị *quét khi có người đọc log*: dashboard
+  (Logs/Reports) và các lần agent gọi `query_logs`. Không có code app/web/CRM nào
+  đọc log. Cách giảm: truy vấn trong khung hẹp (≤6 giờ), một nguồn, không gọi lặp.
+- **Log Ingestion**: mỗi request là một dòng log. Hai cron gọi HTTP ở mọi lượt
+  chạy dù hàng đợi rỗng: `crm-outbox-every-minute` (1.438 request/ngày; `crm.outbox`
+  có 9 dòng từ trước tới nay, dòng cuối ngày 29/10) và upsell 5 phút (576/ngày; 2
+  chiến dịch đều đã `sent`). Migration `202611121200_crons_only_call_out_when_there_is_work.sql`
+  bọc đúng lệnh `net.http_post` cũ trong `where exists (…)`, với điều kiện giống
+  hệt điều kiện worker tự tìm việc. Lịch chạy giữ nguyên, nên vận đơn vẫn được xử
+  lý trong 1 phút (lý do ngày 07/11 không dám hạ cron này xuống 5 phút vẫn còn
+  nguyên). Đã kiểm: lượt 13:38 UTC trả "0 rows" và không có HTTP. **Chưa thử được
+  chiều có việc**, vì phải tạo một vận đơn thật. Nếu worker đổi điều kiện tìm việc
+  thì phải sửa cổng ở đây theo.
+- **`cron.job_run_details`** chưa từng được dọn: 162.590 dòng, 90 MB. Đã xoá phần
+  cũ hơn 7 ngày (chủ app đồng ý) rồi `VACUUM FULL`, còn 9,7 MB; database giảm từ
+  143 xuống 63 MB. Migration `202611121210_prune_cron_run_history.sql` thêm job
+  `prune-cron-run-history-daily` (04:50 UTC) để bảng không phình lại.
