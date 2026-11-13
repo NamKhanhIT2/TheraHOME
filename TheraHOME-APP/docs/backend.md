@@ -346,6 +346,48 @@ Staff may change `status` (`new` → `confirmed` → `shipped` → `delivered`, 
 `handled_at`/`handled_by` the first time an order leaves `new`. The buyer can
 read their own rows, so an "đơn của tôi" screen needs no further migration.
 
+**specialists / appointment_slots / appointments** (added 2026-11-13,
+`202611121400_appointments_with_a_specialist.sql`) — "Đặt lịch gặp chuyên
+viên". The visit itself happens in the specialist's own **Google Meet** room,
+not in the app's LiveKit calling: the owner chose not to depend on calling
+infrastructure for booked visits. The app only books, reminds and hands out
+the link.
+
+- `specialists` — one row per staff member who takes visits: `display_name`,
+  `title`, a permanent `meet_url` (strict `meet.google.com/xxx-xxxx-xxx`
+  check; the console normalises a pasted link first), `active`. Staff only.
+- `appointment_slots` — times a specialist opened, created by
+  `open_appointment_slots_for(specialist, from, to, minutes=20, gap=10)`
+  (staff only, skips overlaps, ≤14 h per call). Staff may delete a slot only
+  while no live booking holds it (RLS).
+- `appointments` — a customer holding a slot; `starts_at`/`ends_at` are copied
+  so history survives a withdrawn slot (`slot_id` is `on delete set null`).
+  At most one non-cancelled booking per slot (partial unique index).
+  Customers read their own rows; staff read and update (`completed` /
+  `no_show` / `staff_note`).
+
+Customer RPCs (all SECURITY DEFINER, `authenticated` only):
+`open_appointment_slots(p_days)` (≥1 h ahead), `book_appointment(slot, topic,
+note, starts_at)` (advisory lock per user; one live booking at a time;
+errors `already_booked` / `slot_taken` / `slot_past` / `slot_not_found`),
+`cancel_appointment(id, reason)` (customer up to 2 h before, error
+`too_late_to_cancel`; staff any time), `my_appointments()` (has `has_room`,
+never the URL), `appointment_join_url(id)` — the Meet link, only for the
+caller's own booked visit, from 10 min before start to 30 min after end
+(`room_not_open_yet`, `no_room`). Booking and cancelling write a "📅 …" line
+into the customer's open `chat/human` thread, so staff see it through the
+existing chat alerts.
+
+**App Review bypasses every gate** (`profiles.account_type = 'review'`): no
+one-booking limit, no cancel cutoff, the link at any time, and when nobody has
+opened a slot it is offered generated 09:00/15:00 VN slots for five days
+(`slot_id` null + `p_starts_at`; `book_appointment` creates the slot). This
+needs at least one active `specialists` row to exist.
+
+The generated types mark every returned column non-null and `p_slot_id`
+required; both are wrong, which is why `src/hooks/useAppointments.ts` calls
+these through an untyped `rpc` and maps nulls itself.
+
 ## Edge Functions
 
 Three, all on project `nyjvtvmllwbyfokldgtj`. None of their source is

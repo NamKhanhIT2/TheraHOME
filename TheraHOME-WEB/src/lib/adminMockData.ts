@@ -18,6 +18,9 @@ export const NAV_ADMIN: NavItem[] = [
   // `orders` (feed Shopify dùng cho kích hoạt): đơn trong app không cấp
   // quyền truy cập cho ai.
   { id: "orders", label: "Đơn hàng", icon: "shopping-bag" },
+  // appointments — khách đặt lịch gặp chuyên viên trong app, gặp qua Google
+  // Meet. Ở cả hai menu vì chuyên viên có thể là admin hoặc cskh.
+  { id: "appointments", label: "Lịch hẹn", icon: "calendar" },
   { id: "exercises", label: "Lộ trình", icon: "route" },
   { id: "products", label: "Sản Phẩm", icon: "box" },
   // subscription_plans — nội dung các gói trả phí trên màn hình nâng cấp của
@@ -70,6 +73,9 @@ export const NAV_CARE: NavItem[] = [
   // `orders` (feed Shopify dùng cho kích hoạt): đơn trong app không cấp
   // quyền truy cập cho ai.
   { id: "orders", label: "Đơn hàng", icon: "shopping-bag" },
+  // appointments — khách đặt lịch gặp chuyên viên trong app, gặp qua Google
+  // Meet. Ở cả hai menu vì chuyên viên có thể là admin hoặc cskh.
+  { id: "appointments", label: "Lịch hẹn", icon: "calendar" },
   { id: "activation", label: "Kích hoạt", icon: "shield" },
   // Full Community management — official posts, per-market pinning AND the
   // Thử thách editor. Moved out of NAV_ADMIN on 2026-09-05 at the owner's

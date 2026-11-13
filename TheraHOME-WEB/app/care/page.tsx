@@ -8,6 +8,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import { NAV_CARE } from "@/lib/adminMockData";
 import { ChatView } from "@/components/views/ChatView";
 import { OrdersView } from "@/components/views/OrdersView";
+import { AppointmentsView } from "@/components/views/AppointmentsView";
 import { ActivationView } from "@/components/views/ActivationView";
 import { UsersView } from "@/components/views/UsersView";
 import { NotificationsAdminView } from "@/components/views/NotificationsAdminView";
@@ -25,6 +26,7 @@ export default function CarePage() {
           <>
             {active === "chat" && <ChatView />}
             {active === "orders" && <OrdersView />}
+            {active === "appointments" && <AppointmentsView />}
             {active === "activation" && <ActivationView />}
             {active === "community" && <CommunityView />}
             {active === "reports" && <ReportsView />}

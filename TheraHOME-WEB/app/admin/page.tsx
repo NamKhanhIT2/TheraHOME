@@ -5,6 +5,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import { NAV_ADMIN } from "@/lib/adminMockData";
 import { DashboardView } from "@/components/views/DashboardView";
 import { OrdersView } from "@/components/views/OrdersView";
+import { AppointmentsView } from "@/components/views/AppointmentsView";
 import { UsersView } from "@/components/views/UsersView";
 import { RoutineView } from "@/components/views/RoutineView";
 import { ProductsView } from "@/components/views/ProductsView";
@@ -30,6 +31,7 @@ export default function AdminPage() {
           <>
             {active === "dashboard" && <DashboardView setActive={setActive} />}
             {active === "orders" && <OrdersView />}
+            {active === "appointments" && <AppointmentsView />}
             {active === "users" && <UsersView role="admin" />}
             {active === "exercises" && <RoutineView />}
             {active === "products" && <ProductsView />}

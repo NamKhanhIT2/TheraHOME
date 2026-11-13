@@ -2894,3 +2894,20 @@ trigger thử trực tiếp trên database bằng danh tính Google của chủ 
 dòng. **Chưa kiểm được bằng mắt trên giao diện** — vào console phải đăng nhập
 Google, việc tôi không được phép tự làm, nên phần nhìn thấy trang phải do chủ
 sản phẩm mở.
+
+## 2026-11-13 — Tab "Lịch hẹn" (đặt lịch gặp chuyên viên qua Google Meet)
+
+`src/components/views/AppointmentsView.tsx` + `src/lib/appointments.ts`; có trong cả
+nav Admin lẫn CSKH (`adminMockData.ts`). Tab có các phần:
+
+- **Phòng Meet của tôi**: mỗi nhân viên tạo một phòng Meet cố định rồi dán link vào
+  đây. Link được chuẩn hoá về `https://meet.google.com/xxx-xxxx-xxx`, rồi lưu vào
+  hàng `specialists` của chính người đó.
+- **Mở giờ trống**: chọn ngày, khoảng giờ, độ dài và khoảng nghỉ, rồi gọi
+  `open_appointment_slots_for`.
+- **Lịch theo ngày**: cho từng buổi có thể mở Meet, đánh dấu đã gặp hoặc khách không
+  vào, ghi chú nội bộ, gửi lời dặn vào chat của khách, huỷ kèm lý do
+  (`cancel_appointment` + push). Giờ đang có người giữ thì không rút được (RLS).
+
+Schema và RPC nằm ở `TheraHOME-APP/docs/backend.md`. App Review cần ít nhất một
+chuyên viên đang bật thì mới thấy được giờ tạo sẵn.
