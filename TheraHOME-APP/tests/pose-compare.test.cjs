@@ -225,3 +225,77 @@ test('direction says which way to move, not just that something is wrong', () =>
   const elbow = verdict.measures.find((m) => m.id === 'elbowL');
   assert.equal(elbow.direction, -1, 'a closed elbow is a smaller angle than the demonstration');
 });
+
+// ── Which way up the body is ────────────────────────────────────────────
+
+/** The same body turned in the real (square-pixel) plane of a 16:9 frame.
+ * 90 lays it on the floor with the head to the right of frame, which is how
+ * most of the published references lie; -90 puts the head to the left. */
+function turned(body, degrees) {
+  const rad = (degrees * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return Object.fromEntries(Object.entries(body).map(([k, [x, y]]) => {
+    const dx = (x - 0.5) * 16;
+    const dy = (y - 0.56) * 9;
+    return [k, [0.5 + (dx * cos - dy * sin) / 16, 0.56 + (dx * sin + dy * cos) / 9]];
+  }));
+}
+
+test('standing with the right limb shape is not the lying exercise', () => {
+  // The owner's case, on the device: the specialist lies on the floor, the
+  // customer stands with every joint bent exactly the same, and it scored
+  // "đúng". Every interior angle here is identical — only the trunk differs.
+  const lying = turned(pose(), 90);
+  const comparator = compare.createComparator(track(lying, { view: 'side' }), { view: 'side' });
+  let verdict;
+  for (let i = 0; i < 10; i += 1) verdict = comparator.push(points(pose()), 16 / 9, 200);
+
+  assert.equal(verdict.posture, 'off');
+  assert.ok(verdict.score < 60, `standing through a lying exercise scored ${verdict.score}`);
+  assert.equal(verdict.hint, null, 'no limb-by-limb advice in the wrong position');
+  assert.equal(verdict.edges['shoulderL-hipL'], 'bad');
+  assert.equal(comparator.summary().goodRatio, 0);
+});
+
+test('lying the same way as the specialist is scored on the limbs as before', () => {
+  const lying = turned(pose(), 90);
+  const comparator = compare.createComparator(track(lying, { view: 'side' }), { view: 'side' });
+  let verdict;
+  for (let i = 0; i < 5; i += 1) verdict = comparator.push(points(turned(pose(), 82)), 16 / 9, 200);
+
+  assert.equal(verdict.posture, 'ok');
+  assert.ok(verdict.score >= 80, `a body 8 degrees off lying scored ${verdict.score}`);
+});
+
+test('lying head-to-the-other-side is not the same position', () => {
+  const comparator = compare.createComparator(track(turned(pose(), 90), { view: 'side' }), { view: 'side' });
+  let verdict;
+  for (let i = 0; i < 5; i += 1) verdict = comparator.push(points(turned(pose(), -90)), 16 / 9, 200);
+  assert.equal(verdict.posture, 'off');
+});
+
+test('the position check holds even when the exercise does not score the trunk', () => {
+  const lying = turned(pose(), 90);
+  const comparator = compare.createComparator(track(lying, { view: 'side' }), {
+    view: 'side',
+    measures: ['kneeL', 'kneeR', 'hipL', 'hipR'],
+  });
+  let verdict;
+  for (let i = 0; i < 5; i += 1) verdict = comparator.push(points(pose()), 16 / 9, 200);
+  assert.equal(verdict.posture, 'off');
+  assert.ok(verdict.score <= 30);
+});
+
+test('somebody at the edge of the position does not flicker in and out', () => {
+  const comparator = compare.createComparator(track(turned(pose(), 90), { view: 'side' }), { view: 'side' });
+  const at = (degrees) => {
+    let verdict;
+    for (let i = 0; i < 12; i += 1) verdict = comparator.push(points(turned(pose(), degrees)), 16 / 9, 200);
+    return verdict.posture;
+  };
+  assert.equal(at(90 - 30), 'ok', '30 degrees off has not left the position');
+  assert.equal(at(90 - 45), 'off');
+  assert.equal(at(90 - 30), 'off', 'and 30 is not yet back in it');
+  assert.equal(at(90 - 15), 'ok');
+});

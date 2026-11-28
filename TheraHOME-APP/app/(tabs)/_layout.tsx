@@ -6,6 +6,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useSession } from '@/hooks/useSession';
 import { registerUpsaleNotificationActions, syncPushTokenIfGranted } from '@/lib/pushNotifications';
 import { ReminderPopup } from '@/components/ReminderPopup';
+import { useAppointmentRemindersOnResume } from '@/hooks/useAppointments';
 
 /**
  * Every tab paints its own floating glass bar now — Home, Lộ trình, Cửa hàng
@@ -18,6 +19,23 @@ import { ReminderPopup } from '@/components/ReminderPopup';
  */
 function NoTabBar() {
   return null;
+}
+
+/**
+ * The one place a notification's `destination` becomes a tab. It used to be
+ * written inline for `type: 'ad'` only, so every other kind that carries a
+ * destination silently ignored it — see the water reminder below.
+ *
+ * `fallback` is what an unknown or missing destination means for that kind
+ * of notification, which differs: an ad with nothing to point at is a store
+ * ad, a reminder is about the programme.
+ */
+function tabFor(destination: unknown, fallback: '/home' | '/roadmap' | '/store'): '/home' | '/roadmap' | '/store' | '/community' {
+  if (destination === 'home') return '/home';
+  if (destination === 'roadmap') return '/roadmap';
+  if (destination === 'store') return '/store';
+  if (destination === 'community') return '/community';
+  return fallback;
 }
 
 export default function TabsLayout() {
@@ -38,6 +56,8 @@ export default function TabsLayout() {
   // live in the mascot's sheet and in Hồ sơ.
   const { session } = useSession();
   const userId = session?.user.id;
+  // A visit staff cancelled must not still ring its 15-minute reminder.
+  useAppointmentRemindersOnResume(userId);
 
   const showReminderPrompt = !hasSeenReminderPrompt && !reminderDoneThisSession;
 
@@ -80,7 +100,15 @@ export default function TabsLayout() {
           },
         });
       } else if (data.type === 'ad') {
-        router.push(data.destination === 'community' ? '/community' : data.destination === 'roadmap' ? '/roadmap' : data.destination === 'home' ? '/home' : '/store');
+        router.push(tabFor(data.destination, '/store'));
+      } else if (data.type === 'schedule' || data.type === 'water') {
+        // The two purely device-scheduled reminders (training + water).
+        // Neither had a branch of its own, so both fell through to the
+        // final `else` and opened the roadmap: right by accident for
+        // training, wrong for water, whose cup lives on Home. Proven on an
+        // Android 16 emulator, 2026-11-05 — the notification said
+        // `destination: 'home'` and nothing read it.
+        router.push(tabFor(data.destination, '/roadmap'));
       } else if (data.type === 'blog') {
         router.push({ pathname: '/community', params: { filter: 'official', content: String(data.type) } });
       } else if (data.type === 'call') {
@@ -89,6 +117,9 @@ export default function TabsLayout() {
         // this one route serves both.
         if (typeof data.callId === 'string') router.push({ pathname: '/call/[callId]', params: { callId: data.callId } });
         else router.push('/chat/admin-conversations');
+      } else if (data.type === 'appointment') {
+        // The local reminders in src/hooks/useAppointments.ts.
+        router.push('/appointments');
       } else if (data.type === 'chat') {
         router.push('/chat/human');
       } else if (data.type === 'inactivity') {

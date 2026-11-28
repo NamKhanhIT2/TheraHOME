@@ -3,15 +3,15 @@
     "name": "TheraHOME",
     "slug": "therahome-mobile-app",
     "scheme": "therahome",
-    "version": "1.0.3",
-    "orientation": "portrait",
+    "version": "1.0.4",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
       "requireFullScreen": true,
       "bundleIdentifier": "ai.therahome",
-      "buildNumber": "51",
+      "buildNumber": "52",
       "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
@@ -32,7 +32,7 @@
     },
     "android": {
       "package": "ai.therahome",
-      "versionCode": 28,
+      "versionCode": 30,
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#0169ED",
@@ -97,8 +97,6 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/brandmark-blue.png",
-          "imageWidth": 180,
           "resizeMode": "contain",
           "backgroundColor": "#F3F7FC"
         }

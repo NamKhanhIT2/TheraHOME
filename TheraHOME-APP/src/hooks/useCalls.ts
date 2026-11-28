@@ -375,8 +375,22 @@ export function useIncomingCall({ enabled, userId, isStaff }: {
     enabled: armed,
     channelName: `incoming_call_${isStaff ? 'line' : userId}`,
     bind: (channel) =>
-      channel.on('postgres_changes', { event: '*', schema: 'public', table: 'calls' }, () =>
-        queryClient.invalidateQueries({ queryKey: key }),
+      channel.on(
+        'postgres_changes',
+        // Filtered server-side for a customer, because this hook is mounted
+        // in the root layout for EVERY signed-in phone. Unfiltered, one call
+        // changing status fanned every INSERT and UPDATE out to all of them,
+        // and each one answered by refetching a row it could never be shown —
+        // the query below only ever returns a call addressed to this user.
+        // With 174 installs that is a stampede per call, and it is already
+        // part of why `/rest/v1/calls` was the single busiest path in the
+        // project on 2026-11-07.
+        //
+        // Staff stay unfiltered: their calls arrive on the support line as
+        // `callee_id is null`, which postgres_changes cannot express, and
+        // there are a handful of staff phones rather than a userbase.
+        { event: '*', schema: 'public', table: 'calls', ...(isStaff ? {} : { filter: `callee_id=eq.${userId}` }) },
+        () => queryClient.invalidateQueries({ queryKey: key }),
       ),
     onSync: () => queryClient.invalidateQueries({ queryKey: key }),
   });

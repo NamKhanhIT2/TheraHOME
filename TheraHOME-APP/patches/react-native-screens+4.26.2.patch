@@ -1,0 +1,67 @@
+diff --git a/node_modules/react-native-screens/ios/RNSScreen.mm b/node_modules/react-native-screens/ios/RNSScreen.mm
+index 9b66012..a83e861 100644
+--- a/node_modules/react-native-screens/ios/RNSScreen.mm
++++ b/node_modules/react-native-screens/ios/RNSScreen.mm
+@@ -1984,6 +1984,15 @@ - (RNSOrientation)evaluateOrientation
+     }
+   }
+ 
++  // TheraHOME patch: a screen that neither sets an orientation nor contains
++  // one that does has no opinion, so it says "inherit" and the screen it is
++  // nested in answers. Upstream fell through to the all-but-upside-down
++  // default here, which is not "inherit" — so a tab nested in a stack that
++  // locks portrait overrode that lock and Home turned over with the phone.
++  if (![[self findChildVCForConfigAndTrait:RNSWindowTraitOrientation includingModals:YES] isKindOfClass:[RNSScreen class]]) {
++    return RNSOrientationInherit;
++  }
++
+   return rnscreens::conversion::RNSOrientationFromUIInterfaceOrientationMask([self supportedInterfaceOrientations]);
+ }
+ 
+diff --git a/node_modules/react-native-screens/ios/RNSScreenWindowTraits.mm b/node_modules/react-native-screens/ios/RNSScreenWindowTraits.mm
+index fd6f70d..11c1db0 100644
+--- a/node_modules/react-native-screens/ios/RNSScreenWindowTraits.mm
++++ b/node_modules/react-native-screens/ios/RNSScreenWindowTraits.mm
+@@ -130,26 +130,32 @@ + (void)enforceDesiredDeviceOrientation
+     if (newOrientation != UIInterfaceOrientationUnknown) {
+ #if RNS_IPHONE_OS_VERSION_AVAILABLE(16_0)
+       if (@available(iOS 16.0, *)) {
+-        NSArray *array = [[[UIApplication sharedApplication] connectedScenes] allObjects];
+-
+-        // when an app supports multiple scenes (e.g. CarPlay), it is possible that
+-        // UIWindowScene is not the first scene, or it may not be present at all
+-        UIWindowScene *scene = nil;
+-        for (id connectedScene in array) {
+-          if ([connectedScene isKindOfClass:[UIWindowScene class]]) {
+-            scene = connectedScene;
+-            break;
++        // TheraHOME patch: ask the scene that actually owns the app's window.
++        // Upstream took the first UIWindowScene out of `connectedScenes`, an
++        // unordered set — with a second scene connected (an external display
++        // while the phone is mirrored) the request could go to the wrong one,
++        // fail, and the empty error handler said nothing about it.
++        UIWindowScene *scene = RCTKeyWindow().windowScene;
++        if (scene == nil) {
++          for (UIScene *connectedScene in [[UIApplication sharedApplication] connectedScenes]) {
++            if ([connectedScene isKindOfClass:[UIWindowScene class]] &&
++                [connectedScene.session.role isEqualToString:UIWindowSceneSessionRoleApplication]) {
++              scene = (UIWindowScene *)connectedScene;
++              break;
++            }
+           }
+         }
+ 
+         if (scene == nil) {
++          NSLog(@"[RNScreens] orientation: no window scene to ask for a geometry update");
+           return;
+         }
+ 
+         UIWindowSceneGeometryPreferencesIOS *geometryPreferences =
+             [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:orientationMask];
+         [scene requestGeometryUpdateWithPreferences:geometryPreferences
+-                                       errorHandler:^(NSError *_Nonnull error){
++                                       errorHandler:^(NSError *_Nonnull error) {
++                                         NSLog(@"[RNScreens] orientation: geometry update refused: %@", error);
+                                        }];
+ 
+         // `attemptRotationToDeviceOrientation` is deprecated for modern OS versions

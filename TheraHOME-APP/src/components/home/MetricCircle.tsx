@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { homeGlassColors, useTheme } from '@/theme';
 import { Icon } from '@/components/icons/Icon';
 import { glassRaised, heroFont, tabularNums } from './glass';
@@ -24,7 +24,7 @@ export function MetricCircle({ icon, value, label, onPress }: MetricCircleProps)
       disabled={!onPress}
       style={({ pressed }) => [styles.wrap, pressed && onPress ? { opacity: 0.7 } : null]}
     >
-      <View style={[styles.disc, glassRaised]}>
+      <View style={[styles.disc, glassRaised, Platform.OS === 'android' && styles.androidDisc]}>
         <NeumorphicSurface radius={32} />
         <Icon name={icon} size={13} color={homeGlassColors.textSoft} />
         <Text
@@ -61,6 +61,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
+  },
+  androidDisc: {
+    // Android draws the elevation shadow behind the entire translucent disc.
+    // It shows through the 6%-white glass as a hard octagon, unlike iOS's
+    // shadow outside the rim. The painted rim supplies the depth here.
+    elevation: 0,
   },
   value: {
     fontSize: 19,

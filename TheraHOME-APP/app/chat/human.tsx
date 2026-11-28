@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Image, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as Clipboard from 'expo-clipboard';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { homeGlassColors, useTheme } from '@/theme';
 import { useSession } from '@/hooks/useSession';
+import { useWebRoles } from '@/hooks/useWebRoles';
 import { markSpecialistMessagesRead, toggleChatReaction, useChatMessages, useChatThread, useSpecialistPresence, type ChatMessageRow } from '@/hooks/useChat';
 import { useChatOutbox } from '@/hooks/useChatOutbox';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
@@ -29,7 +30,24 @@ const timeOf = (value: string) => new Date(value).toLocaleTimeString(TIME_LOCALE
 const CHAT_SESSION_GAP_MS = 30 * 60 * 1000;
 const SPECIALIST_IMAGE = require('../../assets/therahome-specialist.png');
 
-export default function HumanChatScreen() {
+/**
+ * Staff (an admin/cskh `web_access_contacts` row, the same check the console
+ * makes) never land in a specialist thread of their own: every way into this
+ * screen — the mascot on any tab, Trợ giúp, a chat push, the inbox — takes
+ * them to the conversations list instead, so the owner and khanha1k59 can
+ * answer customers from the phone (owner, 2026-11-28). Waits on the role
+ * check so a staff account never get-or-creates a thread of its own here.
+ */
+export default function HumanChatRoute() {
+  const userId = useSession().session?.user.id;
+  const roles = useWebRoles(userId);
+  if (userId && roles.isPending) return <ScreenContainer tone="glass"><View /></ScreenContainer>;
+  const list = roles.data ?? [];
+  if (list.includes('admin') || list.includes('cskh')) return <Redirect href="/chat/admin-conversations" />;
+  return <HumanChatScreen />;
+}
+
+function HumanChatScreen() {
   const { height: WINDOW_HEIGHT } = useWindowDimensions();
   const theme = useTheme();
   const { t } = useI18n();
@@ -232,7 +250,7 @@ export default function HumanChatScreen() {
   return (
     <ScreenContainer tone="glass">
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
-        <View style={[styles.header, { borderBottomColor: homeGlassColors.hairline }]}><Pressable onPress={() => router.back()}><Icon name="chevron-left" size={22} color={homeGlassColors.text} /></Pressable><Image source={SPECIALIST_IMAGE} style={styles.avatar} resizeMode="cover" /><View style={styles.flex}><Text style={[theme.type.bodyStrong, { color: homeGlassColors.text }]}>{t('supportTeamName')}</Text><OnlineIndicator online={specialistOnline} /></View>{CUSTOMER_CALLS_ENABLED ? <CallButton threadId={threadId} /> : null}</View>
+        <View style={[styles.header, { borderBottomColor: homeGlassColors.hairline }]}><Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12} style={({ pressed }) => [styles.backBtn, pressed ? { opacity: 0.55 } : null]}><Icon name="chevron-left" size={23} color={homeGlassColors.text} strokeWidth={2.2} /></Pressable><Image source={SPECIALIST_IMAGE} style={styles.avatar} resizeMode="cover" /><View style={styles.flex}><Text style={[theme.type.bodyStrong, { color: homeGlassColors.text }]}>{t('supportTeamName')}</Text><OnlineIndicator online={specialistOnline} /></View>{CUSTOMER_CALLS_ENABLED ? <CallButton threadId={threadId} /> : null}{/* Booking a Google Meet visit (app/appointments). Shown whether or not in-app calling is on: it is a different thing, and it needs no infrastructure of ours. */}<Pressable accessibilityRole="button" accessibilityLabel={t('apptBookA11y')} onPress={() => router.push('/appointments')} hitSlop={10} style={({ pressed }) => [styles.bookBtn, { backgroundColor: homeGlassColors.surfaceRaised }, pressed ? { opacity: 0.55 } : null]}><Icon name="calendar" size={20} color={homeGlassColors.text} strokeWidth={2} /></Pressable></View>
         <ChatOfflineBanner />
         {threadQuery.isPending || messagesQuery.isPending ? <View style={styles.loading}><ActivityIndicator color={homeGlassColors.tick} /></View> : <FlatList ref={listRef} inverted data={items} keyExtractor={(item) => item.id} renderItem={renderMessage} contentContainerStyle={styles.body} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" maintainVisibleContentPosition={CHAT_FOLLOW_NEW_MESSAGES} onTouchStart={() => composerRef.current?.closeEmojis()} onScrollBeginDrag={() => composerRef.current?.closeEmojis()} onEndReached={() => { if (messagesQuery.hasNextPage && !messagesQuery.isFetchingNextPage) void messagesQuery.fetchNextPage(); }} onEndReachedThreshold={0.2} ListHeaderComponent={<View style={styles.listBottomSpacer} />} ListFooterComponent={messagesQuery.isFetchingNextPage ? <ActivityIndicator color={homeGlassColors.tick} /> : null} ListEmptyComponent={<Text style={{ color: homeGlassColors.textFaint, textAlign: 'center' }}>{t('chatEmptyHint')}</Text>} />}
         <ChatComposer
@@ -259,8 +277,11 @@ export default function HumanChatScreen() {
 function ActionRow({ icon, text, onPress }: { icon: string; text: string; onPress: () => void }) { const theme = useTheme(); return <Pressable style={[styles.actionRow, { borderBottomColor: homeGlassColors.hairline }]} onPress={onPress}><Icon name={icon} size={19} color={homeGlassColors.text} /><Text style={[theme.type.body, { color: homeGlassColors.text }]}>{text}</Text></Pressable>; }
 
 const styles = StyleSheet.create({
+  bookBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingBottom: 10, paddingTop: 4, borderBottomWidth: StyleSheet.hairlineWidth },
+  // The same 42pt disc the shared BackBar draws — see app/chat/ai.tsx.
+  backBtn: { width: 42, height: 42, borderRadius: 999, alignItems: 'center', justifyContent: 'center', flexShrink: 0, backgroundColor: homeGlassColors.surfaceRaised },
   avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: homeGlassColors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   // justifyContent on an INVERTED list reads upside down: 'flex-end' is the

@@ -22,9 +22,12 @@ import { supabase } from '@/lib/supabase';
  *     the NEXT change, never the ones you missed, so the fix has to be a
  *     refetch on every (re)join, not just on the first one.
  *
- * `onSync` is therefore called on each change AND once per successful join.
- * It is read through a ref so a caller can pass an inline closure without
- * tearing the channel down on every render.
+ * `onSync` is therefore called on each change AND on every rejoin — with one
+ * exception: a rejoin the app's return to the foreground caused is skipped,
+ * because `focusManager` has already refetched the same query off the same
+ * AppState event (see the SUBSCRIBED branch for the conditions that make
+ * that safe). It is read through a ref so a caller can pass an inline closure
+ * without tearing the channel down on every render.
  *
  * The realtime server itself was verified working from this project's anon
  * key on 2026-09-07 (a `chat_messages` channel reaches SUBSCRIBED), so this
@@ -71,6 +74,9 @@ export function useRealtimeSync({
     // belonging to an older one is a ghost and must not act — see connect().
     let generation = 0;
     let joinedOnce = false;
+    // Set when the app returning to the foreground is what triggered the
+    // rejoin now in flight. See the AppState listener at the bottom.
+    let foregroundRejoin = false;
 
     function teardown() {
       if (retryTimer) {
@@ -113,7 +119,23 @@ export function useRealtimeSync({
           // Only a REJOIN has a gap behind it. The first join happens while
           // the query it feeds is already fetching on mount, so syncing there
           // only asks for the same rows twice.
-          if (joinedOnce) onSyncRef.current();
+          //
+          // A rejoin the foreground triggered is that same duplicate one step
+          // later. `app/_layout.tsx` wires TanStack's `focusManager` to
+          // AppState, so the very event that brought us here has ALREADY
+          // refetched every query this hook feeds — syncing again asks the
+          // server for rows it just sent, once per mounted channel, on every
+          // single foreground (measured 2026-11-07: four channels on a staff
+          // phone, so four duplicate requests per app switch).
+          //
+          // This holds only because every query fed through this hook uses
+          // the default `staleTime` of 0, which is what makes the focus
+          // refetch unconditional. **A caller that passes a query with a
+          // `staleTime` breaks it**: focus would leave that query alone while
+          // still fresh, and skipping here would leave the realtime gap open.
+          // Check that before wiring a new one up.
+          if (joinedOnce && !foregroundRejoin) onSyncRef.current();
+          foregroundRejoin = false;
           joinedOnce = true;
           // The backoff resets once the channel has PROVED it can hold, not
           // the instant it joins: a channel that joins and immediately drops
@@ -124,6 +146,11 @@ export function useRealtimeSync({
         }
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           onConnectionChangeRef.current?.(false);
+          // The focus refetch only ever covered up to the moment it ran. Once
+          // an attempt has failed and we are into the backoff, the join that
+          // eventually lands is seconds-to-minutes of gap later, not
+          // milliseconds, so it has to sync like any other rejoin.
+          foregroundRejoin = false;
           // Backoff so a server that is genuinely unavailable is not hammered:
           // 1s, 2s, 4s, 8s, then every 15s.
           const delay = Math.min(1000 * 2 ** attempt, 15000);
@@ -142,6 +169,11 @@ export function useRealtimeSync({
       // is still joined and TanStack's own focus refetch has it covered; if it
       // did not, nothing else will ever rebuild it.
       if (!channel || channel.state !== 'joined') {
+        // Claimed before connect(), and claimed even when a backoff timer
+        // that unfroze with the app is already mid-join: whichever attempt
+        // actually reaches SUBSCRIBED is the one this foreground's focus
+        // refetch covers, so that is the one that must not sync.
+        foregroundRejoin = true;
         attempt = 0;
         connect();
       }

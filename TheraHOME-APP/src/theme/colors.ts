@@ -343,3 +343,118 @@ export const storeColors = {
   panelAction: '#2F8FFF',
   panelAccent: '#5FB8F5',
 } as const;
+
+// Cold-launch splash ("TheraHOME Splash Screen v4" in the Claude Design
+// project — `splash-mobile-v5.jsx`).
+//
+// Its own palette, for the same reason as `homeGlassColors` above: the splash
+// is a fixed brand moment, not themed UI. It plays before the user has an
+// opinion about anything, it must match the native splash it takes over from
+// (`expo-splash-screen`'s `backgroundColor` in app.json), and it must look
+// identical for a customer who runs the phone in dark mode — so none of these
+// flip. Values are the design's own unless a comment below says otherwise.
+export const splashColors = {
+  /** Opening field. Must stay in step with app.json's splash
+   * `backgroundColor`, which is what the user sees for the frames before
+   * this screen mounts. */
+  field: '#F3F7FC',
+  /** A half-shade deeper, cross-faded in under the closing logo. */
+  fieldSettled: '#EEF3FB',
+
+  /** The wash that blooms through the fly-through. Hex plus a separate
+   * opacity for the same reason as the disc stops below. */
+  washNear: '#BED6F8',
+  washNearOpacity: 0.75,
+  washFar: '#AAE1FF',
+  washFarOpacity: 0.45,
+
+  /** The opening orb's palette, handed to its shader as uniforms. The orb is
+   * a translucent bubble, so these are its pigments at full density: what
+   * reaches the screen is one of them thinned over the field, and reads far
+   * paler than it is written here.
+   *
+   * TheraHOME's own colours, not the reference film's (owner, 2026-11-11:
+   * the film's blue-and-pink read as Sword). The body is Home's blue, the
+   * travelling lobe is Cộng đồng's violet, and the seam between them is the
+   * indigo the two make together. The shader's uniforms are still called
+   * `uBlue` / `uViolet` / `uPink` — `pink` here is the lobe's slot. */
+  orb: {
+    blue: homeGlassColors.tick,
+    /** What the blue passes through on its way round to the lobe. */
+    violet: '#5B63E8',
+    /** The lobe that travels round the ring. */
+    pink: homeGlassColors.purple,
+    /** The pale cloud left standing in the middle of the ring. */
+    core: '#FFFFFF',
+  },
+
+  /** The warm paper the plate, and later the notes, sit on. */
+  discBackground: '#F5F4F2',
+
+  // The disc the orb settles into is two pieces that turn against each
+  // other: a plate, and a puck seated on the middle of it. Their pastels are
+  // read off the reference recording, not the design file.
+  //
+  // Gradient stops are plain hex with the strength applied through
+  // `stopOpacity`: react-native-svg drops the alpha of an `rgba()`
+  // `stopColor`, which once painted the whole plate electric cyan.
+
+  /** Plate face: a violet patch and a blue one on pale blue. They drift
+   * clockwise while the disc is held. */
+  plateFace: { base: '#E2E9F8', violet: '#D3C6FA', blue: '#B8D5F7' },
+  /** The plate's wall. It is the side turned from the light, so it is darker
+   * than the face. */
+  plateEdge: '#C2C9E2',
+  /** Light across the plate from the upper left, shade at its lower right,
+   * and the bright line along its lip. */
+  plateSheen: '#FFFFFF',
+  plateSheenOpacity: 0.38,
+  plateShade: '#9294AA',
+  plateShadeOpacity: 0.12,
+  plateRim: '#FFFFFF',
+  plateRimOpacity: 0.72,
+
+  /** Puck face: a blue patch and a near-white one on pale blue, drifting
+   * the other way. */
+  puckFace: { base: '#D5E1F6', blue: '#A8C9F4', light: '#F2F5FC' },
+  /** A darker rim round the puck, strongest at its upper left: with both
+   * pieces lying flat it is what tells the puck from the plate under it. */
+  puckShade: '#8E9CC8',
+  puckShadeOpacity: 0.18,
+  /** Its wall: a shade darker than its face, and no more. The reference's is
+   * that close to the face, and anything stronger turns the puck into a coin. */
+  puckEdge: '#C1CCE6',
+  /** Its far side, seen once it has turned past edge-on: the colour of the
+   * wash it grows into, with a soft violet wall. */
+  puckBack: ['#C6D8F6', '#D8D6F6'] as const,
+  puckBackEdge: '#D6CCF4',
+
+  /** The two rings that make the turning legible: one on the plate in Home's
+   * blue going clockwise, one on the puck in Cộng đồng's violet going the
+   * other way. Each is a faint full track with a bright arc running on it;
+   * the arc fades to nothing along its tail. */
+  plateRing: homeGlassColors.accentStrong,
+  puckRing: homeGlassColors.purple,
+  ringTrack: '#FFFFFF',
+  ringTrackOpacity: 0.55,
+
+  /** Wordmarks. `brand` is `lightColors.primary`, repeated here so the splash
+   * does not reach into a themed palette it must not follow. */
+  brand: '#007FD9',
+  ink: '#0B1B2E',
+  inkSoft: '#3A4A60',
+  /** A shade darker than it was: at #4A5A6E and regular weight the line read
+   * as faint (owner, 2026-11-12). */
+  tagline: '#34465C',
+  /** The closing lockup's wordmark. The same deep blue "Thera" and bright
+   * "HOME" as the sign-in screen that comes straight after the splash
+   * (`AuthScreenShell`), so the brand does not change face between the two. */
+  wordmarkInk: '#174C78',
+  wordmarkAccent: '#078BE4',
+
+  /** Handwriting of the thank-you notes flying past. Two weights of pen, and
+   * a darker one for the two lines the camera lingers on. */
+  noteInk: '#3A4656',
+  noteInkStrong: '#0B4A8F',
+  noteHero: '#1A2433',
+} as const;

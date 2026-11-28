@@ -277,33 +277,43 @@ Deno.serve(async (request) => {
     // the customer's support thread, and CSKH can find it there even if
     // every alert below goes wrong.
 
-    // The chat-message trigger has already raised a staff alert for this
-    // thread, but it titles every one of them "<name> nhắn tin" — an order
-    // then looks exactly like someone asking a question. Retitle that row
-    // rather than raising a second one, so the specialist's reply still
-    // closes it and the console badge still counts one thing.
+    // An order gets a staff alert of its OWN, keyed on the order, not the
+    // thread. It used to retitle the chat alert the message trigger had just
+    // raised for this thread — and that row is shared with everything the
+    // customer says next: their next message overwrote "Đơn hàng mới" with
+    // "<name> nhắn tin", and the specialist's reply then closed it. Order
+    // #A4441FFC (2026-11-28) was gone from "Việc đang chờ" 37 seconds after
+    // it was placed (owner: "có đơn hàng mới mà ko thấy thông báo"). Keyed
+    // `order:<id>`, nothing merges into it and a chat reply does not close
+    // it; staff tick it off themselves. Still kind 'chat' with the thread,
+    // so the console opens the conversation, and push_staff_alert_to_phones
+    // skips it — the push below is the one phones get.
     const alertTitle = `Đơn hàng mới · ${item.name}`;
     const alertSummary = `#${reference} · ${quantity} × ${discountedPrice} = ${total} · ${customerName} · ${phone}`;
 
     try {
-      const { data: retitled, error: alertError } = await admin
+      const { error: alertError } = await admin.rpc('raise_staff_alert', {
+        p_kind: 'chat',
+        p_dedupe_key: `order:${orderRow.id}`,
+        p_customer: user.id,
+        p_title: alertTitle,
+        p_body: alertSummary,
+        p_thread: threadId,
+      });
+      if (alertError) throw alertError;
+      // The trigger's own row for this thread exists only because of the
+      // order message when it was born from it; it would sit beside the
+      // order as a second "nhắn tin" item carrying the order text. A row
+      // that was already open before keeps its earlier messages.
+      const { error: dropError } = await admin
         .from('staff_alerts')
-        .update({ title: alertTitle, body: alertSummary })
+        .delete()
         .eq('kind', 'chat')
         .eq('dedupe_key', threadId)
         .is('handled_at', null)
-        .select('id');
-      if (alertError) throw alertError;
-      if (!retitled?.length) {
-        await admin.rpc('raise_staff_alert', {
-          p_kind: 'chat',
-          p_dedupe_key: threadId,
-          p_customer: user.id,
-          p_title: alertTitle,
-          p_body: alertSummary,
-          p_thread: threadId,
-        });
-      }
+        .eq('event_count', 1)
+        .gte('created_at', message.created_at);
+      if (dropError) throw dropError;
     } catch (alertError) {
       console.error('place-app-order: staff alert failed:', alertError instanceof Error ? alertError.message : alertError);
     }

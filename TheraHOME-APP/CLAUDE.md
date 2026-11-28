@@ -145,11 +145,16 @@ backend gets built against — see Chat in `docs/backend.md`.
   `enable_realtime_publication` migration in Phase 5 fixed it. Any future
   table a screen subscribes to via `postgres_changes` needs the same
   `alter publication` line.
-- **Chat presence**: `useSpecialistPresence()` (`src/hooks/useChat.ts`) uses
-  Realtime Presence on a `specialist-presence` channel — `true` only while
-  some client calls `channel.track({ role: 'specialist' })` on that same
-  channel name. No such client exists yet (see Chat in `docs/backend.md`),
-  so it correctly shows offline rather than a hardcoded "online" badge.
+- **Chat presence**: `useSpecialistPresence()` (`src/hooks/useChat.ts`)
+  **returns `true`, always** — the support team is shown as available by
+  product decision, so the green "Đang hoạt động" badge in the chat chooser,
+  `app/chat/human.tsx` and `app/profile/help.tsx` says nothing about whether
+  anyone is actually at the console. It once read a Realtime Presence
+  channel (`specialist-presence`), and since no client ever called
+  `channel.track({ role: 'specialist' })` it only ever said offline; the
+  channel was dropped rather than kept as an always-false reading. **Do not
+  "fix" the badge back to real presence** without the owner asking — the
+  comment on the hook is the spec.
 - **Icons**: `lucide-react-native` via `src/components/icons/Icon.tsx`, a
   name-string wrapper matching the prototype's icon names (a few were
   renamed/removed upstream in lucide — see the mapping table + comments in

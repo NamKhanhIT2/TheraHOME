@@ -50,6 +50,7 @@ import { ArcGauge } from '@/components/home/ArcGauge';
 import { GlassArticleCard } from '@/components/home/GlassArticleCard';
 import { GlassPainCard } from '@/components/home/GlassPainCard';
 import { GlassHealthCard } from '@/components/home/GlassHealthCard';
+import { GlassAppointmentCard } from '@/components/home/GlassAppointmentCard';
 import { HomeGlassNav, NAV_BODY_HEIGHT, navBottomOffset } from '@/components/home/HomeGlassNav';
 import { MetricCircle } from '@/components/home/MetricCircle';
 import { HomeMascot } from '@/components/home/HomeMascot';
@@ -979,6 +980,10 @@ export default function HomeScreen() {
                 Not rasterised from here: it caches itself once its rings have
                 finished filling. */}
             <GlassHealthCard userId={userId} />
+
+            {/* Booking a specialist visit, or the one already booked
+                (owner, 2026-11-13). Hidden until the list has loaded. */}
+            <GlassAppointmentCard userId={userId} />
 
             {/* Hides itself when no paid tier is configured or the user
                 already holds one — see src/components/UpgradeCard.tsx. Home

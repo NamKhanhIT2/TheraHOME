@@ -393,6 +393,130 @@ export type Database = {
           },
         ]
       }
+      appointment_slots: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          ends_at: string
+          id: string
+          specialist_id: string
+          starts_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          ends_at: string
+          id?: string
+          specialist_id: string
+          starts_at: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          ends_at?: string
+          id?: string
+          specialist_id?: string
+          starts_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "appointment_slots_specialist_id_fkey"
+            columns: ["specialist_id"]
+            isOneToOne: false
+            referencedRelation: "specialists"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      appointments: {
+        Row: {
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          created_at: string
+          ends_at: string
+          id: string
+          is_review: boolean
+          note: string | null
+          slot_id: string | null
+          specialist_id: string
+          staff_note: string | null
+          starts_at: string
+          status: string
+          thread_id: string | null
+          topic: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          created_at?: string
+          ends_at: string
+          id?: string
+          is_review?: boolean
+          note?: string | null
+          slot_id?: string | null
+          specialist_id: string
+          staff_note?: string | null
+          starts_at: string
+          status?: string
+          thread_id?: string | null
+          topic: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          created_at?: string
+          ends_at?: string
+          id?: string
+          is_review?: boolean
+          note?: string | null
+          slot_id?: string | null
+          specialist_id?: string
+          staff_note?: string | null
+          starts_at?: string
+          status?: string
+          thread_id?: string | null
+          topic?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "appointments_slot_id_fkey"
+            columns: ["slot_id"]
+            isOneToOne: false
+            referencedRelation: "appointment_slots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "appointments_specialist_id_fkey"
+            columns: ["specialist_id"]
+            isOneToOne: false
+            referencedRelation: "specialists"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "appointments_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "chat_thread_overview"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "appointments_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "chat_threads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       articles: {
         Row: {
           body: string | null
@@ -2260,6 +2384,36 @@ export type Database = {
         }
         Relationships: []
       }
+      specialists: {
+        Row: {
+          active: boolean
+          created_at: string
+          display_name: string
+          meet_url: string | null
+          title: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          display_name: string
+          meet_url?: string | null
+          title?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          display_name?: string
+          meet_url?: string | null
+          title?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       staff_alerts: {
         Row: {
           body: string | null
@@ -3108,6 +3262,9 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      appointment_join_url: { Args: { p_id: string }; Returns: string }
+      appointment_topic_vn: { Args: { p_topic: string }; Returns: string }
+      appointment_when_vn: { Args: { p_at: string }; Returns: string }
       available_day_ids_for: {
         Args: { p_user_program_id: string }
         Returns: string[]
@@ -3120,8 +3277,69 @@ export type Database = {
           form_review_mb_per_month: number
         }[]
       }
+      book_appointment: {
+        Args: {
+          p_note?: string
+          p_slot_id: string
+          p_starts_at?: string
+          p_topic: string
+        }
+        Returns: {
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          created_at: string
+          ends_at: string
+          id: string
+          is_review: boolean
+          note: string | null
+          slot_id: string | null
+          specialist_id: string
+          staff_note: string | null
+          starts_at: string
+          status: string
+          thread_id: string | null
+          topic: string
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "appointments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       call_minutes_allowance: { Args: never; Returns: number }
       call_minutes_used_this_month: { Args: never; Returns: number }
+      cancel_appointment: {
+        Args: { p_id: string; p_reason?: string }
+        Returns: {
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          created_at: string
+          ends_at: string
+          id: string
+          is_review: boolean
+          note: string | null
+          slot_id: string | null
+          specialist_id: string
+          staff_note: string | null
+          starts_at: string
+          status: string
+          thread_id: string | null
+          topic: string
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "appointments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       claim_coin_gift: { Args: never; Returns: Json }
       claim_day_coins: {
         Args: { p_program_day_id: string; p_user_program_id: string }
@@ -3404,6 +3622,23 @@ export type Database = {
         Args: { p_program_day_id: string; p_user_program_id: string }
         Returns: boolean
       }
+      my_appointments: {
+        Args: never
+        Returns: {
+          cancel_reason: string
+          cancelled_by: string
+          ends_at: string
+          has_room: boolean
+          id: string
+          is_review: boolean
+          note: string
+          specialist_name: string
+          specialist_title: string
+          starts_at: string
+          status: string
+          topic: string
+        }[]
+      }
       normalize_phone_e164: {
         Args: { p_default_cc?: string; p_phone: string }
         Returns: string
@@ -3415,6 +3650,26 @@ export type Database = {
           body: string
           title: string
         }[]
+      }
+      open_appointment_slots: {
+        Args: { p_days?: number }
+        Returns: {
+          ends_at: string
+          slot_id: string
+          specialist_name: string
+          specialist_title: string
+          starts_at: string
+        }[]
+      }
+      open_appointment_slots_for: {
+        Args: {
+          p_from: string
+          p_gap_minutes?: number
+          p_minutes?: number
+          p_specialist: string
+          p_to: string
+        }
+        Returns: number
       }
       plan_code_for: { Args: { p_user: string }; Returns: string }
       product_order_count: { Args: { p_product_id: string }; Returns: number }

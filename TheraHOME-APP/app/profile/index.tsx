@@ -19,8 +19,19 @@ const MENU: { icon: string; labelKey: TranslationKey; route: string }[] = [
   // The subscription ladder (app/subscription.tsx). First row on purpose:
   // it is the only entrance to it, and a free user is meant to be able to
   // read what the paid tiers contain.
+  //
+  // **Leave this row alone while selling is switched off.** It then opens a
+  // screen that only says "Chưa có gói nào", which looks like a dead end
+  // worth tidying away — it is not. `UpgradeCard` on Home already hides
+  // itself when the plan list is empty, so hiding this one too leaves no
+  // route to "Khôi phục" at all, and that same disappearance is what got
+  // build 45 rejected (see the header of src/components/UpgradeCard.tsx).
+  // The shipped iOS build renders this row exactly as written here; Android
+  // must match it (owner, 2026-11-06).
   { icon: 'crown', labelKey: 'plansUpgrade', route: '/subscription' },
   { icon: 'pencil', labelKey: 'editProfile', route: '/profile/edit' },
+  // Visits with a specialist over Google Meet (app/appointments).
+  { icon: 'calendar', labelKey: 'apptTitle', route: '/appointments' },
   { icon: 'bell', labelKey: 'workoutReminders', route: '/profile/notifications-settings' },
   // iOS only, and deliberately NOT gated on `isHealthDataAvailable()`:
   // Guideline 2.5.1 wants HealthKit named in the UI, and the device App

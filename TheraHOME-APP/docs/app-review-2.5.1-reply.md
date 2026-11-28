@@ -3,6 +3,12 @@
 Submission ID bị từ chối: `6fecb666-7296-49a0-a4a8-4f4b13464ce6` ·
 bản 1.0.3 (50) · máy duyệt: iPad Air 11-inch (M3).
 
+> **ĐÃ XONG — 05/11/2026.** Build 51 được duyệt và 1.0.3 đã phát hành trên
+> App Store (`currentVersionReleaseDate` 05/11/2026 17:20 UTC). Hồ sơ 2.5.1
+> đóng lại; giữ file này làm bản ghi, phần Notes và thư trả lời ở dưới vẫn
+> dùng lại được nếu Apple nêu lại HealthKit. **1.0.3 đã phát hành nên không
+> nộp thêm build nào dưới số bản này được nữa** — bản iPad phải là 1.0.4.
+
 Nguyên nhân và hai chỗ đã sửa: xem `docs/feature-notes.md`, mục
 **2026-11-04 — App Review 2.5.1**. Build number đã tăng lên **51**
 (`app.json` + `CURRENT_PROJECT_VERSION` ở hai nơi trong pbxproj).
@@ -15,12 +21,12 @@ Nguyên nhân và hai chỗ đã sửa: xem `docs/feature-notes.md`, mục
    `VERIFY SUCCEEDED` rồi `UPLOAD SUCCEEDED`, Delivery UUID
    `9372d075-ec00-4f23-8c03-945470814509`. Apple xử lý khoảng 5–15 phút rồi
    build 51 mới chọn được trong App Store Connect.
-2. Quay screen recording trên **iPhone thật** — xem mục 4 bên dưới.
-3. App Store Connect → bản 1.0.3 → chọn **Build 51** (thay cho 50) →
+2. ~~Quay screen recording trên **iPhone thật** — xem mục 4 bên dưới.~~ **Xong.**
+3. ~~App Store Connect → bản 1.0.3 → chọn **Build 51** (thay cho 50)~~ **Xong** →
    **App Review Information → Notes**: dán nguyên văn mục 2.
-4. **Resolution Center** → trả lời thư từ chối: dán nguyên văn mục 3, đính
+4. ~~**Resolution Center** → trả lời thư từ chối~~ **Xong** — dán nguyên văn mục 3, đính
    kèm screen recording.
-5. Submit.
+5. ~~Submit.~~ **Xong — duyệt và phát hành 05/11/2026.**
 
 ---
 

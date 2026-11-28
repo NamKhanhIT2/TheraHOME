@@ -13,6 +13,7 @@ import {
   Inter_600SemiBold,
   Inter_700Bold,
 } from '@expo-google-fonts/inter';
+import { PatrickHand_400Regular } from '@expo-google-fonts/patrick-hand';
 import { ThemeProvider, homeGlassColors, useTheme } from '@/theme';
 import { useSession } from '@/hooks/useSession';
 import { useIsStaff } from '@/hooks/useWebRoles';
@@ -29,7 +30,7 @@ import { translate } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 import { scheduleDailyReminder, scheduleEveningReminder, registerLocalReminderInboxSync, backfillTodaysReminders } from '@/lib/pushNotifications';
 import { Button } from '@/components/ui/Button';
-import { AppSplashScreen } from '@/components/onboarding/AppSplashScreen';
+import { AppSplashScreen, SPLASH_HOLDS_BOOT } from '@/components/onboarding/AppSplashScreen';
 import { useHomeWarmup } from '@/hooks/useHomeWarmup';
 import { hydrateQueryCache, startQueryPersistence } from '@/lib/queryPersistence';
 import { SiriEdgeGlow } from '@/components/motion/SiriEdgeGlow';
@@ -95,6 +96,10 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   // to the next one. The onboarding/reset stacks render straight through the
   // brief profile-load instead (owner report 2026-09-08: "bỏ màn splash").
   const [initialSplashDone, setInitialSplashDone] = useState(false);
+  // The splash is a timed piece now, not a spinner: it reports when it has
+  // finished and the gate below waits for that as well as for the boot. In
+  // development it is not waited on at all (see `SPLASH_HOLDS_BOOT`).
+  const [splashPlayed, setSplashPlayed] = useState(!SPLASH_HOLDS_BOOT);
   const lastLoginTouchRef = useRef(0);
 
   useEffect(() => {
@@ -138,8 +143,17 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
     !minimumSplashElapsed ||
     (!!session && !homeWarm);
   useEffect(() => {
-    if (!bootLoading) setInitialSplashDone(true);
-  }, [bootLoading]);
+    if (!bootLoading && splashPlayed) setInitialSplashDone(true);
+  }, [bootLoading, splashPlayed]);
+  // Failsafe. `AppSplashScreen` reports in off a plain timer, so the only way
+  // this does not fire is the splash subtree throwing before it mounts one —
+  // in which case the app must still open rather than sit on the brand
+  // forever. Generous: the long cut is 13.8s.
+  useEffect(() => {
+    if (splashPlayed) return;
+    const timeout = setTimeout(() => setSplashPlayed(true), 17_000);
+    return () => clearTimeout(timeout);
+  }, [splashPlayed]);
   // Latest reminder settings, read by the AppState 'active' handler below to
   // backfill today's local reminder(s) into the notification center on every
   // foreground — not just when settings/day/language actually change (see
@@ -455,8 +469,8 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileLanguage, profileLanguageExplicit, profileAccountType, profileCountry, language, setLanguage]);
 
-  if (bootLoading && !initialSplashDone) {
-    return <AppSplashScreen />;
+  if ((bootLoading || !splashPlayed) && !initialSplashDone) {
+    return <AppSplashScreen onFinished={() => setSplashPlayed(true)} />;
   }
 
   if (profileUnavailable) {
@@ -523,11 +537,25 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
           on iOS pushed it in from the right. Matched to iOS on request.
           Scoped to Android: iOS already slides, and leaving it on `default`
           there keeps UIKit's own push/modal behaviour untouched. */}
-      <Stack screenOptions={{ headerShown: false, animation: Platform.OS === 'android' ? 'slide_from_right' : 'default' }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: Platform.OS === 'android' ? 'slide_from_right' : 'default',
+          // app.json permits all four orientations as of 2026-11-11, because
+          // ONE screen needs landscape — app/train/[dayId].tsx in television
+          // mode. Info.plist has no notion of "this screen only", so
+          // permitting it there permits it everywhere: every screen is
+          // locked back to portrait here and that one screen opts out.
+          // Without this line the iPad column and every phone layout start
+          // rotating with the device.
+          orientation: 'portrait',
+        }}
+      >
         {/* Stable cold-launch/deep-link entry. Kept outside every protected
             group so `/` always exists while auth/profile guards switch. */}
         <Stack.Screen name="index" />
         {__DEV__ ? <Stack.Screen name="dev/edge-glow" /> : null}
+        {__DEV__ ? <Stack.Screen name="dev/splash" /> : null}
         <Stack.Protected guard={inApp && !isStaffAccount && !recoveringPassword}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="activate" />
@@ -557,6 +585,8 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
         <Stack.Screen name="community/create" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
           <Stack.Screen name="chat/ai" />
           <Stack.Screen name="chat/human" />
+          <Stack.Screen name="appointments/index" />
+          <Stack.Screen name="appointments/book" />
           <Stack.Screen name="quiz/[phaseId]" />
         </Stack.Protected>
         {/* Staff chat screens are reachable from BOTH shells (AssistantBubble
@@ -641,6 +671,11 @@ export default function RootLayout() {
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
+    // The handwriting of the thank-you notes in the cold-launch splash.
+    // Caveat, which the design names first, has no Vietnamese subset at all
+    // — "Cổ đỡ hơn nhiều rồi" came out as a row of missing glyphs. Patrick
+    // Hand is the design's own second choice and covers every string.
+    PatrickHand_400Regular,
   });
 
   useEffect(() => {

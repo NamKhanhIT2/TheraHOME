@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
+    "@expo-google-fonts/patrick-hand": "^0.4.1",
     "@kingstinct/react-native-healthkit": "^16.2.0",
     "@livekit/react-native": "^3.0.0",
     "@livekit/react-native-webrtc": "^144.2.0",

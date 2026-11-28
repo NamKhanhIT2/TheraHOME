@@ -12,7 +12,19 @@ export const unstable_settings = {
 // onboarding slid in from the right.
 export default function OnboardingLayout() {
   return (
-    <Stack screenOptions={{ headerShown: false, animation: Platform.OS === 'android' ? 'slide_from_right' : 'default' }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        animation: Platform.OS === 'android' ? 'slide_from_right' : 'default',
+        // And it repeats the orientation lock, for the same reason. The root
+        // Stack locks portrait because app.json now permits all four (one
+        // screen, app/train/[dayId].tsx, needs landscape) — but orientation
+        // is answered by the TOPMOST native screen, and these are nested
+        // inside the root's, so they answered "default" and the login screen
+        // turned over with the device. Seen in the simulator, 2026-11-11.
+        orientation: 'portrait',
+      }}
+    >
       <Stack.Screen name="login" />
       <Stack.Screen name="create-account" />
       <Stack.Screen name="verify-code" />

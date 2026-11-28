@@ -373,7 +373,7 @@ errors `already_booked` / `slot_taken` / `slot_past` / `slot_not_found`),
 `cancel_appointment(id, reason)` (customer up to 2 h before, error
 `too_late_to_cancel`; staff any time), `my_appointments()` (has `has_room`,
 never the URL), `appointment_join_url(id)` — the Meet link, only for the
-caller's own booked visit, from 10 min before start to 30 min after end
+caller's own booked visit, from 10 min before start to 5 min after end (was 30 until 2026-11-13: one shared room; past the window it raises `room_closed`)
 (`room_not_open_yet`, `no_room`). Booking and cancelling write a "📅 …" line
 into the customer's open `chat/human` thread, so staff see it through the
 existing chat alerts.
@@ -383,6 +383,37 @@ one-booking limit, no cancel cutoff, the link at any time, and when nobody has
 opened a slot it is offered generated 09:00/15:00 VN slots for five days
 (`slot_id` null + `p_starts_at`; `book_appointment` creates the slot). This
 needs at least one active `specialists` row to exist.
+
+**Weekly hours** (2026-11-13, `202611131000_specialists_keep_weekly_hours.sql`):
+`specialist_weekly_hours` (iso_dow 1–7, `starts_at`/`ends_at` in Vietnam time)
+plus `specialists.slot_minutes` (20) / `gap_minutes` (10). The cron job
+`fill-appointment-slots-daily` (00:05 VN) runs `fill_appointment_slots(14)`,
+which fills each not-yet-filled day of the next 14 and records it in
+`appointment_days_filled`. Because of that record, a slot withdrawn in the
+console is not recreated, and changed hours only reach days not filled yet.
+Plain SQL, no HTTP. Seeded for "Bác Long" (hoankenny2002): 08:00–12:00,
+13:30–17:00, 20:00–23:00, every day. There is no console screen for these
+hours yet; edit the table.
+
+**Who hears about a booking** (2026-11-13,
+`202611131400_appointment_slots_one_week_ahead.sql`,
+`202611131500_appointment_pushes_go_to_listed_staff.sql`): slots are filled 7
+days ahead, not 14. Staff pushes for appointments come from the trigger
+`push_appointment_event` on `appointments`. It fires on a booking and on a
+customer's own cancellation, but not for App Review bookings. The trigger
+posts `{appointmentId, event}` to `notify-staff-alert`, which pushes only to
+`appointment_notify_recipients` (seeded: khanha1k59@gmail.com). The app no
+longer calls `dispatch-push` after booking. The customer gets ONE local
+reminder, 15 min before; it is re-checked against the server on every app
+resume while one is pending, so a visit staff cancelled stops ringing. The
+recipients also get "⏰ 15 phút nữa có lịch hẹn" from the per-minute cron
+`remind-staff-of-visits-every-minute` →
+`remind_staff_of_upcoming_appointments()`. That job is plain SQL and only
+makes an HTTP call when a visit is due; `appointments.staff_reminded_at`
+makes it once per visit (`202611131600_remind_staff_before_visits.sql`).
+Slots are listed and bookable only for an active specialist WITH a Meet
+room, and booking needs at least 30 min of lead time, App Review excepted
+(`202611131610_booking_needs_an_active_room.sql`).
 
 The generated types mark every returned column non-null and `p_slot_id`
 required; both are wrong, which is why `src/hooks/useAppointments.ts` calls

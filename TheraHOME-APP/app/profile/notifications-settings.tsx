@@ -6,7 +6,7 @@ import { useSession } from '@/hooks/useSession';
 import { useProfile, useUpdateProfile, useSuggestedReminderHour } from '@/hooks/useProfile';
 import { useActivatedPrograms } from '@/hooks/usePrograms';
 import { useAccessibleProgress } from '@/hooks/useAccessibleProgress';
-import { claimTodayReminderBackfill, registerForPushNotifications, scheduleDailyReminder, scheduleEveningReminder } from '@/lib/pushNotifications';
+import { WATER_TIMES, claimTodayReminderBackfill, registerForPushNotifications, scheduleDailyReminder, scheduleEveningReminder, scheduleWaterReminders } from '@/lib/pushNotifications';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { BackBar } from '@/components/ui/BackBar';
 import { Icon } from '@/components/icons/Icon';
@@ -106,6 +106,8 @@ export default function NotificationsSettingsScreen() {
   const theme = useTheme();
   const { t } = useI18n();
   const language = useAppStore((state) => state.language);
+  const waterRemindersOn = useAppStore((state) => state.waterRemindersOn);
+  const setWaterRemindersOn = useAppStore((state) => state.setWaterRemindersOn);
   const { session } = useSession();
   const userId = session?.user.id;
   const profileQuery = useProfile(userId);
@@ -195,6 +197,25 @@ export default function NotificationsSettingsScreen() {
     await scheduleEveningReminder(v, remindEveningTime, language).catch(() => Alert.alert(t('notificationError')));
   }
 
+  /** The water reminders used to be reachable ONLY from the water card on
+   * Home, so anyone who came looking for them in this screen — the one
+   * actually called "notification settings" — found Sáng, Tối and Cộng đồng
+   * and concluded the app had none (Android QA, 2026-11-06). Same switch,
+   * same device-local schedule, just also here. Nothing about it is stored
+   * on the server: the flag lives in the persisted zustand store, which is
+   * why this one does not call `updateProfile`. */
+  async function setWaterReminders(v: boolean) {
+    setWaterRemindersOn(v);
+    const on = await scheduleWaterReminders(v, language).catch(() => false);
+    setWaterRemindersOn(on);
+    if (v && !on) {
+      Alert.alert(t('permissionRequired'), t('permissionSettingsMessage'), [
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('openSettings'), onPress: () => void Linking.openSettings() },
+      ]);
+    }
+  }
+
   function setRemindEveningTime(v: string) {
     const previous = remindEveningTime;
     setRemindEveningTimeState(v);
@@ -208,7 +229,7 @@ export default function NotificationsSettingsScreen() {
   if (profileQuery.isPending) {
     return (
       <ScreenContainer tone="glass">
-        <BackBar tone="glass" onBack={() => router.back()} title={t('notifications')} />
+        <BackBar tone="glass" onBack={() => router.back()} title={t('notificationSettingsTitle')} />
         <View style={styles.loadingBox}>
           <ActivityIndicator color={homeGlassColors.tick} />
         </View>
@@ -218,7 +239,7 @@ export default function NotificationsSettingsScreen() {
 
   return (
     <ScreenContainer tone="glass">
-      <BackBar tone="glass" onBack={() => router.back()} title={t('notifications')} />
+      <BackBar tone="glass" onBack={() => router.back()} title={t('notificationSettingsTitle')} />
       <ScrollView contentContainerStyle={styles.body}>
         <Text
           style={[
@@ -246,8 +267,19 @@ export default function NotificationsSettingsScreen() {
               </Text>
             </Pressable>
           ) : null}
-          <ToggleRow icon="moon" title={t('evening')} sub={t('reminderSubtitle')} value={remindEvening} onChange={(v) => void setRemindEvening(v)} isLast={!remindEvening} />
-          {remindEvening ? <TimeRow icon="clock" title={t('reminderTime')} value={remindEveningTime} onChange={setRemindEveningTime} isLast /> : null}
+          <ToggleRow icon="moon" title={t('evening')} sub={t('reminderSubtitle')} value={remindEvening} onChange={(v) => void setRemindEvening(v)} isLast={false} />
+          {remindEvening ? <TimeRow icon="clock" title={t('reminderTime')} value={remindEveningTime} onChange={setRemindEveningTime} isLast={false} /> : null}
+          {/* Fixed times, so there is no TimeRow under it — the subtitle
+              names them straight from WATER_TIMES rather than repeating
+              them in a string that could drift. */}
+          <ToggleRow
+            icon="droplet"
+            title={t('waterRemind')}
+            sub={t('waterRemindSub', { times: WATER_TIMES.join(' · ') })}
+            value={waterRemindersOn}
+            onChange={(v) => void setWaterReminders(v)}
+            isLast
+          />
         </View>
 
         <Text

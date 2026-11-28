@@ -84,8 +84,17 @@ export default function AIChatScreen() {
     <ScreenContainer tone="glass">
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <View style={[styles.header, { borderBottomColor: homeGlassColors.hairline }]}>
-          <Pressable onPress={() => router.back()} hitSlop={8}>
-            <Icon name="chevron-left" size={22} color={homeGlassColors.text} />
+          {/* Same 42pt disc the shared BackBar uses. This header is custom
+              (avatar + two-line title), so it cannot BE a BackBar — but a
+              bare chevron here was the only back button in the app that
+              looked different and answered nothing when pressed. */}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.back()}
+            hitSlop={12}
+            style={({ pressed }) => [styles.backBtn, pressed ? { opacity: 0.55 } : null]}
+          >
+            <Icon name="chevron-left" size={23} color={homeGlassColors.text} strokeWidth={2.2} />
           </Pressable>
           <Image source={AI_ASSISTANT_IMAGE} style={styles.avatar} resizeMode="cover" />
           <View>
@@ -231,6 +240,15 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     paddingTop: 4,
     borderBottomWidth: 1,
+  },
+  backBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+    backgroundColor: homeGlassColors.surfaceRaised,
   },
   avatar: {
     width: 36,

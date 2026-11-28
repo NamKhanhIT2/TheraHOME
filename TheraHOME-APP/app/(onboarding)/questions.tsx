@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
+  BackHandler,
   Easing,
   Image,
   ImageBackground,
@@ -549,6 +550,37 @@ export default function QuestionsScreen() {
       ]);
     }
   }
+
+  /** Android's own Back — the hardware key AND the gesture-mode edge swipe.
+   *
+   * The eight questions are steps inside ONE route, not eight stack entries,
+   * so the system had nothing to pop and fell through to its default: leave
+   * the app. Mid-questionnaire that reads as the app vanishing (measured on an
+   * Android 16 emulator, 2026-11-06, in both navigation modes). Nothing was
+   * lost — the activity was only backgrounded and reopening resumed on the
+   * same question — but on Android, Back must step back, the way the
+   * on-screen chevron does.
+   *
+   * Routed through the same `onBack`, so question 1 still asks before signing
+   * out instead of dropping the user straight to the launcher, and
+   * `isTransitioning` still blocks a double-press mid-animation. Returning
+   * true always means the system never handles Back on this screen.
+   *
+   * A ref, not `onBack` in the dependency list: `onBack` is re-created every
+   * render, which would tear down and re-add the listener on each one.
+   *
+   * iOS has no such button and is unaffected. */
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
+  useFocusEffect(
+    React.useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        onBackRef.current();
+        return true;
+      });
+      return () => subscription.remove();
+    }, []),
+  );
 
   if (isCinematicQuestion) {
     const isGoalCinematic = isGoalMain;

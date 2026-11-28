@@ -76,3 +76,8 @@ scripts/pose-preview/dist/
 # tracked; its output is not, because git keeps every byte forever.
 previews/**/*.png
 previews/**/*.mp4
+
+# Finished App Store listing assets are deliverables, not temporary previews.
+!previews/app-store-2026-11/**
+previews/app-store-2026-11/*.zip
+previews/app-store-2026-11/therahome-app-store-screenshots/

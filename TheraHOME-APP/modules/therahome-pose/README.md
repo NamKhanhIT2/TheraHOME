@@ -59,8 +59,11 @@ changed, the other has to change with it.
 
 ## Output
 
-`onPose` fires at roughly `targetFps` (12 by default — past ~15 it is heat
-and battery, not something a human can see in a skeleton). It fires with an
+`onPose` fires at roughly `targetFps` (12 by default). The training screen
+asks for more — 24 on iOS, 15 on Android, see `TRACK_FPS` in
+`app/train/[dayId].tsx` — because at 12 the skeleton visibly trailed a moving
+arm on the owner's iPhone (2026-11-12). The cost is heat and battery, and the
+24 has not been measured on a long session yet. It fires with an
 empty `points` array when nobody is found, which the UI is expected to say
 out loud rather than freeze on the last good skeleton.
 

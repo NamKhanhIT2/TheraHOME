@@ -9097,6 +9097,400 @@ tạm một tài khoản, mà ghi vào `auth.users` vẫn bị bộ phân loại
 ban một tài khoản QA trên dashboard (Authentication → Users → Ban user) là
 kiểm được trong vài giây.
 
+## 2026-11-06 — Nhắc tại chỗ trên Android: đo tận nơi, và một cái bấm đi lạc
+
+Câu hỏi của chủ máy: Android có nhắc tập hằng ngày như iOS không. Code thì
+chung một đường (`src/lib/pushNotifications.ts`, không có nhánh `Platform`
+nào trong phần hẹn giờ), nhưng chưa ai ngồi xem nó nổ thật. Lần này chạy
+trên AVD `therahome_a16` (Android 16), bản APK release đang có, không dựng
+lại gì.
+
+**Nổ thật, đúng kênh.** Hẹn 21:00, nổ **21:00:36**, trên kênh `default-v2`
+với chuông `ting`, rung `[0,250,180,250]`, importance 5 — tức là *không*
+rơi vào kênh "Khác" như con bug 2026-09-06. Bấm vào mở đúng Lộ trình.
+
+**Nhắc uống nước cũng chạy.** Bật công tắc trên thẻ nước ở Trang chủ (không
+phải màn hình cài đặt thông báo) hẹn đủ 5 mốc 09:00, 11:00, 14:00, 16:30,
+20:00. Đẩy đồng hồ máy tới 08:59:40, thông báo nổ lúc 09:03:39.
+
+**Khởi động lại máy: đạt.** `adb reboot`, không mở app — sau **10 giây** cả
+hai báo thức đã quay lại đúng giờ, logcat ghi `TaskService: Handling intent
+'android.intent.action.BOOT_COMPLETED'`. `RECEIVE_BOOT_COMPLETED` làm đúng
+việc của nó.
+
+**Bị bắt buộc dừng: mất, và không sửa được từ app.** Sau `am force-stop`
+app có 0 báo thức và chỉ hẹn lại khi có người mở app (`app/_layout.tsx:296`
+gọi `scheduleDailyReminder` khi profile về). Android không gửi tín hiệu nào
+sau force-stop. Đây mới là thứ giết thông báo trên máy Xiaomi/Oppo/Vivo,
+không phải Doze.
+
+**Doze sâu giữ thông báo lại hẳn.** App không khai `SCHEDULE_EXACT_ALARM`
+nên mọi báo thức là `RTC_WAKEUP` **inexact, `window=+1h`**. Tắt màn hình,
+rút sạc, ép Doze sâu: tới giờ **không nổ**; 10 phút sau `dumpsys alarm` vẫn
+thấy nó quá hạn mà treo; mở cửa sổ bảo trì thì **cả hai nổ cùng lúc**, trễ
+11 phút. Trên máy thật để qua đêm, con số này là vài chục phút hoặc tới lúc
+chủ máy cầm điện thoại lên. Đừng hứa nhắc đúng phút.
+
+**Lỗi tìm ra và đã sửa — bấm nhắc uống nước mở sai tab.** Chuỗi `if/else`
+xử lý tap trong `app/(tabs)/_layout.tsx` không có nhánh nào cho
+`type: 'water'` (lẫn `type: 'schedule'`), nên cả hai rơi xuống `else` cuối
+→ `/roadmap`. Nhắc tập đi Lộ trình nên *trông* như đúng; nhắc uống nước ghi
+sẵn `destination: 'home'` mà không ai đọc, nên cốc nước ở Trang chủ lại mở
+ra Lộ trình.
+
+Sửa: tách bản đồ `destination → tab` thành `tabFor(destination, fallback)`
+ở đầu file — trước đó nó được viết thẳng trong nhánh `type: 'ad'` và chỉ
+nhánh đó dùng — rồi cho `'schedule' | 'water'` dùng chung, fallback
+`/roadmap`; nhánh `'ad'` giữ fallback `/store` như cũ.
+
+Đã kiểm: typecheck, lint, 68/68 test sạch, **và đã nhìn thấy bản sửa chạy**
+— dựng lại APK release, cài lên AVD `therahome_a16`, để app ở tab Lộ trình
+rồi cho nhắc nước nổ: bấm vào thì app nhảy sang Trang chủ. Nhắc tập vẫn về
+Lộ trình như cũ.
+
+Một điều học được khi kiểm: khi cả hai nhắc cùng nằm trong **cụm gộp** của
+Android, bấm vào dòng nào cũng mở ý định của một cái trong cụm, không phải
+đúng dòng mình chạm — lần thử đầu em tưởng bản sửa hỏng chỉ vì thế. Muốn
+kiểm đúng một loại thì chọn mốc giờ chỉ có loại đó (16:30 chỉ có nhắc
+nước), hoặc xoá sạch bóng thông báo trước.
+
+Ảnh chụp: `previews/android-daily-reminder-2026-11-05.png`,
+`android-water-reminder-2026-11-05.png`,
+`android-doze-delay-2026-11-05.png`,
+`android-water-reminder-opens-home-2026-11-06.png`.
+
+## 2026-11-06 (lượt 2) — Năm chỗ lệch tìm được khi soi giao diện Android
+
+Soi bố cục trên AVD `therahome_a16` theo yêu cầu của chủ máy. **Thanh điều
+khiển của app không sai chỗ nào**: ở chế độ ba nút máy chừa 126px và mép
+dưới thanh app dừng ở 2270; ở chế độ cử chỉ máy chừa 63px và thanh dừng ở
+2332 — tôn đúng inset trong cả hai. (Con số 63px sai của AVD Android 14 là
+lỗi của riêng máy ảo đó, xem mục 2026-11-04.) Năm chỗ lệch dưới đây là thứ
+tìm được khi đi tiếp vào các màn trong.
+
+**1. Ô số điện thoại mở bàn phím chữ.** `FieldRow` trong
+`app/profile/edit.tsx` dùng chung cho cả tên lẫn số điện thoại và không
+nhận `keyboardType`, nên gõ số phải đi qua nút "?123". Giờ nó nhận
+`keyboardType`, `autoCapitalize`, `autoComplete`; tên dùng `words`/`name`,
+số điện thoại dùng `phone-pad`/`tel` — cả hai giá trị đều nằm trong danh
+sách dùng chung của RN, iOS ánh xạ sang `textContentType`.
+
+Kèm theo, vì `phone-pad` **trên iOS không có phím return**, `ScrollView`
+của màn này nhận thêm `keyboardDismissMode="on-drag"` (kéo là đóng bàn
+phím) và `keyboardShouldPersistTaps="handled"` — mặc định "never" khiến cú
+chạm đầu tiên vào "Lưu thay đổi" chỉ đóng bàn phím, phải chạm hai lần.
+
+**2. "Nâng cấp gói" dẫn vào phòng trống — và KHÔNG được ẩn đi.** Dòng này
+đứng đầu hồ sơ, bấm vào ra `app/subscription.tsx` chỉ nói "Chưa có gói
+nào", vì WEB Admin đã tắt hết gói từ 10/2026. Bản sửa đầu tiên là ẩn dòng
+đó đi; **đối chiếu iOS thì phải lùi lại**:
+
+- `app/subscription.tsx` là nơi duy nhất có nút **"Khôi phục"**, và ghi chú
+  ngay tại đó nói rõ Apple đòi đường khôi phục phải tồn tại — người cài lại
+  app trên máy mới cần nó đúng lúc app tưởng họ không sở hữu gì.
+- `UpgradeCard` trên Trang chủ **đã** tự ẩn khi danh sách gói rỗng. Ẩn nốt
+  dòng trong hồ sơ là không còn lối nào tới màn đó nữa, trên cả hai nền.
+- Đúng kiểu biến mất ấy từng làm **bản 45 bị Apple từ chối** vì in-app
+  purchase "could not be found" (xem đầu `src/components/UpgradeCard.tsx`).
+
+Bản sửa thứ hai là đổi nhãn thành "Gói & khôi phục giao dịch" khi không
+còn gói nào bán. **Cũng đã lùi nốt** (chủ máy, 06/11): bản iOS đang public
+hiển thị đúng chữ "Nâng cấp gói" ở dòng này, và bản public ấy là mốc để
+Android bám theo — một cái nhãn do mình tự nghĩ ra làm hai nền đọc khác
+nhau mà chẳng sửa được lỗi nào. Dòng giữ nguyên như đã phát hành; chỗ duy
+nhất thay đổi là một ghi chú ngay trên `MENU` dặn đừng ẩn nó đi.
+
+Bài học ghi lại cho rõ: **IAP đã tắt hẳn từ 10/2026**, nên bề mặt này không
+phải chỗ để đi dọn dẹp; và khi phân vân Android nên trông thế nào, câu trả
+lời nằm ở bản iOS đang chạy ngoài App Store chứ không ở suy luận.
+
+**3. Hai màn cùng tên "Thông báo".** Hộp thư (chuông) và màn cài đặt nhắc
+mang y hệt một tiêu đề. Màn cài đặt đổi thành **"Cài đặt thông báo"** (khoá
+mới `notificationSettingsTitle`, đủ ba ngôn ngữ).
+
+**4. Nhắc uống nước không có trong màn cài đặt thông báo.** Nó chỉ sống ở
+thẻ nước trên Trang chủ, nên ai đi tìm trong màn cài đặt sẽ kết luận app
+không có. Nay có thêm một hàng trong nhóm THÔNG BÁO, cùng công tắc ấy, phụ
+đề đọc thẳng từ `WATER_TIMES` (nay `export`) nên giờ giấc không thể lệch
+khỏi lịch thật. Cờ này nằm ở zustand đã persist chứ không ở server, nên
+hàng này không gọi `updateProfile`; bật ở đâu thì chỗ kia cũng đổi theo.
+
+**5. Nút quay lại ở hai màn chat là mũi tên trơn.** Mọi màn khác dùng
+`BackBar` với đĩa 42pt có trạng thái nhấn — thứ chủ máy chỉnh tay
+26/10/2026 vì "bấm mà không thấy gì đáp lại". Hai header chat tự vẽ (có
+avatar + hai dòng chữ) nên không thể thay bằng `BackBar`, giờ dùng lại
+đúng đĩa 42pt ấy.
+
+**Ngoài ra, sửa một chỗ CLAUDE.md viết sai**: nó nói badge "Đang hoạt động"
+của đội hỗ trợ phản ánh presence thật và đang đúng là offline. Thực tế
+`useSpecialistPresence()` trả thẳng `true` theo quyết định sản phẩm. Đã ghi
+rõ kèm lời dặn đừng "sửa" nó về presence thật.
+
+**Đối chiếu iOS cho bốn chỗ còn lại:** không chỗ nào thêm nhánh
+`Platform.OS`, tất cả nằm trong mã dùng chung nên iOS được sửa y hệt —
+hàng nhắc nước (cùng cờ zustand đã persist, cùng `scheduleWaterReminders`),
+tiêu đề màn cài đặt, đĩa 42pt ở header chat (cao hơn header cũ đúng 4pt vì
+avatar đã 38pt), và nhánh `tabFor` cho thông báo. Chưa dựng bản iOS để
+nhìn tận mắt.
+
+Đã kiểm trên máy sau khi dựng lại APK release: hồ sơ giữ nguyên dòng "Nâng
+cấp gói" đúng như bản iOS đang public; ô số điện thoại ra bàn phím số; chạm một lần vào chip trong lúc
+bàn phím đang bật là chip ăn ngay (`keyboardShouldPersistTaps`); màn cài đặt mang tên mới và có
+hàng nhắc nước liệt kê 09:00 · 11:00 · 14:00 · 16:30 · 20:00; bật nó lên
+thì `dumpsys alarm` đếm đủ 7 báo thức (5 nước + 2 tập) và công tắc trên
+Trang chủ cũng bật theo; tắt lại còn 2. Nút quay lại ở Trợ lý AI đã thành
+đĩa tròn. Typecheck, lint, 68/68 test sạch.
+
+Ảnh: `previews/android-phone-keypad-2026-11-06.png`,
+`android-notif-settings-water-2026-11-06.png`.
+
+## 2026-11-06 (lượt 3) — Nút Back của Android làm người dùng văng khỏi onboarding
+
+Soi màn onboarding trên emulator Android 16, cả hai chế độ điều hướng. Phần
+nhìn thì sạch: nút "Tiếp tục" hở 36px trên thanh ba nút (thanh bắt đầu ở
+y=2274, nút kết thúc ở ~2238) và hở 35px trên vạch vuốt (vạch ở y=2337, nút
+kết thúc ~2302). Thẻ chọn một và chọn nhiều đều ăn tay, nút Tiếp tục mờ cho
+tới khi có lựa chọn, thanh tiến trình chạy đúng 1/8 → 8/8.
+
+Lỗi nằm ở chỗ không nhìn thấy: **nút Back của máy (cả phím lẫn vuốt mép
+trái) thoát thẳng ra khỏi app** thay vì lùi một câu. Tám câu hỏi là tám
+bước state bên trong MỘT route, không phải tám trang trong stack, nên hệ
+thống không có gì để pop và rơi xuống hành vi mặc định. App chỉ bị đưa
+xuống nền chứ không chết — mở lại vẫn đúng câu đang dở — nhưng với người
+dùng Android thì nó giống như app biến mất. iOS không có nút này nên bên đó
+không bao giờ lộ.
+
+Sửa trong `app/(onboarding)/questions.tsx`: bắt `hardwareBackPress` bằng
+`BackHandler` trong `useFocusEffect` và gọi đúng hàm `onBack` mà nút tròn
+trên màn hình đang dùng, luôn trả về `true`. Nhờ đi chung một đường nên câu
+1 vẫn hỏi "Thoát thiết lập?" trước khi đăng xuất, và `isTransitioning` vẫn
+chặn bấm kép giữa animation. Dùng ref giữ `onBack` thay vì để nó trong
+dependency list, vì hàm này được tạo lại mỗi lần render.
+
+`app/(onboarding)/consent.tsx` không cần sửa: nó là một route đẩy vào stack
+thật, `handleBackToQuestions` cũng chỉ gọi `router.back()`, nên Back của hệ
+thống đã làm đúng việc.
+
+Đã kiểm sau khi dựng lại APK: Back lùi 8/8 → 7/8 → ... → 1/8 mà không rời
+app, tới câu 1 thì hiện hộp thoại "Thoát thiết lập?" y như nút tròn; vuốt
+mép trái ở chế độ vuốt cho kết quả giống hệt. Logcat sạch. Tài khoản QA
+(`qatester@thera.local`) được bật lại cờ `onboarding_completed` để vào màn
+này và app tự đặt về `true` khi làm xong — đã đối chiếu lại trong CSDL.
+
+Một điểm đã xem và KHÔNG phải lỗi: ở màn kết quả, đoạn miễn trừ y khoa nằm
+dưới tầm nhìn đầu tiên và dòng cuối bị cắt ở mép vùng cuộn. Nút "Lấy lộ
+trình của tôi" là anh em nằm DƯỚI `ScrollView` chứ không đè lên, cuộn nhẹ
+là đọc hết.
+
+## 2026-11-07 — Mỗi lần mở lại app, mọi query realtime bị gọi hai lần
+
+Chủ app hỏi ba mục tối ưu egress: (1) hỏi theo con trỏ `updated_at` thay vì
+lấy cả danh sách khi rejoin, (2) gộp bốn hook cùng rejoin khi vào lại
+foreground, (3) `refetch-on-join` trong `useRealtimeSync`. Chỉ mục 3 được
+làm, và chỉ phần an toàn của nó.
+
+**Mục 1 không làm được như mô tả, và có bẫy.** Không bảng nào trong bốn bảng
+đi qua hook này (`notifications`, `chat_messages`, `form_reviews`, `calls`)
+có cột `updated_at`; thêm cột + trigger là một migration vào production, mà
+mình không có staging. Nặng hơn: con trỏ chỉ trả dòng mới và dòng sửa, không
+bao giờ báo dòng nào đã XOÁ. `notifications` có xoá thật
+(`useDeleteNotification`) và có cả bộ lọc hết hạn `gte(created_at, cutoff)`,
+nên một thông báo vừa xoá hoặc vừa quá hạn sẽ nằm lại trên màn hình tới khi
+tắt app. `chat_messages` thì là `useInfiniteQuery` nhiều trang — nhét delta
+vào cache phân trang là nơi đẻ ra lỗi thứ tự và tin trùng.
+
+**Mục 2 không tiết kiệm gì.** Bốn hook đó hỏi bốn bảng khác nhau, bốn query
+key khác nhau, nên TanStack không gộp được; muốn một request thì phải viết
+RPC tổng hợp mới (thêm bề mặt server + RLS). Còn giãn chúng ra cho khỏi bắn
+cùng lúc thì **số lượng** request không đổi, mà egress tính theo số request.
+
+**Mục 3 — cái đã sửa.** `app/_layout.tsx:660` đã nối `focusManager` của
+TanStack với `AppState` từ 2026-09-05. Nghĩa là mỗi lần app trở lại
+foreground, TanStack đã refetch toàn bộ query đang hiển thị. Ngay sau đó
+`useRealtimeSync` rejoin và gọi `onSync` → invalidate → **fetch lần thứ hai
+y hệt**. Một máy CSKH có bốn channel đang mở thì mỗi lần chuyển app là bốn
+request thừa.
+
+Sửa: đánh dấu `foregroundRejoin` trong listener `AppState` và bỏ `onSync`
+cho đúng lần join đó. Ba điều kiện khiến nó an toàn, và cả ba đều phải giữ:
+
+1. **Mọi query đi qua hook này đang để `staleTime` mặc định là 0** — đã
+   kiểm từng cái: `useChatMessages`, `useAdminChatThreads`,
+   `useMyFormReviews`, `usePendingFormReviews`, `useNotifications`,
+   `useCall`, `useIncomingCall`. Đó là thứ khiến focus refetch chạy vô điều
+   kiện. Ai nối một query có `staleTime` vào hook này là phá nó: focus sẽ bỏ
+   qua query còn tươi, mà chỗ này cũng bỏ qua, thế là khe realtime hở.
+2. **Cờ bị xoá ngay khi một lần thử join thất bại.** Focus refetch chỉ phủ
+   tới đúng thời điểm nó chạy; một lần join thành công sau vài nhịp backoff
+   là khe hở hàng chục giây chứ không phải vài trăm mili-giây, nên lần đó
+   phải sync như mọi rejoin khác.
+3. **Cờ được đặt kể cả khi đã có một `connect()` đang dở** (một retry timer
+   rã đông cùng lúc với app). Lần nào chạm `SUBSCRIBED` cũng là lần mà
+   foreground này đã phủ.
+
+Không đụng tới nhánh socket còn sống: nếu channel vẫn `joined` thì vốn đã
+không rejoin, không sync, chỉ có đúng một focus refetch.
+
+**Chưa đo trên máy thật.** Đã typecheck + eslint sạch; không có OTA nên muốn
+thấy tác dụng phải dựng bản mới. Cách chứng minh sau khi có bản: mở app,
+chuyển ra ngoài rồi vào lại vài lần, đếm `/rest/v1/notifications` trong
+`edge_logs` theo `user_agent` của bản đó.
+
+**Và đây không phải chỗ tốn nhất.** Đo log 24h ngày 2026-11-07: một chiếc
+iPhone build 46 (bản TRƯỚC khi vá vòng lặp reconnect) một mình ăn ~4.950
+request (`form_reviews` 2.303 + `calls` 1.484 + `notifications` 1.164),
+trong khi tất cả máy build 51 cộng lại chỉ ~150. Cron
+`dispatch-upsell-campaigns` chạy **mỗi phút** tiêu thêm 2.864 request/ngày
+để hỏi một bảng gần như luôn rỗng — hạ xuống 5 phút là bớt ~2.300
+request/ngày mà không ai thấy khác biệt. Hai thứ đó lớn hơn mục 3 nhiều lần.
+
+## 2026-11-07 (lượt 2) — Cron Upsale chạy mỗi phút để hỏi một bảng rỗng
+
+Chủ app duyệt hạ `dispatch-upsell-campaigns` từ `* * * * *` xuống
+`*/5 * * * *`. Migration mới:
+`supabase/migrations/202611071000_upsell_dispatch_every_5_minutes.sql`, đã áp
+thẳng lên production (một project dùng chung, không có staging).
+
+**Vì sao đáng làm.** Mỗi lần chạy, hàm này bắn hai request vô điều kiện vào
+`upsell_campaigns` — một UPDATE gỡ các bản ghi kẹt ở `processing` quá 15
+phút, rồi một SELECT lấy chiến dịch tới hạn — bất kể có việc hay không. Mỗi
+phút một lần là ~2.880 request/ngày; đo 24h tới 2026-11-07 ra đúng **2.864**,
+lớn thứ hai trong cả project, chỉ sau một chiếc iPhone chưa cập nhật.
+
+**Và nó chẳng làm gì cả.** `upsell_campaigns` có đúng **hai dòng kể từ
+2026-09-03**, cả hai đã `sent`. Job này đã hỏi một bảng rỗng khoảng **187.000
+lần**.
+
+**Năm phút vốn là thiết kế gốc** — header của chính hàm vẫn ghi "for example
+every five minutes". Nhịp mỗi phút lọt vào ngày 2026-09-03 như tác dụng phụ
+của việc đổi tên job trong lúc sửa lỗi 401 UNAUTHORIZED_NO_AUTH_HEADER (xem
+`202609031600_schedule_upsell_dispatch.sql`); nhịp chạy không phải là mục
+đích của thay đổi hôm đó.
+
+**Cái đánh đổi, nói rõ:** một chiến dịch giờ đi ra chậm **tối đa 5 phút** sau
+`scheduled_for` thay vì tối đa 1 phút. Đây là push marketing chọn tay trong
+WEB Admin, không phải thứ cần đúng giờ. Nếu sau này có loại chiến dịch cần
+đúng phút thì trả về `* * * * *`, đừng chế một giá trị ở giữa. Cơ chế gỡ kẹt
+15 phút trong hàm không bị ảnh hưởng: nhịp 5 phút vẫn phát hiện một chiến
+dịch mắc kẹt trong vòng 20 phút.
+
+**Hai job mỗi phút còn lại — cố ý giữ nguyên, chưa ai duyệt đụng vào:**
+`expire-stale-calls` (jobid 11, phải chạy dày vì nó là thứ tắt chuông cuộc
+gọi quá hạn) và `crm-outbox-every-minute` (jobid 12, ~1.421 request/ngày qua
+`rpc/claim_outbox`). Cái thứ hai là ứng viên tiếp theo nếu cần cắt thêm,
+nhưng nó đồng bộ đơn hàng thật nên độ trễ có giá, khác hẳn Upsale.
+
+**Cách kiểm cho đúng (bẫy đã cắn project này một lần).** `cron.job_run_details`
+ghi `succeeded` khi pg_net **xếp hàng** được request HTTP, KHÔNG phải khi
+request đó thành công — chính vì vậy mà hồi 2026-09-03 job báo chạy ngon
+trong khi hàm trả 401 suốt. Muốn biết thật thì xem `function_edge_logs`. Đã
+xác nhận ngày 2026-11-07: chạy mỗi phút tới 10:00:01 UTC, nghỉ, rồi chạy lại
+lúc **10:05:01 UTC với HTTP 200** — đúng nhịp mới, và hàm thật sự chạy.
+
+## 2026-11-07 (lượt 3) — Phần cuộc gọi: một đính chính và một cái lọc
+
+Chủ app bảo "cái gì liên quan đến cuộc gọi thì bỏ đi", và chọn mức **chỉ tắt
+phần tốn egress, giữ nguyên code**. Đào ra thì phần lớn thứ tưởng là tốn
+lại không tốn.
+
+**Đính chính: `expire-stale-calls` KHÔNG tốn egress.** Lượt trước ghi nó
+chung danh sách với cron Upsale là sai. Lệnh của job là
+`select public.expire_stale_calls()` — SQL thuần qua pg_cron, không có
+`net.http_post`, nên nó không bao giờ đi qua cổng HTTP đếm request và không
+xuất hiện một dòng nào trong `edge_logs`. Chạy mỗi phút cũng là 0 request.
+Khác hẳn cron Upsale, cái đó gọi Edge Function qua pg_net.
+
+Và cũng **không nên gỡ nó**: `start_call` đã gọi `expire_stale_calls()`
+trước khi giành line (`202610122200_...sql:69`), nên dù có bỏ cron thì line
+cũng không bao giờ kẹt — lần gọi kế tiếp tự quét. Cái cron bù vào đúng một
+ca: người gọi bị kill giữa chừng nên không chạy được đồng hồ ring của chính
+nó. Bỏ nó thì dòng "cuộc gọi nhỡ" trong thread chỉ bị ghi muộn, tới lần
+`start_call` sau. Không đáng đổi lấy 0 đồng.
+
+**Phần tốn thật là `/rest/v1/calls`: 3.924 request/ngày, nhiều nhất
+project.** Nhưng chia theo `user_agent` thì ~2.750 trong số đó đến từ các
+máy build 46 — bản TRƯỚC khi vá vòng lặp reconnect, riêng một chiếc iPhone
+đã 1.484. Máy đang chạy code cũ; không sửa gì hôm nay với tới được chúng.
+
+**Không tắt được cái listener mà vẫn giữ tính năng.** `useIncomingCall`
+mount ở root layout cho mọi máy đăng nhập, và nó chính là đường foreground:
+push (Expo cho Android, PushKit/CallKit cho iOS) chỉ lo máy đang khoá hoặc
+chạy nền — xem comment ở `useStartCall`, "Realtime covers a foreground CSKH
+app on its own; this is the other case". Tắt nó đi là mất chuông khi khách
+đang mở app, tức là tắt tính năng (mức 2), không phải mức chủ app chọn.
+Cũng không đặt `staleTime` cho query này được: mục 3 của `useRealtimeSync`
+hôm nay dựa đúng vào việc mọi query qua hook đó để `staleTime` 0.
+
+**Cái sửa được, và đã sửa:** channel `incoming_call_*` trước đây nghe
+`{ event: '*', table: 'calls' }` **không lọc**, nên mỗi lần một cuộc gọi đổi
+trạng thái là mọi máy đang đăng nhập đều bị đánh thức và refetch một dòng mà
+chúng không bao giờ được xem — query bên dưới chỉ trả cuộc gọi gửi cho chính
+người đó. Với 174 lượt cài thì đó là một trận giẫm đạp cho mỗi cuộc gọi.
+Thêm `filter: callee_id=eq.<userId>` cho phía khách. Phía nhân viên giữ
+nguyên không lọc: cuộc gọi tới line của họ có `callee_id is null`, thứ
+postgres_changes không diễn đạt được, và số máy nhân viên chỉ đếm trên đầu
+ngón tay.
+
+Hôm nay gần như không tiết kiệm được gì vì **cuộc gọi cuối cùng là
+2026-10-20** (tổng 130 cuộc, toàn bộ trong đợt thử 15–20/10, 18 ngày nay
+không có cuộc nào). Nó là cái chặn trước cho lúc tính năng được dùng thật.
+
+## 2026-11-07 (lượt 4) — Quét nốt egress: sửa một chỗ, và cố ý không sửa hai chỗ
+
+Chủ app bảo "còn gì tối ưu được thì làm". Đo lại toàn bộ 24h
+(~23.400 request) rồi chia theo nguồn:
+
+| Nguồn | Request/24h | Máy | Mỗi máy |
+|---|---|---|---|
+| iOS build cũ (46/21) | **7.963** | 9 | **885** |
+| Android | 6.213 | 44 | 141 |
+| CRM / server (UA rỗng + Deno) | 6.344 | — | — |
+| iOS build 51 | 2.440 | 21 | 116 |
+| Web | 425 | 2 | — |
+
+**Kết luận lớn nhất: code hiện tại đã lành.** Trên build 51, không đường nào
+vượt 13 request/máy/ngày — đúng tầm một lần mở app nạp một màn, không có
+vòng lặp nào. Chín chiếc iPhone build cũ ở mức 885/máy/ngày vẫn là nguồn lớn
+nhất của cả project, và **không dòng code nào hôm nay với tới chúng được**;
+chỉ có người dùng bấm cập nhật mới hết.
+
+**Đã sửa: `system_notification_templates`, 490 → ~122 request/ngày.**
+Mỗi lần khởi động nguội, app bắn **bốn** request vào bảng này — một từ
+`scheduleDailyReminder`, một từ `scheduleEveningReminder`, hai từ
+`backfillTodaysReminders` — mỗi cái lọc đúng MỘT `template_key`, và hai cái
+sau hỏi lại đúng những dòng hai cái trước vừa đọc. Cả bảng có 27 dòng / 3 KB
+cho 9 key và 3 ngôn ngữ, nên một lần đọc không lọc còn rẻ hơn bất kỳ cái nào
+trong bốn cái đó mà phục vụ được tất cả. Giờ nạp một lần, nhớ trong bộ nhớ
+suốt đời tiến trình.
+
+Hai chi tiết khiến nó an toàn: (1) **không cache lần thất bại** — mỗi chỗ gọi
+đều có bản chữ cứng dự phòng, và lần mở app sau phải được thử lại chứ không
+mắc kẹt vì một request rớt mạng; (2) **có map in-flight**, vì hai bộ hẹn giờ
+sáng/tối được bắn song song bằng `void`, thiếu nó thì cả hai cùng trượt cache
+rỗng và cùng đi nạp. Admin sửa chữ thì máy nhận ở lần mở nguội kế tiếp —
+đúng bằng lúc nó nhận trước đây.
+
+**Cố ý KHÔNG sửa — `crm-outbox-every-minute`, 1.420 request/ngày.** Nhìn thì
+giống hệt cron Upsale: hàng đợi `crm.outbox` có đúng 9 dòng trong đời, lần
+cuối 2026-10-29. Nhưng ba loại việc của nó là `vtp_create`, `vtp_cancel`,
+`shopify_fulfill` — tức là **nhân viên bấm tạo vận đơn rồi ngồi đợi mã vận
+đơn Viettel Post**. Cả 9 dòng đều xong trong 35–57 giây, nghĩa là ngay nhịp
+cron kế tiếp. Hạ xuống 5 phút là bắt nhân viên đợi 5 phút trước màn hình.
+Khác hẳn Upsale (push marketing, chậm 5 phút không ai biết). 1.420
+request/ngày là cái giá của việc vận hành đơn hàng mượt — giữ nguyên.
+
+**Cố ý KHÔNG sửa — staleTime của dữ liệu lộ trình.** `products`,
+`primary_products`, `program_phases` đã có `staleTime` 5 phút sẵn.
+`catalog_program_days` thì không, nhưng nó trộn cả tiến độ từng ngày của
+người dùng, và `focusManager` được nối vào AppState từ 2026-09-05 chính là để
+admin xoá một giai đoạn thì máy đang mở thấy ngay. Thêm staleTime ở đó là đi
+ngược quyết định cũ để đổi lấy vài trăm request — không đáng.
+
+**Tổng cộng hôm nay** (cả lượt 1–3): Upsale −2.304, templates −368, cộng
+phần trùng lặp foreground của `useRealtimeSync` (có thật nhưng chưa đo được,
+phải có bản mới mới đo). Khoảng **11%** tổng lưu lượng, và phần app phải chờ
+dựng bản mới mới có tác dụng.
+
 ## 2026-11-09 — iPad: một cột canh giữa, không phải "bật cờ là xong"
 
 `ios.supportsTablet` vẫn là `false` từ đầu, nên App Store xếp app là
@@ -9243,6 +9637,668 @@ thật trên **iPad Pro 13-inch (M5)** và **iPad mini (A17 Pro)** — hai đầ
 — ngoài iPad Air 11-inch (M3). Bài học: hằng số nào phụ thuộc chiều cao màn
 hình thì phải tính, không được đo một máy rồi chốt.
 
+## 2026-11-10 — Màn splash dựng lại theo design v4 (mực loang, quả cầu AI)
+
+> **Đã thay 2026-11-11:** mực loang bị gỡ hẳn, quả cầu và cái đĩa làm lại —
+> xem mục "2026-11-11 — Splash: bỏ mực…" ở cuối file. Phần về mực dưới đây
+> chỉ còn giá trị lịch sử; phần hai bản, chữ viết tay, RevealText vẫn đúng.
+
+Nguồn: dự án Claude Design, trang **"TheraHOME Splash Screen v4"**
+(`splash-mobile-v5.jsx`). Dự án đã được xuất sang một artifact trên
+claude.ai (`https://claude.ai/artifact/4D6nLa9MTnQx67WyDvdkqJ`, bản xuất
+2026-11-10) — đọc file bằng `Artifact` + `path` khi `DesignSync` chưa đăng
+nhập được. Bản tham chiếu mà chủ sở hữu gửi kèm là màn mở app của Sword
+Health: quả cầu → đĩa tròn lật → lời cảm ơn viết tay bay qua.
+
+Code: `src/components/onboarding/AppSplashScreen.tsx` +
+`src/components/onboarding/splash/` (timeline, shaders, 4 lớp hình), màu ở
+`splashColors` trong `src/theme/colors.ts`, màn xem lại ở
+`app/dev/splash.tsx` (`therahome://dev/splash`).
+
+**Hai bản, không phải một.** Design dài 13,8 giây. Chạy ngần ấy mỗi lần mở
+app thì không ai chịu nổi, nên (quyết định của chủ sở hữu, 2026-11-10) bản
+đầy đủ chỉ chạy **một lần sau khi cài** — cờ `therahome-splash-intro-v1`
+trong AsyncStorage — còn từ lần thứ hai là bản rút gọn ~3,6 giây: mực loang
+→ quả cầu → logo. Cả hai dùng chung một component; khác nhau đúng một object
+`SplashTimeline`, pha nào bị cắt thì đặt cửa sổ thời gian ra ngoài vô cực.
+`app/_layout.tsx` giữ app lại cho tới khi splash báo xong (`onFinished`), có
+chốt an toàn 17 giây; trong `__DEV__` thì không giữ (xem `SPLASH_HOLDS_BOOT`)
+vì một lần mở có Metro là boot hai lượt.
+
+**Mực loang và quả cầu là shader Skia, không phải SVG.** Cả hai đều là
+*trường* chứ không phải hình: mực không có đường viền để animate, chất lỏng
+trong quả cầu cũng vậy. Design web làm bằng `feDisplacementMap` +
+`feTurbulence`; react-native-svg không có filter trên Android, nên viết lại
+bằng SkSL (`splash/shaders.ts`).
+
+Điều làm mực ra mực là **nhân trường với nhiễu rồi mới lấy độ đục**, chứ
+không phải chỉ đẩy lệch toạ độ: biên thừa hưởng hình phân dạng của nhiễu và
+tách thành sợi. Và **không được `smoothstep`** ở bước đó — mực trong nước
+không có biên, nó có dốc; ngưỡng hoá biến cả mảng thành vệt sơn. Nhiễu mịn
+lấy mẫu bất đẳng hướng (`pw * float2(9.2, 3.4)`) để chi tiết kéo thành vệt
+theo chiều rơi.
+
+**Ba cái bẫy đã mất thời gian, ghi lại để khỏi dẫm lại:**
+
+- **`pow()` cơ số âm trong SkSL là không xác định.** `exp(-pow(br.x/0.95,
+  4.0))` với `br.x` có dấu vẽ ra một hình tam giác cạnh thẳng chắn ngang nửa
+  dưới quả cầu. Viết thẳng `bx*bx` ra.
+- **react-native-svg bỏ kênh alpha của `stopColor` dạng `rgba()`.**
+  `rgba(62,198,255,0.16)` làm cả cái đĩa xanh lơ chói, và lớp wash lúc bay
+  xuyên qua thành một mảng tím đặc kín màn. Mọi stop giờ là hex + `stopOpacity`
+  riêng (`discSheenOpacity`, `washNearOpacity`, …).
+- **Shader Skia không vẽ ra ngoài surface của nó.** Quầng sáng quanh quả cầu
+  còn khác 0 ở mép canvas thì bị cắt vuông — nhìn ra ngay một cái hộp quanh
+  quả cầu. Quầng phải tắt hẳn trước mép (`smoothstep(1.0, 1.50, r)`), và quả
+  cầu chỉ chiếm 2/3 cạnh canvas.
+
+**Chữ viết tay.** Design ghi `"Caveat", "Patrick Hand", cursive`. **Caveat
+không có bộ Việt** — không có ổ ỗ ế ậ ư ơ ồ, "Cổ đỡ hơn nhiều rồi" ra một
+hàng ô vuông. Dùng `@expo-google-fonts/patrick-hand` (lựa chọn thứ hai của
+chính design), đã kiểm từng ký tự của cả 3 ngôn ngữ. Mỗi mẩu giấy vẽ chữ to
+gấp đôi rồi thu nhỏ lại bằng transform — view trong React Native được
+raster ở cỡ tự nhiên rồi mới phóng, không làm thế thì đúng lúc câu "Bạn đã
+làm được rồi!" bay tới gần nhất nó lại nhoè nhất.
+
+Nội dung các mẩu giấy ở `splash/notes.ts`, có cả 3 ngôn ngữ, và cố ý viết
+nhạt đi so với design: "ngủ ngon trở lại rồi", không phải "cổ hết đau sau 3
+tuần". App không hứa được mốc thời gian đó.
+
+**Hiệu năng.** Mực là shader toàn màn hình duy nhất trong app và nó chạy
+đúng lúc máy đang bận khởi động, nên canvas vẽ ở nửa độ phân giải rồi phóng
+lên (`DOWNSCALE = 2`) — mực vốn mềm, không mất gì. Các lớp nặng được gắn/gỡ
+bằng `setTimeout` theo mốc chứ không `runOnJS` mỗi khung hình.
+
+Đã dựng và quay lại trên **iPhone 17 Pro (iOS 26.5)**, cả hai bản. Chưa chạy
+thử trên Android — đĩa tròn dùng `rotateY` + `perspective` của React Native
+(không có `preserve-3d`, độ dày là 8 lát xếp chồng tự chiếu bằng tay), chỗ đó
+cần nhìn lại trên máy thật.
+
+**Cần build mới**: thêm một package font, không có OTA.
+
+### 2026-11-10 (lượt 2) — mực theo clip thật, bỏ logo lúc mở, chữ hiện từng ký tự
+
+Chủ sở hữu gửi clip tham chiếu mực thật (mực xanh đổ vào nước, nền đen) và
+yêu cầu: mở app **không hiện logo**, phun mực ngay, mực **tan mờ dần rồi
+biến mất**, sau đó mới hiện quả cầu; chữ đẹp hơn theo kiểu Sword.
+
+- **Không logo ở đâu cả lúc mở.** Bỏ `image`/`imageWidth` khỏi
+  `expo-splash-screen` trong app.json (chỉ còn màu nền), bỏ lớp logo chuyển
+  tiếp trong splash. **Android 12+ vẫn có thể vẽ icon app ở splash hệ thống**
+  — đó là API của Android, phải nhìn trên máy thật sau khi build.
+- **Mực = thân mảnh + đầu phình.** Bán kính tăng theo `fi²`. Múi tròn là
+  Worley F1 ở hai cỡ, lấy mẫu qua ba lớp domain-warp lồng nhau (warp của
+  warp — một lớp chỉ uốn hình, lồng nhau mới cuộn thành bông súp lơ). Khe tối
+  giữa các múi: sáng ở đỉnh múi theo khoảng cách Worley + một emboss rẻ (lấy
+  mẫu nhiễu hai lần lệch theo hướng sáng).
+- **Tan thay vì tụ.** `uGather` (gom về tâm) thành `uDissolve`: mực vẫn cuộn
+  và loang rộng ra, mép mềm dần, nhạt về xanh nhạt của nước chứ không về xám,
+  rồi tắt. Quả cầu xuất hiện trong nước đã trong — mọi mốc sau mực lùi 500ms;
+  bản đầy đủ ~14,3s, bản rút gọn ~3,9s.
+- **Chữ:** `splash/RevealText.tsx` — từng ký tự (slogan: từng từ) nổi lên
+  vài điểm + mờ dần vào + co nhẹ về cỡ thật, so le; rời đi theo chiều ngược
+  lại. Cả cụm logo + chữ phóng tới chậm, tuyến tính, không bao giờ đứng yên —
+  đó là thứ làm chữ của Sword trông sống. React Native không có blur từng
+  view nên "kéo nét" của design được thay bằng nổi + mờ + co.
+
+## 2026-11-10 — Một tài khoản ở ngày 11, bị nhắc tập 3 phút một lần
+
+Chủ cần một tài khoản QA đang ở ngày 11 của lộ trình và cứ 3 phút lại nhắc
+tập một lần, để thử thông báo mà không phải chờ đến 8h sáng hôm sau. Tài
+khoản: `test12@therahomeai.com`. Toàn bộ nằm trong
+`scripts/qa-day11-account.sql`, kèm công tắc tắt ở PART C.
+
+**"Ngày N" không nằm ở đâu để sửa.** Chỗ dễ sai nhất ở đây: cột
+`user_programs.current_day` trông như thứ quyết định ngày hiện tại, nhưng
+`useActivatedPrograms` bỏ qua nó hoàn toàn và tự tính
+`daysSinceLocal(activated_at) + 1` (`src/hooks/usePrograms.ts:190`). Nên
+muốn ngày 11 thì phải **lùi `activated_at` về 10 ngày**, chứ ghi 11 vào
+`current_day` sẽ không có tác dụng gì. Script vẫn cập nhật cột đó, nhưng chỉ
+để người đọc thẳng vào bảng không bị dẫn sai.
+
+Tương tự, trạng thái từng ngày chỉ có `'done'` là client tin từ database —
+`'missed'`, `'upcoming'`, `'current'` đều do `deriveDayStatus` suy ra từ lịch.
+Ràng buộc `user_program_days_status_check` cũng chỉ cho ba giá trị
+`locked/current/done`.
+
+**Tài khoản mới chưa có lộ trình nào.** Trong `admin-manage-account`, chỉ
+loại `review` được `provisionFullCatalog` cấp sẵn chương trình; `admin_issued`
+phải qua cửa kích hoạt thiết bị trong app. Tài khoản này tạo ở
+`admin_issued`, nên về tới đây là `program_id` null và không đặt vào ngày nào
+được. Script tự dựng đúng hai bảng mà `provisionFullCatalog` ghi
+(`user_programs` với `order_id` null + 28 dòng `user_program_days`) nếu thiếu.
+
+**Nhắc 3 phút: không sửa app được, nên đi đường server.** Hai cái nhắc tập là
+thông báo cục bộ trên máy với trigger kiểu `DAILY`
+(`src/lib/pushNotifications.ts:231`) — khoảng 3 phút cần một trigger khác,
+tức sửa code, tức một bản build mới vì không có OTA. Thay vào đó một job
+pg_cron `*/3 * * * *` bắn thẳng `net.http_post` sang
+`https://exp.host/--/api/v2/push/send`, lấy tiêu đề/nội dung từ chính
+`system_notification_templates` (`daily_workout`, `vi`) nên tin nhắn y như
+bản thật. Đã thử: Expo trả HTTP 200 `{"status":"ok"}` và **không cần
+`EXPO_ACCESS_TOKEN`**.
+
+Ba điểm đáng ghi lại:
+
+- **Nó không ăn egress theo kiểu đáng lo.** Khác cron Upsale hôm 07/11 (gọi
+  edge function của mình → qua cổng API → bị đếm request), job này gọi
+  thẳng ra ngoài, không qua cổng, nên không xuất hiện trong `edge_logs`.
+  480 lượt/ngày, mỗi lượt vài trăm byte.
+- **Token tra lại mỗi lần chạy**, nên thứ tự không quan trọng: chưa đăng nhập
+  thì truy vấn trả 0 dòng và `net.http_post` không hề được gọi.
+- **`reminderKind: 'daily'` được giữ trong `data` có chủ ý** — đó là thứ làm
+  `registerLocalReminderInboxSync` ghi một dòng vào trung tâm thông báo, nên
+  bản push hoạt động giống bản cục bộ, kể cả việc làm đầy hộp thông báo.
+
+Phạm vi: job lọc `push_tokens` theo đúng email đó, nên không máy nào khác
+nhận được. Không có thay đổi nào tới hành vi thông báo của app.
+
+## 2026-11-11 — Splash: bỏ mực, quả cầu AI kiểu Siri, đĩa hai mảnh xoay ngược nhau
+
+Chủ sở hữu xem lại bản 2026-11-10 và yêu cầu: **bỏ hẳn mực** (mực viết bằng
+code nhìn thô), quả cầu phải ra đúng kiểu "AI voice orb / glowing gradient
+ring / Siri-style orb", và các vòng tròn trước khi chữ bay phải **xoay theo
+hai hướng** như clip Sword.
+
+- **Mực không còn ở đâu trong cây.** Splash mở bằng chính quả cầu: cùng một
+  canvas 280pt bị phóng to quá màn hình và mất nét (màu tràn vào từ mép), co
+  lại thành quả cầu sắc nét (gợn sóng lúc đáp của lượt đầu đã bỏ — xem Lượt 2
+  bên dưới). Canvas nửa độ phân giải (`DOWNSCALE = 2`) của mực cũng đi theo.
+- **Quả cầu là một shader SkSL của mình** (`splash/shaders.ts`), viết sau khi
+  đọc bốn bản mã nguồn mở: React Bits `Orb`, `react-native-magic-orb` (MIT),
+  SmoothUI `SiriOrb` (MIT), ElevenLabs UI `Orb` (MIT). Lấy *cách làm*, không
+  chép nguyên file: lượt đầu là viền rung theo nhiễu, các thuỳ màu chạy ngược
+  chiều nhau và quạt màu conic bên trong; Lượt 2 bên dưới viết lại hình dáng
+  và chỉ còn giữ cách lấy nhiễu theo hướng. Riêng **hàm nhiễu simplex là hàm
+  của react-native-magic-orb** — nguồn và dòng copyright MIT của họ ghi ở đầu
+  file (nguyên văn giấy phép MIT thì chưa kèm ở đâu trong app).
+- **Đĩa giờ là hai mảnh** (`splash/EngineDisc.tsx`): mâm Ø440 (5 lát) và
+  núm Ø204 (9 lát). Chúng quay ngược nhau hai lần: lúc đứng yên, trôi trong
+  mặt phẳng (mâm 110°/s thuận, núm 100°/s nghịch — `PLATE_DRIFT`,
+  `PUCK_DRIFT`, đơn vị độ/ms); rồi lật quanh cùng một đường chéo theo hai
+  chiều ngược nhau. Mâm lao tới thành nền, núm lật qua cạnh sang mặt sau rồi
+  phủ kín màn và nhận màu giấy.
+- **Thời lượng mới:** bản đầy đủ 13,1s (thành 14,1s ở Lượt 2 bên dưới), bản
+  rút gọn 2,95s (số 14,3s / 3,9s và "8 lát" ở mục cũ đã hết đúng). Lớp nặng
+  gắn/gỡ theo đồng hồ UI (bitmask pha), không còn `setTimeout`.
+- **Hai cái bẫy iOS:** (1) iOS sắp xếp theo chiều sâu và cắt nhau các view
+  anh em có transform 3D → mỗi mảnh nằm trong một `View collapsable={false}`
+  riêng; (2) Fabric (RN 0.86.3) tái dùng view: view nhận khung toàn số 0 giữ
+  bounds của kiếp trước, đĩa lệch (−220, −220)pt sau mỗi lần gắn lại → không
+  view nào trong cây này được có khung (0,0,0,0).
+- Phần logo-mark biến hình của riêng Sword (2,35–3,4s trong clip) cố ý không
+  làm theo.
+
+Đã chạy và quay lại trên simulator **iPhone 17 Pro**, cả hai bản; eslint và
+`tsc` sạch. Bản quay: `previews/splash-2026-11-11/`. **Chưa kiểm** trên
+Android (phân rã transform 3D, không có sắp xếp chiều sâu) và trên iPad
+(splash vẽ kín cửa sổ, kích thước tính từ cửa sổ — mâm phải phóng ≈×30 trên
+iPad 13"; bản simulator iPad hiện có là Release ngày 9/11, không nạp được code
+này). **Cần build mới** (không có OTA; có package font).
+
+### Lượt 2 (cùng ngày) — quả cầu làm lại theo phim "Meet Phoenix" của Sword
+
+Chủ sở hữu chỉ vào đoạn phim "Meet Phoenix" trên sword.com, gửi kèm một ảnh
+cắt quả cầu trong phim và yêu cầu làm **giống hệt**. Quả cầu của lượt đầu
+(khối cầu sáng kiểu Siri) không phải thứ trong phim, nên cả phần nhìn lẫn
+phần chuyển động đều làm lại. Đĩa, lời cảm ơn và logo phía sau giữ nguyên
+hình, chỉ lùi giờ.
+
+- **Trong phim đó là một bong bóng trong mờ, không phải khối cầu được chiếu
+  sáng:** một dải xanh mềm quanh lõi nhạt, một thuỳ hồng chạy quanh dải theo
+  chiều kim đồng hồ, tím ở hai chỗ hồng gặp xanh. `splash/shaders.ts` viết
+  lại theo đó; năm điều làm nên hình dáng ghi ở đầu file (mép ngoài gọn còn
+  mép trong là một dải chuyển dài; lõi bầu dục nằm lệch về phía hồng; hai
+  đường nối có mật độ riêng; lõi nhạt hơn nền chứ không phải lỗ thủng; màu
+  phủ lên nền bằng alpha thường, không cộng sáng). Gợn sóng lúc đáp và các
+  uniform `uEcho`/`uSwirl`/`uCyan` không còn.
+- **Chuyển động đọc từ phim, từng khung một,** thành các track trong
+  `splash/orbLife.ts` (`size`, `inner`, `blue`, `pink`, `seam`, `pinkAt`,
+  `pinkArc`, `lean`) — không công thức nào sinh ra chúng. `track()` nội suy
+  cubic đơn điệu để giá trị không vọt quá các mốc. Giờ tính từ lúc quả cầu
+  đáp (`orbPop[1]`). `PHOENIX_FULL` là hai giây đầu của phim: đáp đậm màu →
+  thở ra, co một phần tư và mỏng thành sợi chỉ (0,97s) → đầy lại thành vòng
+  mềm (1,44s) → hồng chậm lại ở đáy (2,0s). `PHOENIX_SHORT` gấp đoạn đó vào
+  nửa giây cho bản rút gọn.
+- **Số đo từ ảnh chủ sở hữu gửi:** hồng rộng ≈150°, tâm ở ≈210° (theo chiều
+  kim đồng hồ từ 12 giờ); mật độ xanh 0,33 / hồng 0,41 / đường nối 0,68; lõi
+  lệch 0,22 R; mép trong ở 0,665 R. Các track mật độ, `pinkArc` và `lean` kết
+  thúc ở đúng những số này.
+- **Thời lượng:** bản đầy đủ 13,1s → **14,1s** (mọi mốc từ `orbSettle` trở đi
+  lùi 1000ms, để quả cầu có đủ hai giây của nó); bản rút gọn vẫn 2,95s.
+- **Lúc trao cho núm:** độ lệch của lõi về 0 khi chỗ ngồi mở được một nửa
+  (`centred` trong `AiOrb.tsx`), nếu không núm tựa vào một bên lỗ.
+- **Hai chỗ chưa giống phim, để chủ sở hữu quyết:** (1) phim mở bằng quả cầu
+  bật ra từ một chấm; app vẫn mở bằng màu tràn vào từ mép màn hình như lượt
+  đầu. (2) App lấy quả cầu đi ở mốc 2,0s, lúc hồng còn ở đáy (≈182°); đúng tư
+  thế trong ảnh (hồng ở dưới-trái, ≈210°) đến muộn hơn 0,4–0,9s trong phim,
+  tức là trôi qua trong lúc quả cầu đang mờ dần. Muốn nó đứng trên màn thì
+  bản đầy đủ dài thêm ≈0,5–0,9s.
+
+Đã chạy lại trên simulator **iPhone 17 Pro**, cả hai bản (ảnh tĩnh theo mốc
+và quay thời gian thực); eslint và `tsc` sạch. Ba file trong
+`previews/splash-2026-11-11/` đã quay lại với quả cầu mới. Phim gốc chỉ xem
+trong trình duyệt, không lưu về máy. Vẫn **chưa kiểm** trên Android và iPad;
+vẫn **cần build mới**.
+
+### Lượt 3 (cùng ngày) — dòng tagline bị cắt ở bản rút gọn
+
+Chủ sở hữu: ở bản rút gọn, "Vận động trị liệu và hơn cả thế nữa" chưa hiện
+hết đã chuyển cảnh. Nguyên nhân nằm ở `RevealText` chế độ `by="word"`: dấu
+cách bị tách thành một đơn vị riêng và cũng chiếm một lượt trong stagger,
+nên dòng 8 chữ chạy 15 lượt (70ms × 14 = 0,98s, chưa kể 0,52s của chữ cuối)
+— bản rút gọn bắt đầu gỡ chữ ở 2,5s khi chữ cuối còn chưa bắt đầu. Bản đầy
+đủ cũng dính, nhẹ hơn: chữ "nữa" chưa lên hết đã bị gỡ.
+
+- Mỗi chữ giờ mang theo dấu cách phía sau, không còn đơn vị dấu cách.
+- `RevealText` nhận thêm `doneBy`: cho trước thì stagger tự tính để chữ
+  cuối đáp xong đúng lúc đó, với mọi độ dài câu (tiếng Anh, tiếng Mã Lai ngắn
+  hơn). `taglineIn[1]` nay có nghĩa thật: lúc cả dòng đã lên đủ.
+- Bản rút gọn: `taglineIn` [1800, 2700], cả dòng đứng yên 0,6s rồi mới gỡ
+  (`brandOut` từ 3300) → dài **3,75s** (trước 2,95s). Bản đầy đủ:
+  `taglineIn` [10850, 11850], đủ dòng 0,4s trước khi logo vào giữa; tổng vẫn
+  14,1s.
+
+Đã kiểm bằng ảnh tĩnh và quay thời gian thực trên simulator iPhone 17 Pro, cả
+hai bản; `tsc` và eslint sạch. Hai video và tấm khung hình trong
+`previews/splash-2026-11-11/` đã quay lại. **Cần build mới.**
+
+### Lượt 4 (cùng ngày) — màu của TheraHOME, hai vòng xoay rõ, chữ bay nói về sản phẩm
+
+Chủ sở hữu: màu các vòng tròn đang giống app Sword, đổi sang **xanh như trang
+chủ, phối hơi tím như tab Cộng đồng**; hiệu ứng **hai vòng xoay ngược nhau phải
+rõ hơn, chuyển mượt hơn**; chữ bay thay bằng **USP của TheraHOME** (AI, cá nhân
+hoá lộ trình, vận động trị liệu tại nhà…); "Cảm ơn TheraHOME" thành
+**"TheraHOME đồng hành cùng bạn"**.
+
+- **Màu** (`splashColors` trong `src/theme/colors.ts`): quả cầu lấy xanh của
+  Home (`homeGlassColors.tick`) làm thân, tím của Cộng đồng
+  (`homeGlassColors.purple`) làm thuỳ chạy quanh, chỗ nối là chàm `#5B63E8`.
+  Hồng của phim không còn ở đâu. Uniform trong shader vẫn tên `uPink` —
+  `orb.pink` giờ là ô của thuỳ, ghi chú ở `colors.ts`. Mâm và núm đổi từ
+  hồng/lavender sang xanh nhạt + tím nhạt; khoá `plateFace`/`puckFace` đổi
+  tên theo (`violet`/`blue`, `blue`/`light`).
+- **Hai vòng** (`EngineDisc.tsx`, `Ring`): mỗi mảnh mang một đường ray trắng
+  mờ và một cung sáng 130° chạy trên đó, đuôi mờ dần, đầu có quầng nhỏ — mâm
+  xanh chạy thuận chiều kim đồng hồ, núm tím chạy ngược. Các mảng màu
+  pastel cũ quá mềm, không nhìn ra cái gì quay chiều nào. Cung vẽ bằng `Path`
+  với lệnh `A`, không dùng nét đứt trên `Circle` (chỗ bắt đầu và chiều nét
+  của circle tuỳ nền tảng). Vòng của mâm mờ theo `floor` như mép sáng; vòng
+  của núm tắt trong 300ms đầu của cú lật.
+- **Mượt hơn:** hai mặt không còn quay đủ tốc độ ngay từ khung đầu; chúng
+  tăng tốc đều từ đứng yên trong 900ms (`SPIN_UP`, hàm `spun`), góc và tốc độ
+  đều liền mạch.
+- **Chữ bay** (`notes.ts`): 14 câu ngắn và 9 đoạn dài, ba ngôn ngữ, mỗi câu
+  là một việc app làm được hôm nay (AI chấm động tác qua camera, lộ trình
+  riêng sau bộ câu hỏi, hỏi TheraAI, nhắc tập, ghi mức đau 0–10, chuyên viên,
+  cộng đồng, tập tại nhà). Không hứa khỏi bệnh hay mốc thời gian. Câu cuối
+  máy quay dừng lại: "TheraHOME\nđồng hành cùng bạn"; "Bạn đã làm được rồi!"
+  giữ nguyên.
+
+**Bẫy QA:** lúc 16:49 simulator iPhone 17 Pro (F011068C…) bị cài đè một bản
+Release (build 51, có `main.jsbundle`, nhiều khả năng của phiên song song) —
+app trên đó không còn nạp code từ Metro, ảnh chụp ra y nguyên bản cũ mà không
+báo lỗi gì. Kiểm tra bằng `ls "$(xcrun simctl get_app_container <udid>
+ai.therahome app)"`: có `main.jsbundle` là bản Release, có
+`EXDevLauncher.bundle` là dev client. Không cài đè bản đó; đợt này kiểm trên
+simulator **iPhone 17** (3F11B456…) với dev client Debug ngày 31/10 trong
+DerivedData.
+
+Đã kiểm bằng ảnh tĩnh và quay thời gian thực cả hai bản; `tsc` và eslint
+sạch. Ba file trong `previews/splash-2026-11-11/` đã quay lại. **Cần build
+mới.**
+
+### Lượt 5 (2026-11-12) — logo cuối: chữ nét hơn, font dễ đọc hơn
+
+Chủ sở hữu: chữ ở cụm logo cuối "hơi mờ, font chưa đẹp chưa dễ nhìn".
+
+- **Mờ vì phóng to liên tục.** Cả cụm logo + chữ nhích lại gần máy quay suốt
+  lúc nằm trên màn (`scale` 0,94 → 1,04, không bao giờ dừng). iOS vẽ chữ một
+  lần ở đúng cỡ dàn trang; bất kỳ `scale` nào khác 1 là kéo giãn tấm ảnh đó,
+  nên chữ không bao giờ sắc. Giờ cụm nhích vào trong lúc chữ đang hiện, rồi
+  đứng **đúng 1** từ `taglineIn[1]` cho tới lúc rời đi. Bản logo căn giữa
+  dùng cho đoạn trao tay cũng bắt đầu ở 1 (trước là 1,04) để hai bản trùng
+  nhau.
+- **Chữ "TheraHOME"** đổi sang đúng kiểu của màn đăng nhập ngay sau splash
+  (`AuthScreenShell`): font hệ thống nét đậm nhất (`fontWeight: '800'`),
+  "Thera" xanh đậm `#174C78`, "HOME" xanh sáng `#078BE4`
+  (`splashColors.wordmarkInk` / `wordmarkAccent`). Inter Bold 33pt trông
+  mảnh hơn hẳn bên cạnh. Bề rộng chữ giờ đo bằng `onLayout` (font hệ thống
+  rộng khác nhau giữa iOS và Android), thay cho số cố định 192.
+- **Tagline:** font hệ thống nét vừa (500), 16pt thay vì Inter Regular 15pt,
+  màu đậm hơn một bậc (`#34465C`). Màn Reduce Motion đổi theo.
+
+Đã kiểm trên simulator iPhone 17 (ảnh gốc 3x của cụm logo cả hai bản và đoạn
+trao tay); `tsc` và eslint sạch; hai video và tấm khung hình đã quay lại.
+**Cần build mới.**
+
+## 2026-11-11 — "Tập cùng chuyên viên" đọc được từ chỗ đứng, và phát được lên tivi
+
+Chủ muốn phát màn tập lên tivi, tivi chia hai nửa, hình vẫn quét từ camera
+điện thoại. Ba điều tra ra trước khi viết dòng nào:
+
+**1. Tất cả 28 clip mẫu đều là 16:9 ngang** (1280×720, một bản 854×480,
+`view = "side"`). Camera trước thì cho khung dọc. Nên "chia hai nửa" trên
+tivi 16:9 không khít kiểu nào: chia trên/dưới thì mỗi nửa là 1920×540, clip
+vừa cao nhưng người tập bị cắt còn một dải ngang; chia trái/phải 50/50 thì
+mỗi nửa 960×1080, clip chỉ chiếm nửa chiều cao. Bố cục khít là **chia dọc
+lệch** — clip 1280×720 đúng cỡ gốc bên trái, người tập 640×1080 bên phải,
+chỗ trống 1280×360 dưới clip để điểm và câu nhắc. Muốn đúng 50/50 thì phải
+quay lại clip theo khung dọc, không phải việc của code.
+
+**2. Bố cục ngang đòi đổi native, không chỉ đổi JSX.**
+`modules/therahome-pose/ios/PoseCameraView.swift` ghim
+`connection.videoOrientation = .portrait` kèm đúng một dòng chú thích nói
+rằng app đang khoá dọc và "nếu điều đó thay đổi, đây là dòng phải sửa". Trên
+Android CameraX đọc rotation của *màn hình*, không đọc hướng cửa sổ app —
+nên buộc cửa sổ sang ngang khi máy vẫn dựng dọc thì preview ra ảnh nằm
+ngang. Kết luận: **không thể giữ máy dọc mà vẽ giao diện ngang.** Muốn ngang
+thì phải dựng máy nằm ngang thật, sửa Swift, và chấp nhận trường nhìn dọc
+của camera hẹp lại (khó lọt cả vai và đầu gối hơn). Để riêng thành một
+quyết định, chưa làm.
+
+**3. Thứ thật sự làm màn này khó theo dõi không phải cái tivi.** Màn này
+**luôn** được đọc từ 2–3 m, vì camera phải thấy cả vai và đầu gối — đó là
+khoảng cách các clip được đo. Ở khoảng đó thì câu nhắc 16pt là một vệt xám
+và đồng hồ đếm 22pt là một cái dấu. Cho nên đợt này sửa cỡ chữ theo *khoảng
+cách*, không theo gu: điểm 60pt, câu nhắc 20pt, đếm ngược 88pt, câu hướng
+dẫn vào tư thế 20pt, tổng kết 28pt.
+
+Đã làm, trong `app/train/[dayId].tsx`:
+
+- **`allowsExternalPlayback = false` (chỉ iOS).** AVPlayer để mặc định là
+  `true` và expo-video truyền thẳng mặc định đó, nên iPhone đang phản chiếu
+  màn hình sẽ **bốc riêng clip chuyên viên** lên chiếm cả tivi và để lại
+  trên máy dòng "Đang phát trên Apple TV". Cả ý tưởng phát lên tivi chết ở
+  đúng chỗ đó. Chặn ở iOS thôi: module Android của expo-video không khai
+  báo property này (đã kiểm trong node_modules).
+- **Giữ màn hình không tắt** trong lúc tập, qua `setCallScreenAwake` của
+  `modules/therahome-proximity` — module đã có, bản build thiếu nó thì chỉ
+  chạy với timeout thường chứ không lỗi. Clip dài ~1 phút 50 và lặp, và đây
+  là màn **không ai chạm vào** trong lúc nó đang chạy: khách đứng cách 2–3 m,
+  hai tay trên cổ mình. Idle timer của iOS có thể đặt 30 giây. Trước đợt này
+  màn hình tự tắt giữa buổi, clip dừng, điểm dừng, khách đi về thấy máy khoá
+  đòi mật mã. Phản chiếu lên tivi thì tivi đen theo. Không giữ ở phase
+  `intro`: màn ai mở ra rồi bỏ đi thì không có buổi tập nào để giữ.
+- **Hai nửa đều có tên.** Nửa camera trước giờ không có nhãn nào; trên tivi
+  hai người cạnh nhau mà một nửa không tên thì phải đoán. Thêm nhãn "Bạn",
+  và nâng nhãn "Chuyên viên" từ 14pt lên 16pt.
+- **Điểm nằm cạnh câu nhắc, không nằm trên.** Đổi sang hàng ngang không tốn
+  thêm chiều cao — con số đủ cao để chứa ba dòng chữ bên cạnh — nên nửa
+  camera **không bị nhỏ đi**, và đó là điều kiện: `paneAspect` là số
+  comparator chia cho, còn pane thấp và rộng thì cover cắt mất chân và đổ
+  thêm cảnh báo "chưa thấy hết người".
+- **Hàng điểm vẽ luôn từ lúc đếm ngược**, hiện dấu gạch. Trước đó nó xuất
+  hiện đúng lúc `running` bắt đầu, nghĩa là pane đổi cỡ đúng khoảnh khắc bắt
+  đầu chấm — `paneAspect` đo trễ một frame. Và `readoutRow` có **chiều cao
+  cố định 84**, để pane trên nó giữ nguyên hình dạng cả buổi; trước đây nó
+  phình ra một dòng mỗi lần câu nhắc dài hơn, làm nhảy cái khung mà khách
+  đang cố giữ tư thế trước.
+- **Bảng "Phát lên tivi cho dễ xem"**, chỉ hiện ở `intro` và `done` (giữa
+  buổi khách ở bên kia phòng, thêm một dòng để đọc là thêm nhiễu). Hướng dẫn
+  theo nền tảng, và một câu nói rõ hình đi thẳng từ điện thoại sang tivi
+  nhà mình chứ không qua máy chủ TheraHOME — vì ngay trên màn này app vừa
+  hứa camera không rời khỏi máy, và "bật lên tivi" đọc như một câu tự mâu
+  thuẫn đến khi có ai giải thích. Bảng vẽ **phủ cả màn**, không phủ riêng
+  pane camera: năm đoạn chữ không lọt vào pane bị kẹp giữa clip và footer, mà
+  `cameraPane` có `overflow: hidden` — phần bị cắt sẽ đúng là cái nút đóng.
+
+Chưa làm, và biết là chưa: bố cục ngang (điểm 2 ở trên), và đường
+Chromecast/LiveKit (cần sửa chính sách quyền riêng tư, và ăn vào đúng hạn
+mức phút LiveKit mà tính năng gọi chuyên viên đang dùng).
+
+## 2026-11-11 (chiều) — Chế độ tivi: màn tập chia đôi khi máy nằm ngang
+
+Chủ sở hữu muốn tivi chia làm hai nửa bằng nhau, chuyên viên bên trái, hình
+camera bên phải. Gương màn hình là cách duy nhất chở được cả hai nửa — Cast
+kiểu YouTube chỉ gửi mã video nên không chở được camera, còn "màn hình thứ
+hai" thật thì iOS phải viết một cây view native thứ hai và Android thì
+Google đã khai tử `CastRemoteDisplay`. Mà gương là bản sao màn hình điện
+thoại, nên muốn tivi chia đôi thì **chính điện thoại phải nằm ngang**.
+
+**Hình học, tính ra rồi mới làm.** Màn iPhone nằm ngang là 2,17:1, nên mỗi
+nửa ra 1,08:1 — gần vuông. Clip 16:9 lồng vào vừa đúng chiều rộng, nửa
+camera gần vuông thì cắt hai bên là đủ. Chia 50/50 **chỉ đúng khi máy nằm
+ngang**; để máy dọc mà chia đôi thì mỗi nửa chỉ còn 249 px trên tivi 1080p,
+bé hơn hiện tại. Người trên tivi cao ~870 px thay vì ~440 px.
+
+Quay máy ngang **không** bắt đứng xa hơn: khung dọc cao thật nhưng ô camera
+gần vuông đang cắt bỏ 46% chiều cao đó rồi. Tính ra 1,69 m (dọc) so với
+1,73 m (ngang) ở khoảng cách 2 m. Cái lợi của khung dọc đang không được dùng.
+
+**Bật bằng tay, không tự xoay.** `tvMode` mặc định tắt, chỉ bật từ bảng
+"Phát lên tivi cho dễ xem". Hai lý do: một màn tự xoay theo độ nghiêng sẽ
+đổi trải nghiệm của cả những khách không dùng tivi; và phần lớn người dùng
+khoá xoay màn hình, nên `orientation: 'all'` sẽ không làm gì cho họ — ép
+`'landscape'` mới qua được khoá đó.
+
+**Không thêm thư viện nào.** `react-native-screens` 4.26 đã có sẵn, và
+expo-router nối thẳng tuỳ chọn màn hình `orientation` vào `screenOrientation`
+của nó (`NativeStackView.native.js`). `app.json` đổi `portrait` → `default`
+để Info.plist cho phép bốn hướng, rồi **khoá lại portrait ở `screenOptions`
+của Stack gốc** — nếu thiếu dòng đó thì cột iPad và mọi màn hình khác bắt
+đầu xoay theo máy.
+
+**Native nhỏ hơn tưởng.** Phép ánh xạ toạ độ hai bên đều đã độc lập với
+hướng máy: `viewPoint` trên iOS đọc `cachedSize` sống so với kích thước
+buffer sống, Android thì đọc `imageProxy.imageInfo.rotationDegrees` sống.
+Chỉ có một chỗ ghim cứng: `connection.videoOrientation = .portrait`. Giờ nó
+theo hướng giao diện, đọc ở `layoutSubviews` (chạy trên main, nơi duy nhất
+đọc được) và áp trên `sessionQueue` (nơi duy nhất được chạm vào session),
+chia nhau qua đúng cái khoá `cachedSize` đang dùng. Mapping
+UIInterfaceOrientation → AVCaptureVideoOrientation viết hẳn ra `switch` chứ
+không pun qua `rawValue`: hai enum đặt tên landscape ngược chiều nhau nên
+`landscapeLeft` bên này đúng là `landscapeRight` bên kia.
+
+**Những thứ cố ý không làm:**
+
+- Không cắt clip cho lấp đầy nửa trái. Cắt 16:9 vào ô 1,08:1 là mất 39%
+  chiều ngang, và ở các bài chuyên viên dang tay thì đó là phần mang động
+  tác. Chỗ trống trên dưới clip để làm nền, không vẽ thành ô — bản vẽ đầu
+  tiên có một khối điểm to ở đó và chủ sở hữu loại ngay: nó là panel thứ ba
+  tranh chỗ với hai bức hình.
+- Điểm số và câu nhắc đặt **đè lên nửa camera**, có nền đục. Nền sau nó là
+  phòng khách nhà khách — tường trắng hoặc cửa sổ — nên chữ nhạt thả trần
+  là mất hẳn. Mất một phần mười dưới của hình (cổ chân), nhưng việc chấm
+  điểm đọc khung camera chứ không đọc thứ vẽ đè lên, nên không đo khác đi.
+- Đếm ngược 10 giây **chỉ trong chế độ tivi** (`COUNTDOWN_TV`). 5 giây là
+  cho người đứng ngay cạnh máy; ở đây khách vừa đặt máy xuống sàn và phải đi
+  hết 2 mét, xoay nghiêng rồi đứng yên.
+
+**Chưa kiểm được:** chưa build, chưa chạy trên máy thật, chưa thử trên tivi
+thật. Simulator không có camera nên kể cả build cũng chỉ xem được bố cục.
+Hai cái bẫy mà `modules/therahome-pose/README.md` cảnh báo — lật gương và
+toạ độ khung-so-với-view — nằm đúng chỗ vừa sửa.
+
+### Hai thứ chỉ build mới thấy (2026-11-11, simulator iPhone 17 Pro)
+
+**1. Khoá portrait ở Stack gốc không với tới màn đăng nhập.** Build xong, xoay
+máy ảo ở màn đăng nhập thì cả màn xoay theo — đúng thứ `orientation:
+'portrait'` ở `app/_layout.tsx` lẽ ra phải chặn. Lý do: `(onboarding)` là một
+Stack **lồng bên trong**, và hướng màn hình do màn native **trên cùng** trả
+lời, nên màn trong trả lời `default` = bốn hướng. Chính file
+`app/(onboarding)/_layout.tsx` đã có sẵn dòng ghi chú "Nested stacks do not
+inherit the root's screenOptions" từ trước. Sửa: thêm `orientation:
+'portrait'` vào `screenOptions` của Stack đó. Build lại, xoay máy ảo, màn
+đăng nhập bật thẳng lại — đúng.
+
+`(tabs)` và `(staff)` là Tabs chứ không phải native stack, nên chúng nằm
+trong màn `(tabs)` của Stack gốc và đã được khoá sẵn. Chỉ có đúng một chỗ
+lồng cần sửa.
+
+**2. Màn splash lúc khởi động vẫn xoay được.** Nó vẽ trước khi navigator kịp
+mọc, nên không có màn native nào trả lời hướng và iOS rơi về Info.plist —
+giờ cho phép cả bốn hướng. Chỉ khoảng một giây lúc mở app lạnh, và chỉ khi
+người dùng đang cầm máy nằm ngang với chế độ xoay đang mở. Chưa sửa: sửa
+đúng cách là đụng vào AppDelegate qua config plugin, không đáng cho một
+giây.
+
+**3. Bố cục hai nửa: đã soi, và một báo động giả.** Chủ sở hữu đăng nhập
+giúp trên máy ảo. Chế độ tivi bật được từ bảng "Phát lên tivi", màn xoay
+ngang thật, clip giữ đúng 16:9 nằm giữa nửa trái, nhãn và hai nút nằm trong
+khoảng trống quanh clip, "Thoát chế độ tivi" trả màn về dọc. Tất cả đúng.
+
+Nhìn ảnh chụp thì tôi tưởng hai nửa lệch và đã báo là lỗi. Đo lại bằng pixel
+thì **không lệch**: hai nửa đúng 437pt mỗi bên, biên đúng giữa 874. Thứ tôi
+tưởng là dải đen lệch một bên thật ra là phần chừa an toàn bên kia, đen trên
+nền đen nên không thấy — máy ảo không có camera nên nửa phải cũng đen. iOS
+báo vùng an toàn **đối xứng** 62pt mỗi bên ở chế độ ngang trên máy có tai
+thỏ. **Bài học: trên bố cục chia đôi, đừng đọc biên bằng mắt từ ảnh chụp —
+đo.**
+
+Clip rộng 375pt trong nửa 437pt vì vẫn chừa 62pt cho tai thỏ. Giữ nguyên:
+người dùng vẫn phải nhìn điện thoại để bấm Bắt đầu, dù bài tập thì xem trên
+tivi.
+
+**Vẫn chưa soi được:** camera không chạy trên simulator, nên bấm Bắt đầu ra
+thẳng "Không mở được camera trên máy này" và không vào được trạng thái đang
+tập. Số điểm, dải câu nhắc và số đếm ngược trong chế độ tivi chưa ai nhìn
+thấy.
+
+**4. Câu nhắc bị nói hai lần lúc đếm ngược (sửa 2026-11-11).** Ở bố cục dọc,
+hàng điểm được vẽ luôn trong lúc đếm ngược để khung camera không đổi cỡ đúng
+lúc bắt đầu chấm. Tôi bê nguyên điều kiện đó sang chế độ tivi — sai, vì ở đây
+điểm và dải nhắc đều là lớp phủ tuyệt đối trên một nửa có bề rộng cố định,
+không có gì để giữ cỡ. Hậu quả: trong 10 giây đếm ngược, "Vào tư thế nhé"
+hiện **hai lần** — một dưới con số to, một ở dải đáy. Đúng lỗi mà chính màn
+này đã mắc ngày 2026-10-19 và đã có ghi chú cảnh báo. Giờ hai thứ đó chỉ vẽ
+khi `running`.
+
+Tìm ra bằng cách đọc code, không phải bằng mắt: camera không chạy trên
+simulator nên lớp "Không mở được camera" che hết, không bao giờ thấy được
+trạng thái đếm ngược ở đó.
+
+**5. iPad không bị vạ lây (kiểm 2026-11-11, iPad Pro 13-inch M5, iPadOS 26).**
+Đây là rủi ro lớn nhất của việc mở bốn hướng trong `app.json`, vì bản iPad
+đang chờ ra cùng bản tới. Xoay máy ảo sang ngang: app **vẫn dựng đứng**, cửa
+sổ giữ dạng dọc, cột iPad nguyên vẹn. Khoá ở Stack gốc ăn trên iPad.
+
+Ghi thêm cho lần sau: iPadOS 26 chạy app trong **cửa sổ** có nút đóng/thu nhỏ
+chứ không còn toàn màn hình, dù `requireFullScreen` vẫn đang bật —
+`UIRequiresFullScreen` bị iPadOS 26 bỏ qua. Không liên quan tới thay đổi này,
+nhưng đừng tưởng là lỗi mới khi nhìn thấy.
+
+**Vẫn còn một chỗ cố ý chưa sửa:** màn splash lúc khởi động lạnh xoay được
+(mục 2 ở trên). Sửa tử tế thì phải vẽ `<Stack>` nằm dưới rồi phủ splash lên,
+tức là đụng vào trình tự khởi động của app — `app/_layout.tsx` đang `return
+<AppSplashScreen/>` thay cho navigator. Đổi chỗ đó là mạo hiểm màn trắng hoặc
+điều hướng sai lúc mở lạnh, đổi lấy một giây mỹ quan. Để riêng thành việc của
+nó nếu chủ sở hữu muốn.
+
+## 2026-11-12 — Tập cùng chuyên viên: bám nhanh hơn, có tiếng báo, điểm có nghĩa
+
+Chủ app xem bản tivi trên iPhone 11 và nêu ba việc: khung xương bám chậm,
+đúng/sai không có tiếng gì, và con số điểm "đúng chỗ rồi nhưng người dùng
+không hiểu nó để làm gì" — làm theo cách Hinge Health / Sword đang làm.
+
+- **Tốc độ.** `TRACK_FPS` trong `app/train/[dayId].tsx`: 24 trên iOS, 15 trên
+  Android (trước là 12 cho cả hai). `targetFps` là prop nên không sửa native.
+  `HOLD_FRAMES` đi theo fps để một chi chuyển đỏ sau ~170–200 ms thay vì
+  250 ms. `poseCompare.push` tìm cửa sổ mẫu bằng chia đôi thay vì lọc cả
+  track mỗi khung.
+- **Mượt.** `src/lib/poseSmooth.ts` — bộ lọc One-Euro, CHỈ cho khung xương
+  được vẽ. Bộ so sánh vẫn nhận điểm thô: nó đã có EMA riêng, lọc hai lần là
+  trễ hai lần.
+- **Tiếng.** `src/lib/poseCue.ts` (máy trạng thái thuần, có test) +
+  `src/hooks/usePoseCues.ts` + `assets/sounds/pose-good.wav`,
+  `pose-adjust.wav` (tự tổng hợp, không vướng bản quyền). "Ting" một lần sau
+  1 giây làm đúng liên tục; tiếng trầm sau 1,2 giây cần chỉnh, nhắc lại mỗi
+  6 giây; mất dấu thì im. Trạng thái tiếng lấy từ đúng thứ màn hình đang nói
+  (`cueStateOf`), để tiếng và chữ không bao giờ cãi nhau. Phiên âm thanh đặt
+  `mixWithOthers` để không tắt tiếng clip chuyên viên.
+- **Điểm.** Dưới con số có một chữ: Khớp tốt (≥80) / Gần đúng (60–79) / Cần
+  chỉnh (<60), cùng ngưỡng với màu. Ô điểm trên tivi có nhãn "Độ khớp với
+  chuyên viên". Màn hướng dẫn trước khi tập nói một câu: điểm là gì, từ 80 là
+  đúng, hai tiếng nghĩa là gì. Cuối buổi có "Điểm trung bình x/100".
+
+**Chưa kiểm được ngoài máy thật** (simulator không có camera): tiếng báo có
+trộn êm với tiếng clip không; 24 fps có làm iPhone 11 nóng sau một buổi dài
+không; Android chưa chạy lần nào. Cần build mới — không có OTA.
+
+**"Hình bị ngược" khi phản chiếu:** không phải lỗi ánh xạ camera (khung xương
+vẫn nằm đúng trên người). Màn tập cho cả hai chiều ngang; máy nằm phẳng thì
+iOS không có trọng lực để chọn chiều, nên giao diện có thể lộn 180° so với
+người đang nhìn máy trong khi tivi vẫn thuận. Dựng máy trên cạnh dài là hết.
+
+## 2026-11-12 (chiều) — Nút "Bật chế độ tivi" quay lại màn dọc; Home xoay theo máy
+
+Chủ app báo trên iPhone 11 Pro Max (build 3): bấm "Bật chế độ tivi" thì quay
+về màn tập dọc. **Không tái hiện được trên simulator** (vào chế độ tivi bình
+thường ở mọi trạng thái đã thử), máy thật lúc đó đang khoá nên không gắn
+debugger được. Nguyên nhân dưới đây là giả thuyết hợp lý nhất, chưa chứng minh:
+`tvMode` bật nhưng cửa sổ không xoay, nên `tvLayout` (cần ngang hơn dọc) không
+bao giờ đúng và người dùng chỉ thấy bảng hướng dẫn đóng lại.
+
+- **`patches/react-native-screens+4.26.2.patch`** (patch-package, tự áp ở
+  `postinstall`), hai chỗ:
+  - `RNSScreenWindowTraits.mm` — yêu cầu xoay (`requestGeometryUpdate`) gốc
+    lấy UIWindowScene ĐẦU TIÊN trong `connectedScenes`, một tập không có thứ
+    tự, và nuốt lỗi. Khi đang phản chiếu AirPlay có thể có hơn một scene. Giờ
+    lấy scene của key window, và ghi lỗi ra log (`[RNScreens] orientation:`).
+  - `RNSScreen.mm` `evaluateOrientation` — một màn KHÔNG khai orientation trả
+    về "mọi chiều trừ lộn ngược" thay vì Inherit, nên màn trong `<Tabs>` đè
+    mất `orientation: 'portrait'` của Stack gốc. Từ khi `app.json` đổi
+    `orientation` thành `default` (cho iPad + chế độ tivi), **Home xoay theo
+    máy**. Giờ màn không khai gì thì để màn chứa nó trả lời. Đã kiểm: mở app
+    khi simulator nằm ngang, Home và màn tập đều đứng dọc (mask 6).
+- **`app/train/[dayId].tsx`** — nếu sau 900 ms cửa sổ vẫn chưa ngang thì xin
+  lại, đổi qua lại `landscape` / `landscape_right` (`tvNudge`), tối đa 3 lần;
+  hết lượt thì tắt `tvMode` để nút bấm lại được thay vì kẹt cờ.
+
+Đã kiểm trên simulator (iPhone 17 Pro, bản Release có patch): bấm nút → giao
+diện ngang (interfaceOrientation 3, mask 24), "Thoát chế độ tivi" → dọc lại
+(mask 6). Nâng `react-native-screens` thì phải xem lại patch này.
+
+## 2026-11-12 (tối) — Chế độ Tivi khoá một chiều ngang; chấm điểm có cổng tư thế; bố cục + chữ gọn lại
+
+Thay cho phần "nudge `landscape`/`landscape_right`, mask 24" của mục buổi chiều.
+
+**Chiều xoay.** Chế độ Tivi giờ chỉ có MỘT chiều: `TV_ORIENTATION = 'landscape_right'`
+(RNS) = `UIInterfaceOrientationMaskLandscapeRight` trên iOS, `SCREEN_ORIENTATION_LANDSCAPE`
+trên Android = đầu camera của máy nằm bên TRÁI. Tên gọi dễ nhầm: "right" là chiều của
+giao diện, không phải của camera. Nudge khi iOS không chịu xoay đổi thành
+`portrait` ↔ `landscape_right` (`TV_TURN_RETRIES = 4`, nhịp lẻ chờ `TV_TURN_RESET_MS`),
+hết lượt thì thoát chế độ Tivi. Kiểm bằng lldb trên simulator: trong Tivi
+`interfaceOrientation = 3`, mask `8` (chỉ LandscapeRight); thoát ra `1` / mask `6`.
+Chuyên viên nửa trái, người tập nửa phải. Code camera native không đổi — nó đi theo
+interface orientation, nên khoá một chiều là đủ để hình không lộn ngược.
+
+**Cổng tư thế (`poseCompare.ts`).** Cả 28 dòng `exercise_references` có `config = {}`,
+nên bộ đo mặc định áp dụng và góc thân bị pha loãng giữa các góc khớp: đứng thẳng so
+với chuyên viên đang nằm vẫn ra ~67 điểm vì "khung người" giống nhau. Hướng thân
+(torso, trên màn hình) giờ là một CỔNG chứ không phải một phép đo trong trung bình:
+lệch quá `POSTURE.enter = 35°` thì `verdict.posture = 'off'`, điểm bị chặn ở
+`POSTURE.cap = 30`, không gợi ý từng khớp, khung không được tính là đúng; trở lại
+khi lệch dưới `POSTURE.leave = 25°` (trễ để khỏi nhấp nháy). Hướng thân được làm mượt
+dạng vector. Cổng chạy cả khi `measures` của bài không có torso. Điểm vào là toạ độ
+VIEW (đã lật như preview) nên so là "nằm giống trong hình". Màn hình hiện
+`trainOffPosture` ("Nằm, ngồi hoặc đứng giống chuyên viên") và phát tiếng "cần chỉnh".
+5 test mới; `npm run test:pose` 27/27.
+
+**Bố cục + chữ.** Chân màn dọc: hai nút bằng nhau "Phát lên Tivi" (viền) + "Bắt đầu"
+(đặc); khi đang tập còn một nút. Trong Tivi: "Bắt đầu" + "Thoát Tivi" bằng nhau dưới
+clip. Bảng hướng dẫn phát: hai nút xếp chồng "Bật chế độ Tivi" / "Đóng". Mọi câu đơn
+đi qua `OneLine` (`numberOfLines={1}` + `adjustsFontSizeToFit`, tối thiểu 0.7) nên
+không còn câu nào rớt hai dòng; phần mở đầu gom vào `SetupLines`. Chữ rút ngắn ở cả
+vi/en/ms (xem các khoá `train*` trong `i18n.ts`).
+
+**Đã kiểm:** simulator iPhone 17 Pro — màn dọc, bảng phát, vào/thoát Tivi, chiều xoay.
+**Chưa kiểm được trên simulator:** hình camera (không có camera), cảm giác chấm điểm
+với người thật, phản chiếu lên tivi. Android chưa chạy thử.
+
+**Sửa tiếp cùng ngày — hình camera lộn 180° trong chế độ Tivi (thấy trên iPhone thật).**
+`PoseCameraView.swift` đổi chéo `landscapeLeft`/`landscapeRight` khi chuyển
+`UIInterfaceOrientation` → `AVCaptureVideoOrientation`. Hai enum này đặt tên chiều
+ngang GIỐNG nhau (raw value trùng); enum ngược là `UIDeviceOrientation`, không phải
+thứ được đọc ở đây. Giờ ánh xạ tên-theo-tên. Android không đổi (CameraX tự đọc
+`display.rotation`). Simulator không có camera nên lỗi loại này chỉ máy thật mới lộ.
+
+**Thẻ điểm trong chế độ Tivi thu lại thành một dòng.** Trước là ba hàng (nhãn "Độ khớp
+với chuyên viên", số 52pt, chữ nhận xét) che một góc nửa camera. Giờ là một dải ở góc
+phải trên: số 34pt + "điểm" + "Khớp tốt / Gần đúng / Cần chỉnh"; bỏ nhãn (khoá
+`trainScoreLabel` còn trong i18n, không dùng nữa). Simulator không có camera nên không
+vào được trạng thái đang tập — dải này chỉ xem được trên máy thật.
+
 ## 2026-11-12 (tối) — Supabase: cron chỉ gọi ra ngoài khi có việc; dọn lịch sử cron
 
 Chủ app hỏi về Log Ingestion 4,54/1 GB và Log Query 320/100 GB. Các chỉ số này
@@ -9267,3 +10323,218 @@ Tài liệu Supabase (11/2026) ghi việc tính phí log "chưa áp dụng". Th�
   cũ hơn 7 ngày (chủ app đồng ý) rồi `VACUUM FULL`, còn 9,7 MB; database giảm từ
   143 xuống 63 MB. Migration `202611121210_prune_cron_run_history.sql` thêm job
   `prune-cron-run-history-daily` (04:50 UTC) để bảng không phình lại.
+
+## 2026-11-13 — Đặt lịch gặp chuyên viên (Google Meet)
+
+Chủ app muốn có tính năng đặt lịch giống Hinge Health. Họ không muốn gọi video
+trong app vì phải lo hạ tầng, nên mỗi chuyên viên có **một phòng Google Meet cố
+định**. App chỉ lo phần đặt lịch, nhắc hẹn và đưa link. Schema và RPC nằm ở
+`docs/backend.md` (mục specialists / appointments).
+
+- **App**: `app/appointments/index.tsx` (lịch sắp tới / đã qua, nút "Vào phòng",
+  "Huỷ lịch"); `app/appointments/book.tsx` (chủ đề → giờ → ghi chú). Có hai lối vào:
+  nút lịch trên đầu `chat/human` và dòng "Lịch hẹn" trong Hồ sơ. Logic nằm ở
+  `src/hooks/useAppointments.ts`.
+- **Nhắc hẹn** chạy bằng thông báo hẹn giờ trên máy (`appointment-<id>-day`,
+  `-soon`). Danh sách này được đối chiếu lại mỗi lần tải lịch hẹn, nên một lịch
+  bị huỷ ở console sẽ tự gỡ nhắc lần tới khi app mở. Cách này không tốn request,
+  không thêm polling hay realtime (egress là giới hạn của gói free).
+- **Link Meet** chỉ được trả qua `appointment_join_url`, từ 10 phút trước giờ hẹn
+  tới 30 phút sau khi buổi kết thúc. Phòng cố định vẫn an toàn vì người ngoài phải
+  gõ cửa và được chuyên viên duyệt vào.
+- **Thông báo cho CSKH**: khi khách đặt hoặc huỷ, một dòng "📅 …" được ghi vào thread
+  chat của khách, rồi app gọi `dispatch-push`. Không cần kênh mới.
+- **Đã thử trên production** trong transaction có rollback, không để lại dòng nào:
+  - mở giờ (4 buổi; mở lại lần hai được 0);
+  - đặt lịch, bị chặn đặt lần hai (`already_booked`), chưa tới giờ thì chưa lấy
+    được link (`room_not_open_yet`);
+  - người khác không xem, không cướp, không huỷ được lịch của khách
+    (`slot_taken` / `not_yours`), khách không tự mở giờ được (`staff_only`);
+  - xoá giờ đang có người giữ thì không xoá được, giờ trống thì xoá được;
+  - huỷ lịch thì giờ đó trống lại;
+  - App Review đặt được nhiều lịch, lấy link lúc nào cũng được, và thấy 10 giờ
+    tạo sẵn khi chưa ai mở giờ.
+- **Chưa thử**:
+  - giao diện console (cần đăng nhập Google);
+  - giao diện app trên simulator (cần một chuyên viên thật đã mở giờ trên
+    production);
+  - link Meet trên trình duyệt Android, chưa kiểm khách vào được mà không cần app.
+- **Cần một bản build** cho app (không có OTA).
+
+**Bổ sung cùng ngày: giờ trống tự sinh.** Chủ app không muốn tự mở giờ, nên mỗi
+chuyên viên có lịch làm việc cố định hằng tuần (`specialist_weekly_hours`). Cron
+`fill-appointment-slots-daily` (00:05 VN) sinh giờ trống cho 14 ngày tới, mỗi
+ngày chỉ sinh một lần, nên giờ đã rút trong console không bị sinh lại. Bác Long
+(tài khoản hoankenny2002) làm 8–12, 13:30–17 và 20–23, từ thứ Hai tới Chủ nhật,
+mỗi buổi 20 phút, nghỉ 10 phút, tức 21 giờ trống mỗi ngày. Lần chạy đầu tạo 288
+giờ trống, khách thấy 286 (hai giờ còn lại rơi vào trong vòng một tiếng tới). Console
+chưa có màn sửa lịch cố định.
+
+**Chạy thử trên simulator (iPhone 17 Pro Max, bản Release).** Đặt lịch T7 14/11
+08:00 rồi huỷ bằng một tài khoản khách thường. Các bước đều đúng:
+- thẻ "Sắp tới" hiện đúng;
+- nút vào phòng mờ, ghi "Phòng mở lúc … 07:50";
+- nút "Đặt lịch mới" ẩn khi đang có lịch;
+- huỷ xong thì lịch thành "Đã huỷ" và giờ đó trống lại;
+- hai dòng 📅 hiện trong chat.
+
+Sửa ba chỗ:
+- Màn đặt lịch từng in cả ~300 ô giờ một lúc, đẩy nút xác nhận xuống tít dưới. Giờ
+  nó là một hàng ngày lướt ngang, bên dưới là giờ của ngày đang chọn.
+- Đặt xong, app quay về danh sách lịch hẹn (`router.dismissTo('/appointments')`)
+  thay vì `back()`.
+- Mục "Đã qua" đổi thành "Lịch sử", vì một lịch đã huỷ của ngày mai không phải là
+  "đã qua".
+
+Hai chỗ sửa sau chưa được xem lại trên simulator.
+
+**Chỉnh thêm cùng ngày (theo yêu cầu chủ app):**
+- **Giờ trống mở trước 7 ngày**, không còn 14. Cron gọi `fill_appointment_slots(7)`;
+  các giờ trống của ngày 8–14 đã sinh trước đó được thu lại.
+- **Màn đặt lịch:**
+  - ô chọn ngày có hai dòng: "Hôm nay"/"Ngày mai"/thứ, rồi ngày;
+  - giờ chia nhóm Sáng/Chiều/Tối;
+  - dòng nhắc "Chọn chủ đề và giờ để đặt lịch." dưới nút xác nhận khi nút còn mờ.
+
+  Đã xem trên simulator.
+- **Thông báo đặt lịch** chỉ về khanha1k59: server gửi qua trigger và
+  `notify-staff-alert`, không đi qua app nữa. Khách tự huỷ giờ cũng có thông báo,
+  trước đây không ai nhận. Đã thử gửi thật bằng lịch thử đã huỷ: server báo `sent: 6`,
+  tức sáu máy của tài khoản đó.
+
+**Nhắc chuyên viên, bỏ nhắc khách 24 giờ, tự rà lỗi (cùng ngày).**
+- **Nhắc chuyên viên** "⏰ 15 phút nữa có lịch hẹn" tới những người trong
+  `appointment_notify_recipients`. Cron chạy mỗi phút bằng SQL thuần; chỉ khi có buổi
+  sắp tới mới gọi HTTP, và mỗi buổi chỉ nhắc một lần (`staff_reminded_at`).
+- **Khách chỉ được nhắc 15 phút trước.** Bỏ nhắc 24 giờ.
+- **Các lỗi tìm được khi tự rà:**
+  1. Nút "Vào phòng" không tự sáng khi tới giờ. Giờ nó cập nhật mỗi 20 giây khi màn
+     đang mở.
+  2. Nhân viên huỷ lịch nhưng máy khách vẫn nhắc. Giờ app hỏi lại server mỗi khi
+     được mở lại, nhưng chỉ khi máy có lời nhắc đang chờ.
+  3. Bấm thông báo lịch hẹn trên máy nhân viên không đi tới đâu. Giờ nó mở danh
+     sách hội thoại.
+  4. Giờ của chuyên viên chưa có link Meet vẫn đặt được. Giờ không hiện và cũng
+     không đặt được.
+  5. `book_appointment` cho đặt giờ chỉ còn vài phút, hoặc giờ của chuyên viên đã
+     tắt. Giờ phải đặt trước ≥30 phút, chuyên viên phải đang bật.
+- **Bẫy plpgsql:** `if x <= now() + case when … then … end then` báo lỗi cú pháp, vì
+  plpgsql coi `then` của `case` là `then` của `if`. Phải tách ra một biến riêng.
+- **Thử thật:** đặt rồi huỷ một lịch thử (17e04832). Ba thông báo đặt, nhắc và huỷ
+  đều về khanha1k59, mỗi lần `sent: 6`.
+
+### 2026-11-13 — Home shows the specialist visit
+
+The owner, signed in as a customer, found nothing about booking on Home; the
+only ways in were Hồ sơ and the chat header. `GlassAppointmentCard`
+(`src/components/home/GlassAppointmentCard.tsx`) now sits under the Apple
+Health card:
+
+- **No visit booked**: "Gặp chuyên viên", one line on what a visit is, and an
+  "Đặt lịch mới" button straight to `/appointments/book`.
+- **A visit booked**: "Lịch hẹn sắp tới", "Ngày mai · 16:30", the topic and the
+  specialist. Once the room is open (10 minutes before) a "Vào phòng" button
+  joins from Home without going through the list.
+
+It follows the stack's rules: no card surface, rows revealed with `Reveal`,
+and nothing rendered until `my_appointments` has answered (rule 10). Cost: one
+`my_appointments` call per Home mount (cached 60s); the 30s timer only re-reads
+the clock and runs only while a visit is booked. `daysFromToday` moved from
+the booking screen into `useAppointments.ts`, next to the new `formatDayNear`.
+
+### 2026-11-13 — The room closes 5 minutes after a visit
+
+Every customer joins the same Meet room (one specialist, one link), so the old
+30-minute tail let the previous customer knock in the middle of the next
+visit. Owner's call: 5 minutes. `appointment_join_url`
+(`202611131700_room_closes_five_minutes_after.sql`) and `ROOM_CLOSES_AFTER_MS`
+change together; past the window the RPC now raises `room_closed` ("Buổi hẹn
+này đã kết thúc…") instead of the misleading `room_not_open_yet`. An older
+build still lists the visit as upcoming for 30 minutes after it ends, but the
+server is the real gate, so "Vào phòng" fails there with a generic error.
+
+### 2026-11-13 — The slot list uses the same 30-minute lead as booking
+
+`open_appointment_slots` hid every slot starting within the next hour, while
+`book_appointment` accepts anything 30 minutes out, so at 15:14 the owner saw
+16:30 as the first free time although 16:00 was bookable.
+`202611131800_slot_list_matches_booking_lead.sql` makes it 30 minutes in both.
+Server-only, no build. Booking that close means the 2-hour cancel cutoff has
+already passed; the customer messages the specialist instead.
+
+## 2026-11-14 — Splash rút gọn kết bằng "TheraAI Engine", không còn logo
+
+Chủ app yêu cầu: sau quả cầu AI, bản rút gọn (mọi lần mở từ lần thứ hai)
+không hiện logo + "TheraHOME" nữa mà hiện dòng **TheraAI Engine**, bên dưới
+là tagline "Vận động trị liệu và hơn cả thế nữa".
+
+- `AppSplashScreen.tsx`: khi `!timeline.cinematic`, khối thương hiệu là
+  `styles.brief` — hai `RevealText` xếp dọc, căn giữa quanh `CENTER_Y`. Bản
+  đầy đủ (lần mở đầu tiên) **không đổi**, vẫn kết bằng logo TheraHOME, và
+  màn tĩnh của Reduce Motion cũng vậy.
+- **Màu chữ**: mỗi chữ cái một màu, chạy từ xanh → chàm → tím của chính quả
+  cầu (`splashColors.orb.blue/violet/pink`, trộn bằng `mixHex`), nên không
+  thêm token mới. Không dùng masked-view gradient vì mask là một tấm ảnh,
+  chữ sẽ không hiện lần lượt từng chữ được.
+- **Chuyển động**: chữ hiện từng chữ cái (36ms/chữ, trồi 16pt), tagline theo
+  từng từ; cả khối tiến nhẹ về phía người xem rồi **đứng yên ở scale 1** (chữ
+  giữ ở scale khác 1 bị mờ — bài học 2026-11-12), cuối cùng nhấc lên 10pt và
+  tan. Mốc thời gian `BRIEF` giữ nguyên, tổng vẫn 3,75s.
+- Xem lại: `therahome://dev/splash?cut=brief`; clip ở
+  `previews/splash-2026-11-14/`. **Cần build mới** mới lên máy thật.
+
+**Sửa tiếp cùng ngày (2026-11-14), sau khi chủ app xem trên máy thật:**
+
+- **Màn chờ gốc của iOS vẫn còn logo.** `app.json` đã bỏ `image` của
+  `expo-splash-screen` từ 2026-11-10, nhưng thư mục `ios/` (bị gitignore,
+  build bằng xcodebuild trực tiếp) chưa prebuild lại nên
+  `ios/TheraHOME/SplashScreen.storyboard` vẫn giữ `SplashScreenLogo`. Đã gỡ
+  bằng tay imageView + constraints + resource; prebuild lần sau sẽ sinh ra
+  đúng như vậy. **Android chưa đụng**: `styles.xml` vẫn trỏ
+  `windowSplashScreenAnimatedIcon` vào `splashscreen_logo`.
+- **Chữ mờ rồi mới nét.** Do scale: mỗi chữ cái vào từ 0.92 và cả khối từ
+  0.94. `RevealText` có prop `crisp` (không scale, chỉ trồi + hiện dần), bản
+  rút gọn dùng nó và `briefStyle` chỉ còn `translateY` + opacity.
+
+## 2026-11-28 — Staff trả lời khách ngay trong app khách
+
+Chủ app: hoankenny2002@gmail.com và khanha1k59@gmail.com (cả hai
+`account_type='normal'` nhưng có dòng `web_access_contacts` roles
+admin+cskh) muốn phần chat trên điện thoại là danh sách hội thoại như trên
+console, để trả lời khách mà không phải mở web.
+
+Danh sách (`/chat/admin-conversations`, `AdminThreadsList`) đã có sẵn, nhưng
+chỉ linh vật ở Trang chủ dẫn tới nó. Giờ mọi lối vào đều dẫn tới:
+
+- `HomeMascot` tự gọi `useIsStaff`, nên linh vật ở Lộ trình / Cửa hàng /
+  Cộng đồng (vốn truyền `isStaff={false}`) cũng hiện "Chat · Danh sách hội
+  thoại".
+- `app/chat/human.tsx` là cổng: staff bị `Redirect` sang danh sách (chờ
+  `current_web_roles` xong rồi mới quyết định, để staff không
+  get-or-create một thread của chính mình). Bao luôn Trợ giúp, push `chat`,
+  hộp thông báo, ShareStoryModal, nút nhắn chuyên viên ở màn đặt lịch.
+- Trợ giúp (`app/profile/help.tsx`) đổi nhãn thành "Chat · Danh sách hội
+  thoại" cho staff.
+
+Không cần migration. Trợ lý AI vẫn mở bình thường cho staff.
+
+## 2026-11-28 — Đơn hàng có thông báo riêng cho staff (chưa deploy)
+
+Đơn #A4441FFC lúc 08:15 không thấy trong "Việc đang chờ". Nguyên nhân:
+`place-app-order` đổi tiêu đề dòng `staff_alerts` (kind 'chat', dedupe =
+thread) mà trigger tin nhắn vừa tạo thành "Đơn hàng mới". Dòng đó dùng chung
+với mọi tin nhắn sau của khách: 37 giây sau, `raise_staff_alert` ON CONFLICT
+ghi đè title/body thành "<tên> nhắn tin", rồi câu trả lời của chuyên viên
+đóng nó (`handled_at`). Đơn trước đó không bị vì khách không nhắn thêm.
+
+Sửa (`supabase/functions/place-app-order/index.ts`): đơn có dòng riêng,
+dedupe `order:<orderId>`, không gộp với chat, không tự đóng khi trả lời —
+staff tự tích. Dòng chat do chính tin nhắn đơn hàng sinh ra (event_count 1,
+created_at ≥ message) bị xoá để không thành hai mục. Push lên điện thoại
+vẫn như cũ: `dispatch-push` mode chat `alert: 'order'` gửi tới
+`staff_user_ids()` (khanha1k59, hoankenny2002, support@, cskh01) — lúc
+01:15:10 UTC nó trả 200.
+
+Push token đi theo máy, không theo tài khoản (`register_push_token` gán lại
+cho người đang đăng nhập): iPhone của chủ app đang đăng nhập tài khoản khách
+nên token của hoankenny2002 chỉ còn một dòng iOS cũ từ 2026-08-21.

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { homeGlassColors, useTheme } from '@/theme';
@@ -39,7 +39,28 @@ function localizeSavedAnswer(
   return resolvedIndex != null && resolvedIndex >= 0 ? localizedOptions?.[resolvedIndex] ?? value : value;
 }
 
-function FieldRow({ label, value, onChangeText }: { label: string; value: string; onChangeText: (v: string) => void }) {
+/** One labelled text field.
+ *
+ * The keyboard props are not decoration: this row is shared by the name and
+ * the phone number, and with nothing passed BOTH opened the letter keyboard,
+ * so typing a phone number started with a trip through "?123" (seen on an
+ * Android 16 emulator, 2026-11-06). Anything that is not free text must say
+ * so here. */
+function FieldRow({
+  label,
+  value,
+  onChangeText,
+  keyboardType = 'default',
+  autoCapitalize = 'sentences',
+  autoComplete = 'off',
+}: {
+  label: string;
+  value: string;
+  onChangeText: (v: string) => void;
+  keyboardType?: TextInputProps['keyboardType'];
+  autoCapitalize?: TextInputProps['autoCapitalize'];
+  autoComplete?: TextInputProps['autoComplete'];
+}) {
   const theme = useTheme();
   return (
     <View style={styles.field}>
@@ -47,6 +68,9 @@ function FieldRow({ label, value, onChangeText }: { label: string; value: string
       <TextInput
         value={value}
         onChangeText={onChangeText}
+        keyboardType={keyboardType}
+        autoCapitalize={autoCapitalize}
+        autoComplete={autoComplete}
         style={[
           styles.input,
           { borderColor: homeGlassColors.hairline, borderRadius: theme.radius.md, color: homeGlassColors.text, backgroundColor: homeGlassColors.surface },
@@ -146,13 +170,18 @@ export default function EditProfileScreen() {
   return (
     <ScreenContainer tone="glass">
       <BackBar tone="glass" onBack={() => router.back()} title={t('editProfile')} />
-      <ScrollView contentContainerStyle={styles.body}>
+      {/* Both props matter more since the phone field became a `phone-pad`:
+          that keyboard has no return key on iOS, so dragging the form is the
+          way out of it. And with the default `keyboardShouldPersistTaps`
+          ("never") the first tap on "Lưu thay đổi" while the keyboard is up
+          only dismisses the keyboard — the user has to tap Save twice. */}
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <View style={styles.avatarRow}>
           <AvatarImg tone="glass" size={84} editable uri={avatarUri ?? profileQuery.data?.avatarUrl} onPress={pickAvatar} />
           {uploadingAvatar ? <ActivityIndicator style={{ marginTop: 8 }} color={homeGlassColors.tick} /> : null}
         </View>
-        <FieldRow label={t('name')} value={name} onChangeText={setName} />
-        <FieldRow label={t('phoneNumber')} value={phone} onChangeText={setPhone} />
+        <FieldRow label={t('name')} value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" />
+        <FieldRow label={t('phoneNumber')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoCapitalize="none" autoComplete="tel" />
         <SelectRow label={t('trainingArea')} value={localizeSavedAnswer('priority_zone', area, language, optionsFor)} options={zoneOptions} onChange={setArea} />
         <SelectRow label={t('trainingGoal')} value={localizeSavedAnswer('goal_main', goal, language, optionsFor)} options={goalOptions} onChange={setGoal} />
         <Button tone="glass" style={{ width: '100%', marginTop: 8 }} loading={updateProfile.isPending} onPress={handleSave}>

@@ -161,7 +161,10 @@ function useCallNotificationRouting() {
       const data = response.notification.request.content.data ?? {};
       if (data.type === 'call' && typeof data.callId === 'string') {
         router.push({ pathname: '/call/[callId]', params: { callId: data.callId } });
-      } else if (data.type === 'chat') {
+      } else if (data.type === 'chat' || data.type === 'appointment') {
+        // An appointment push (booked / cancelled / 15 minutes to go) has its
+        // 📅 line in the customer's thread, so the conversations list is
+        // where it leads; staff have no visits screen in the app.
         router.push('/chat/admin-conversations');
       }
     }

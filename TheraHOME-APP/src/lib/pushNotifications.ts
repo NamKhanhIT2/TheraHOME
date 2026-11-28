@@ -63,7 +63,7 @@ export const ANDROID_CHANNEL_ID = 'default-v2';
 // plan (see src/components/call/IncomingCallSheet.tsx).
 export const ANDROID_CALL_CHANNEL_ID = 'calls-v1';
 
-async function ensureAndroidChannel(): Promise<void> {
+export async function ensureAndroidChannel(): Promise<void> {
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
     name: translate(useAppStore.getState().language, 'notificationChannelName'),
@@ -132,6 +132,54 @@ function interpolateTemplate(value: string, values: Record<string, string | numb
   return value.replace(/{{\s*(\w+)\s*}}/g, (_match, key: string) => String(values[key] ?? ''));
 }
 
+type SystemTemplateRow = { template_key: string; title: string; body: string; language: string };
+
+/** Every admin-authored template for one language, read once per process.
+ *
+ * FOUR of these used to go out on every cold start — one from
+ * `scheduleDailyReminder`, one from `scheduleEveningReminder`, two more from
+ * `backfillTodaysReminders` — each a filtered request for a SINGLE key, and
+ * the last two asked for rows the first two had just read. The whole table is
+ * 27 rows / 3 KB across 9 keys and 3 languages, so one unfiltered read costs
+ * less than any single one of those four and answers all of them (measured
+ * 2026-11-07: 490 requests a day for text an admin edits maybe once a month).
+ *
+ * Process lifetime rather than a TTL: the cache dies with the app, and the
+ * reminders are rescheduled on every launch anyway, so an admin's edit reaches
+ * a phone on its next cold start — which is exactly when it reached it before.
+ *
+ * The in-flight map matters as much as the cache: the daily and evening
+ * schedulers are fired together with `void`, so without it both would miss an
+ * empty cache and both would fetch.
+ *
+ * A failure is deliberately NOT cached. Every caller has its own hardcoded
+ * copy to fall back on, and the next launch should try again rather than be
+ * stuck with English-less text because one request failed on a bad connection.
+ */
+const systemTemplateCache = new Map<AppLanguage, SystemTemplateRow[]>();
+const systemTemplateFetches = new Map<AppLanguage, Promise<SystemTemplateRow[]>>();
+
+async function loadSystemTemplates(language: AppLanguage): Promise<SystemTemplateRow[]> {
+  const cached = systemTemplateCache.get(language);
+  if (cached) return cached;
+  const inFlight = systemTemplateFetches.get(language);
+  if (inFlight) return inFlight;
+  const fetching = (async () => {
+    const { data, error } = await supabase
+      .from('system_notification_templates')
+      .select('template_key, title, body, language')
+      .in('language', [language, 'vi']);
+    if (error || !data) throw error ?? new Error('system_templates_unavailable');
+    const rows = data as SystemTemplateRow[];
+    systemTemplateCache.set(language, rows);
+    return rows;
+  })().finally(() => {
+    systemTemplateFetches.delete(language);
+  });
+  systemTemplateFetches.set(language, fetching);
+  return fetching;
+}
+
 /** Reads the admin-authored template matching both the key and the
  * caller's own language, falling back to the 'vi' row (mirrors
  * `translate()`'s vi-fallback) if that language hasn't been translated
@@ -139,13 +187,9 @@ function interpolateTemplate(value: string, values: Record<string, string | numb
  * entirely (e.g. before any admin edit) or the query fails. */
 async function resolveSystemTemplate(templateKey: string, language: AppLanguage, fallback: { title: string; body: string }, values: Record<string, string | number>) {
   try {
-    const { data, error } = await supabase
-      .from('system_notification_templates')
-      .select('title, body, language')
-      .eq('template_key', templateKey)
-      .in('language', [language, 'vi']);
-    if (error || !data?.length) return fallback;
-    const row = data.find((r) => r.language === language) ?? data.find((r) => r.language === 'vi');
+    const forKey = (await loadSystemTemplates(language)).filter((r) => r.template_key === templateKey);
+    if (!forKey.length) return fallback;
+    const row = forKey.find((r) => r.language === language) ?? forKey.find((r) => r.language === 'vi');
     if (!row) return fallback;
     return { title: interpolateTemplate(row.title, values), body: interpolateTemplate(row.body, values) };
   } catch {
@@ -228,7 +272,10 @@ export async function scheduleEveningReminder(enabled: boolean, time: string, la
  * permission can be refused, and a switch that stays on after a refusal is
  * a lie.
  */
-const WATER_TIMES = ['09:00', '11:00', '14:00', '16:30', '20:00'];
+/** The five fixed water-reminder times. Exported so the notification
+ * settings screen can name them instead of repeating them in a string that
+ * would quietly drift. */
+export const WATER_TIMES = ['09:00', '11:00', '14:00', '16:30', '20:00'];
 const waterReminderId = (index: number) => `water-reminder-${index}`;
 
 export async function scheduleWaterReminders(

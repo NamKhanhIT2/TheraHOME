@@ -85,6 +85,7 @@ import {
   Trash2,
   Timer,
   TrendingUp,
+  Tv,
   User,
   UserX,
   UserPlus,
@@ -108,6 +109,7 @@ const ICONS: Record<string, LucideIcon> = {
   // glyph — see AssistantBubble.
   'shopping-cart': ShoppingCart,
   timer: Timer,
+  tv: Tv,
   'chevron-left': ChevronLeft,
   play: Play,
   lock: Lock,

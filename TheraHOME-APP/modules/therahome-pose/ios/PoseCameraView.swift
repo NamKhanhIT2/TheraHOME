@@ -56,6 +56,13 @@ final class PoseCameraView: ExpoView {
   private let frameQueue = DispatchQueue(label: "ai.therahome.pose.frames")
 
   private var configuredFacing: String?
+
+  /// The orientation the capture connections should carry. Written on the
+  /// main thread by `layoutSubviews`, read on `sessionQueue` — the same
+  /// split, and the same lock, as `cachedSize`, because the interface
+  /// orientation can only be read on the main thread and the session can
+  /// only be touched off it.
+  private var cachedOrientation: AVCaptureVideoOrientation = .portrait
   private var lastFrameAt: CFTimeInterval = 0
 
   /// The frame callback needs the view's size to map keypoints into view
@@ -94,9 +101,17 @@ final class PoseCameraView: ExpoView {
   override func layoutSubviews() {
     super.layoutSubviews()
     previewLayer.frame = bounds
+    // This is also the main-thread callback that fires when the screen
+    // turns, which is the only place the interface orientation can be read.
+    let orientation = Self.videoOrientation(for: window?.windowScene?.interfaceOrientation ?? .portrait)
     sizeLock.lock()
     cachedSize = bounds.size
+    let turned = orientation != cachedOrientation
+    cachedOrientation = orientation
     sizeLock.unlock()
+    if turned {
+      sessionQueue.async { [weak self] in self?.applyVideoOrientation() }
+    }
   }
 
   override func didMoveToWindow() {
@@ -186,18 +201,18 @@ final class PoseCameraView: ExpoView {
     // a landscape buffer and hang the skeleton sideways off the body.
     session.commitConfiguration()
 
-    // The app is portrait-locked (app.json `orientation: "portrait"`), so
-    // the connection can simply be told portrait rather than tracking
-    // device rotation. If that ever changes, this is the line that has to
-    // learn about `AVCaptureDevice.RotationCoordinator` — and the crop maths
-    // in `viewPoint` has to learn with it.
+    // This used to say `.portrait` outright, because the app was locked
+    // that way. Since 2026-11-11 one screen is not: "tập cùng chuyên viên"
+    // turns sideways in television mode, where the phone is mirrored to a
+    // television and the screen becomes two halves. A connection still
+    // insisting on portrait there would hand Vision a buffer rotated a
+    // quarter turn away from the preview, and the skeleton would lie across
+    // the body at a right angle — the most visible way this module can fail.
+    //
+    // `viewPoint` needs nothing: it reads the live buffer size against the
+    // live view bounds, and both turn together.
     let mirrored = position == .front
-    for connection in [videoOutput.connection(with: .video), previewLayer.connection] {
-      guard let connection else { continue }
-      if connection.isVideoOrientationSupported {
-        connection.videoOrientation = .portrait
-      }
-    }
+    applyVideoOrientation()
 
     // ONLY the preview is mirrored, and only for the front camera: a selfie
     // view that does not behave like a mirror is disorienting to copy a
@@ -233,6 +248,33 @@ final class PoseCameraView: ExpoView {
   /// view's normalized point (origin top-left), accounting for the crop
   /// `resizeAspectFill` applies.
   ///
+  /// UIInterfaceOrientation and AVCaptureVideoOrientation name landscape
+  /// the SAME way — both say where the home-button end went — so the
+  /// mapping is name for name. It is UIDeviceOrientation that is the
+  /// opposite one, and that is not what is read here. Swapping left and
+  /// right at this point draws the person upside down in television mode
+  /// (seen on a real phone, 2026-11-12): the simulator has no camera, so
+  /// only a device shows it.
+  private static func videoOrientation(for interface: UIInterfaceOrientation) -> AVCaptureVideoOrientation {
+    switch interface {
+    case .portraitUpsideDown: return .portraitUpsideDown
+    case .landscapeLeft: return .landscapeLeft
+    case .landscapeRight: return .landscapeRight
+    default: return .portrait
+    }
+  }
+
+  /// Runs on `sessionQueue`, like every other mutation of the session.
+  private func applyVideoOrientation() {
+    sizeLock.lock()
+    let orientation = cachedOrientation
+    sizeLock.unlock()
+    for connection in [videoOutput.connection(with: .video), previewLayer.connection] {
+      guard let connection, connection.isVideoOrientationSupported else { continue }
+      connection.videoOrientation = orientation
+    }
+  }
+
   /// This is the conversion the whole module exists to get right. The
   /// preview fills the view and therefore throws away the edges of the
   /// frame; a keypoint reported as a fraction of the FRAME is not the same
@@ -281,8 +323,9 @@ extension PoseCameraView: AVCaptureVideoDataOutputSampleBufferDelegate {
       height: CGFloat(CVPixelBufferGetHeight(pixelBuffer))
     )
 
-    // `.up`: the connection above already rotated the buffer to portrait,
-    // so there is no orientation left for Vision to undo.
+    // `.up`: the connection above already rotated the buffer to match the
+    // interface, so there is no orientation left for Vision to undo —
+    // whichever way round the screen is.
     let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
     do {
       try handler.perform([request])

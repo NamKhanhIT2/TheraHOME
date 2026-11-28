@@ -18,6 +18,13 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // nothing new to set up by hand. It is NOT called from verify-subscription:
 // the payment path should not grow a reason to fail, and the trigger covers
 // an admin's manual grant too, which never goes near that function.
+//
+// It also carries the appointment pushes (2026-11-13): a trigger on
+// `appointments` posts `{ appointmentId, event }` when a visit is booked or
+// the customer cancels it, and a per-minute cron posts `event: "reminder"`
+// fifteen minutes before each visit. Those go only to the people listed in
+// `appointment_notify_recipients` — the owner wanted bookings on one phone,
+// not on every staff account.
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -50,12 +57,13 @@ Deno.serve(async (req: Request) => {
   }
   if (!secretOk) return jsonResponse({ error: "unauthorized" }, 401);
 
-  let body: { alertId?: string };
+  let body: { alertId?: string; appointmentId?: string; event?: string };
   try {
     body = await req.json();
   } catch {
     return jsonResponse({ error: "invalid_json" }, 400);
   }
+  if (body.appointmentId) return await pushAppointment(admin, body.appointmentId, body.event);
   if (!body.alertId) return jsonResponse({ error: "missing_alert_id" }, 400);
 
   // Read the alert rather than trust the trigger's payload: the row is the
@@ -87,22 +95,29 @@ Deno.serve(async (req: Request) => {
     .filter((id: unknown): id is string => typeof id === "string");
   if (ids.length === 0) return jsonResponse({ ok: true, sent: 0 });
 
+  return await sendPush(admin, ids, alert.title as string, (alert.body as string | null) ?? "Mở TheraHOME để xem");
+});
+
+// deno-lint-ignore no-explicit-any
+async function sendPush(admin: any, userIds: string[], title: string, text: string, data?: Record<string, unknown>) {
   const { data: tokens, error: tokenError } = await admin
     .from("push_tokens")
     .select("expo_push_token")
-    .in("user_id", ids);
+    .in("user_id", userIds);
   if (tokenError) return jsonResponse({ error: tokenError.message }, 500);
 
+  const seen = new Set<string>();
   const messages = (tokens ?? [])
     .map((row: { expo_push_token: string | null }) => row.expo_push_token)
-    .filter((token: string | null): token is string => !!token)
+    .filter((token: string | null): token is string => !!token && !seen.has(token) && !!seen.add(token))
     .map((to: string) => ({
       to,
-      title: alert.title,
-      body: alert.body ?? "Mở TheraHOME để xem",
+      title,
+      body: text,
       sound: "ting.wav",
       channelId: "default-v2",
       priority: "high",
+      ...(data ? { data } : {}),
     }));
   if (messages.length === 0) return jsonResponse({ ok: true, sent: 0 });
 
@@ -119,4 +134,65 @@ Deno.serve(async (req: Request) => {
   }
 
   return jsonResponse({ ok: true, sent: messages.length });
-});
+}
+
+const TOPIC_VN: Record<string, string> = {
+  pain: "Đau cổ, vai, lưng",
+  form: "Xem lại động tác",
+  program: "Hỏi về lộ trình",
+  other: "Việc khác",
+};
+
+/** "Thứ Bảy 14/11, 08:00", Vietnam time — staff read Vietnamese. */
+function whenVn(iso: string): string {
+  const d = new Date(new Date(iso).getTime() + 7 * 3_600_000);
+  const days = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${days[d.getUTCDay()]} ${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+// deno-lint-ignore no-explicit-any
+async function pushAppointment(admin: any, appointmentId: string, event: string | undefined) {
+  const { data: appt, error } = await admin
+    .from("appointments")
+    .select("id, user_id, starts_at, topic, note, status, cancelled_by")
+    .eq("id", appointmentId)
+    .maybeSingle();
+  if (error) return jsonResponse({ error: error.message }, 500);
+  if (!appt) return jsonResponse({ ok: true, skipped: "gone" });
+  // The row is the authority: a late retry must not announce a booking that
+  // has since been cancelled, nor a cancellation staff made themselves.
+  if ((event === "booked" || event === "reminder") && appt.status !== "booked") {
+    return jsonResponse({ ok: true, skipped: "not_booked" });
+  }
+  if (event === "cancelled" && !(appt.status === "cancelled" && appt.cancelled_by === "customer")) {
+    return jsonResponse({ ok: true, skipped: "not_customer_cancel" });
+  }
+
+  const { data: recipients, error: recipientError } = await admin
+    .from("appointment_notify_recipients")
+    .select("user_id");
+  if (recipientError) return jsonResponse({ error: recipientError.message }, 500);
+  const ids = (recipients ?? []).map((row: { user_id: string }) => row.user_id);
+  if (ids.length === 0) return jsonResponse({ ok: true, sent: 0 });
+
+  const { data: profile } = await admin.from("profiles").select("full_name").eq("id", appt.user_id).maybeSingle();
+  const name = (profile?.full_name as string | null)?.trim() || "Khách hàng";
+  const when = whenVn(appt.starts_at as string);
+  const topic = TOPIC_VN[appt.topic as string] ?? "Việc khác";
+  const note = (appt.note as string | null)?.trim();
+  const withNote = (line: string) => (note ? `${line}\nGhi chú: ${note.slice(0, 120)}` : line);
+  let title: string;
+  let text: string;
+  if (event === "cancelled") {
+    title = "📅 Khách huỷ lịch hẹn";
+    text = `${name} · ${when}`;
+  } else if (event === "reminder") {
+    title = "⏰ 15 phút nữa có lịch hẹn";
+    text = withNote(`${name} · ${when.split(", ")[1] ?? when} · ${topic}`);
+  } else {
+    title = "📅 Lịch hẹn mới";
+    text = withNote(`${name} · ${when} · ${topic}`);
+  }
+  return await sendPush(admin, ids, title, text, { type: "appointment", appointmentId });
+}

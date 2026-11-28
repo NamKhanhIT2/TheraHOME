@@ -29,6 +29,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import android.view.Surface
 import android.view.ViewGroup
 
 private const val TAG = "TheraHOME:pose"
@@ -222,8 +223,18 @@ class PoseCameraView(context: Context, appContext: AppContext) : ExpoView(contex
       // the keypoints were measured in, and the skeleton sits a centimetre
       // off the body. Pinning both to 16:9 is what keeps them honest.
       val aspect = AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY
+      // CameraX reads the display's rotation when a use case is built and
+      // never again, which is fine here only because of WHEN this runs: the
+      // screen is locked to its orientation before the camera is ever made
+      // active (app/train/[dayId].tsx mounts PoseCamera at the countdown,
+      // not at the intro), so binding always happens after any turn. Said
+      // out loud rather than left to the default, because the day something
+      // binds this while the screen is still turning, the analyzer's
+      // `rotationDegrees` is the thing that goes quietly wrong.
+      val rotation = previewView.display?.rotation ?: Surface.ROTATION_0
       val previewUseCase = Preview.Builder()
         .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(aspect).build())
+        .setTargetRotation(rotation)
         .build()
         .also { it.surfaceProvider = previewView.surfaceProvider }
 
@@ -242,6 +253,7 @@ class PoseCameraView(context: Context, appContext: AppContext) : ExpoView(contex
         )
         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+        .setTargetRotation(rotation)
         .build()
         .also { it.setAnalyzer(executor, ::analyze) }
 

@@ -88,6 +88,11 @@ export type Verdict = {
   /** Which moment of the clip they were actually matched against — useful
    * in testing, and for showing how far behind they are. */
   matchedMs: number | null;
+  /** Whether the BODY is the same way up as the specialist's: lying when
+   * they lie, upright when they stand, head towards the same side. 'off'
+   * caps the score and is never counted as a good frame — see
+   * `POSTURE` for why this is a gate and not one more averaged angle. */
+  posture: 'ok' | 'off';
 };
 
 export type SessionSummary = {
@@ -114,6 +119,31 @@ const DEFAULTS = {
   /** How much of the score is the single worst angle rather than the
    * average of all of them — see where it is used. */
   worstWeight: 0.25,
+} as const;
+
+// Which way up the body is, as a GATE.
+//
+// Every limb angle here is an interior angle, so it is the same number for
+// a body lying on the floor and the same body stood on its feet. That is
+// the property that makes the comparison work for people of different
+// sizes — and it is also exactly how somebody STANDING with their limbs
+// arranged like the specialist's scored as "đúng" against a specialist
+// lying down (owner, on the device, 2026-11-12). The only angle that knows
+// about up and down is `torso`, and as one of ten in the mean it cost
+// fifteen points at most: 67, "Gần đúng", for an exercise not being done.
+//
+// So the direction of the trunk is not averaged, it is checked first. More
+// than `enter` degrees away from the specialist's and the frame is the
+// wrong position whatever the limbs are doing: the score is capped at
+// `cap`, nothing is hinted limb by limb, and the frame cannot count as
+// good. `leave` is lower than `enter` so somebody at the edge does not
+// flicker between the two. It applies whether or not `torso` is among the
+// exercise's scored measures — a reference that drops it from `measures`
+// must not thereby stop caring whether the customer is lying down.
+const POSTURE = {
+  enter: 35,
+  leave: 25,
+  cap: 30,
 } as const;
 
 /** Below this a point is a guess and takes no part in a measurement. */
@@ -339,6 +369,7 @@ const LOST: Verdict = {
   hint: null,
   tracking: 'lost',
   matchedMs: null,
+  posture: 'ok',
 };
 
 export function createComparator(track: PoseTrack, config: CompareConfig): Comparator {
@@ -364,6 +395,10 @@ export function createComparator(track: PoseTrack, config: CompareConfig): Compa
 
   let smoothed: Partial<Record<MeasureId, number>> = {};
   let badFor: Partial<Record<MeasureId, number>> = {};
+  // The trunk's direction, smoothed as a VECTOR: an angle averaged as a
+  // number goes the long way round at ±180.
+  let trunk: { x: number; y: number } | null = null;
+  let postureOff = false;
   let frames = 0;
   let good = 0;
   let scoreTotal = 0;
@@ -372,6 +407,8 @@ export function createComparator(track: PoseTrack, config: CompareConfig): Compa
   function reset() {
     smoothed = {};
     badFor = {};
+    trunk = null;
+    postureOff = false;
     frames = 0;
     good = 0;
     scoreTotal = 0;
@@ -388,7 +425,23 @@ export function createComparator(track: PoseTrack, config: CompareConfig): Compa
     // Nearest in TIME first, then whichever of those nearby moments the
     // customer actually matches best. Without the second step a customer
     // half a second behind is scored against a pose they have not reached.
-    const candidates = track.samples.filter((sample) => Math.abs(sample.t - clipTimeMs) <= windowMs);
+    // The window is found by bisection, not by reading the whole track: a
+    // clip is ~1,650 samples and this runs on every camera frame, which at
+    // 24 a second was forty thousand comparisons a second to find eighteen
+    // neighbours. Samples are in time order (sampleAt relies on it too).
+    const samples = track.samples;
+    let low = 0;
+    let high = samples.length;
+    const from = clipTimeMs - windowMs;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (samples[mid].t < from) low = mid + 1;
+      else high = mid;
+    }
+    const candidates: TrackSample[] = [];
+    for (let index = low; index < samples.length && samples[index].t <= clipTimeMs + windowMs; index += 1) {
+      candidates.push(samples[index]);
+    }
     if (candidates.length === 0) return LOST;
 
     let reference: Skeleton | null = null;
@@ -405,6 +458,19 @@ export function createComparator(track: PoseTrack, config: CompareConfig): Compa
       }
     }
     if (!reference) return LOST;
+
+    // Which way up, before anything else. Left as it was when the trunk
+    // cannot be seen on either side: no measurement, no change of verdict.
+    const trunkNow = measure(user, 'torso');
+    const trunkTarget = measure(reference, 'torso');
+    if (trunkNow !== null && trunkTarget !== null) {
+      const now = { x: Math.sin(trunkNow / DEGREES), y: Math.cos(trunkNow / DEGREES) };
+      trunk = trunk
+        ? { x: trunk.x + (now.x - trunk.x) * smoothing, y: trunk.y + (now.y - trunk.y) * smoothing }
+        : now;
+      const off = Math.abs(angleDelta(Math.atan2(trunk.x, trunk.y) * DEGREES, trunkTarget));
+      postureOff = off > (postureOff ? POSTURE.leave : POSTURE.enter);
+    }
 
     const results: MeasureResult[] = [];
     const edges: Record<string, Level> = {};
@@ -457,7 +523,7 @@ export function createComparator(track: PoseTrack, config: CompareConfig): Compa
       totals.count += 1;
     }
 
-    if (results.length === 0) return { ...LOST, tracking: 'partial', matchedMs };
+    if (results.length === 0) return { ...LOST, tracking: 'partial', matchedMs, posture: postureOff ? 'off' : 'ok' };
 
     // The average alone lies by dilution. With eight angles scored, one
     // limb a long way out moves the mean by an eighth — so the screen would
@@ -471,10 +537,17 @@ export function createComparator(track: PoseTrack, config: CompareConfig): Compa
     // "one of these is wrong and the rest is good". Both arms wrong: 34.
     const meanError = weighted / weightTotal;
     const combined = meanError * (1 - DEFAULTS.worstWeight) + worstError * DEFAULTS.worstWeight;
-    const score = Math.round(100 - (combined / DEFAULTS.cap) * 100);
-    const hint = results
-      .filter((result) => result.level === 'bad')
-      .sort((a, b) => b.error - a.error)[0] ?? null;
+    const measured = Math.round(100 - (combined / DEFAULTS.cap) * 100);
+    const score = postureOff ? Math.min(measured, POSTURE.cap) : measured;
+    // No limb-by-limb advice in the wrong position: "duỗi tay thẳng hơn" to
+    // somebody standing through a lying exercise is advice about the wrong
+    // problem.
+    const hint = postureOff
+      ? null
+      : results.filter((result) => result.level === 'bad').sort((a, b) => b.error - a.error)[0] ?? null;
+    if (postureOff) {
+      for (const edge of MEASURE_EDGES.torso) edges[edge] = 'bad';
+    }
 
     frames += 1;
     scoreTotal += score;
@@ -487,6 +560,7 @@ export function createComparator(track: PoseTrack, config: CompareConfig): Compa
       hint,
       tracking: results.length < measures.length ? 'partial' : 'ok',
       matchedMs,
+      posture: postureOff ? 'off' : 'ok',
     };
   }
 

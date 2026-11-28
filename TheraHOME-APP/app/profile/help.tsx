@@ -3,6 +3,8 @@ import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'r
 import { router } from 'expo-router';
 import { homeGlassColors, useTheme } from '@/theme';
 import { useSpecialistPresence } from '@/hooks/useChat';
+import { useSession } from '@/hooks/useSession';
+import { useIsStaff } from '@/hooks/useWebRoles';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { BackBar } from '@/components/ui/BackBar';
 import { Icon } from '@/components/icons/Icon';
@@ -35,6 +37,8 @@ export default function HelpSupportScreen() {
   const theme = useTheme();
   const { t } = useI18n();
   const specialistOnline = useSpecialistPresence();
+  // Staff reach the conversations list from here (see app/chat/human.tsx).
+  const isStaff = useIsStaff(useSession().session?.user.id);
   // Admin/CSKH-managed (faq_items); falls back to the bundled i18n pairs.
   const faqs = useFaqItems();
 
@@ -76,13 +80,17 @@ export default function HelpSupportScreen() {
           </Pressable>
 
           <Pressable
-            onPress={() => router.push('/chat/human')}
+            onPress={() => router.push(isStaff ? '/chat/admin-conversations' : '/chat/human')}
             style={[styles.contactRow, { borderWidth: 1, borderColor: homeGlassColors.hairline, backgroundColor: homeGlassColors.surface, borderRadius: theme.radius.lg }]}
           >
             <Image source={SPECIALIST_IMAGE} style={styles.iconCircle} resizeMode="cover" />
             <View style={{ flex: 1 }}>
-              <Text style={[theme.type.bodyStrong, { color: homeGlassColors.text }]}>{t('specialist')}</Text>
-              <OnlineIndicator online={specialistOnline} />
+              <Text style={[theme.type.bodyStrong, { color: homeGlassColors.text }]}>{isStaff ? 'Chat' : t('specialist')}</Text>
+              {isStaff ? (
+                <Text style={[theme.type.caption, { color: homeGlassColors.textMuted }]}>Danh sách hội thoại</Text>
+              ) : (
+                <OnlineIndicator online={specialistOnline} />
+              )}
             </View>
             <Icon name="chevron-right" size={16} color={homeGlassColors.textFaint} />
           </Pressable>

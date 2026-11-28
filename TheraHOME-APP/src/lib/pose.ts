@@ -66,8 +66,10 @@ export type PoseCameraViewProps = {
    * lay itself out, explain itself, and only then ask. */
   active: boolean;
   facing?: 'front' | 'back';
-  /** Frames per second handed to the detector, not captured. 12 is enough
-   * for a skeleton a human is watching; past ~15 it is heat and battery.
+  /** Frames per second handed to the detector, not captured. The native
+   * default is 12; the training screen passes its own `TRACK_FPS` (24 on
+   * iOS, 15 on Android) because 12 trailed a moving arm. More is heat and
+   * battery.
    * The camera still previews at its own full rate. */
   targetFps?: number;
   onPose?: (event: PoseFrame) => void;
