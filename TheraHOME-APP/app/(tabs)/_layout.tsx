@@ -118,8 +118,14 @@ export default function TabsLayout() {
         if (typeof data.callId === 'string') router.push({ pathname: '/call/[callId]', params: { callId: data.callId } });
         else router.push('/chat/admin-conversations');
       } else if (data.type === 'appointment') {
-        // The local reminders in src/hooks/useAppointments.ts.
-        router.push('/appointments');
+        // Two kinds share this type. The customer's own 15-minute reminder
+        // is scheduled on the phone (identifier `appointment-…`, see
+        // src/hooks/useAppointments.ts) and opens their visits. A REMOTE
+        // one only ever comes from notify-staff-alert to the staff listed in
+        // `appointment_notify_recipients` — and those are dual-role accounts
+        // living in this shell, whose own visits list is empty. Theirs opens
+        // the conversations, where the booking's 📅 line is.
+        router.push(responseId.startsWith('appointment-') ? '/appointments' : '/chat/admin-conversations');
       } else if (data.type === 'chat') {
         router.push('/chat/human');
       } else if (data.type === 'inactivity') {

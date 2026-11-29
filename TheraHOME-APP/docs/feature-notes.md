@@ -10538,3 +10538,22 @@ vẫn như cũ: `dispatch-push` mode chat `alert: 'order'` gửi tới
 Push token đi theo máy, không theo tài khoản (`register_push_token` gán lại
 cho người đang đăng nhập): iPhone của chủ app đang đăng nhập tài khoản khách
 nên token của hoankenny2002 chỉ còn một dòng iOS cũ từ 2026-08-21.
+
+(Đã deploy `place-app-order` v6 ngày 2026-11-28 sau khi chủ app đồng ý.)
+
+## 2026-11-29 — Rà soát trước khi gửi 1.0.4 (53)
+
+Rà mọi thứ thêm từ 1.0.3 (build 51) và chạy thử trên simulator + database
+(transaction rollback). Hai lỗi:
+
+- Push lịch hẹn từ `notify-staff-alert` mang `data.type: 'appointment'`,
+  giống nhắc 15 phút cục bộ của khách. Người nhận (khanha1k59, hoankenny2002)
+  là tài khoản hai vai trò, sống trong shell `(tabs)`, nên bấm push mở
+  `/appointments` của chính họ — trống. Giờ phân biệt bằng identifier: nhắc
+  cục bộ là `appointment-…`, còn lại là push gửi staff → mở
+  `/chat/admin-conversations`.
+- Ba icon ở màn tập gắn cứng `#fff` → `homeGlassColors.text`.
+
+`appointment_notify_recipients` có thêm hoankenny2002 (migration
+202611291000). Bẫy khi QA: chạm `simctl` tức thời bị ScrollView nuốt ở màn
+đặt lịch — giữ 0,15 s thì ăn; ngón tay thật không bị.

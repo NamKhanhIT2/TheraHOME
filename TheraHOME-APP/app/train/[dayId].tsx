@@ -631,7 +631,7 @@ export default function TrainScreen() {
               onPress={phase === 'running' ? stop : begin}
               style={[styles.pairButton, { backgroundColor: homeGlassColors.tick, borderRadius: theme.radius.md }]}
             >
-              <Icon name={phase === 'running' ? 'square' : 'play'} size={18} color="#fff" />
+              <Icon name={phase === 'running' ? 'square' : 'play'} size={18} color={homeGlassColors.text} />
               <OneLine style={[theme.type.button, { color: homeGlassColors.text }]}>
                 {phase === 'running' ? t('trainStop') : phase === 'done' ? t('trainAgain') : t('trainStart')}
               </OneLine>
@@ -972,7 +972,7 @@ export default function TrainScreen() {
             onPress={phase === 'running' ? stop : begin}
             style={[styles.pairButton, { backgroundColor: homeGlassColors.tick, borderRadius: theme.radius.md }]}
           >
-            <Icon name={phase === 'running' ? 'square' : 'play'} size={18} color="#fff" />
+            <Icon name={phase === 'running' ? 'square' : 'play'} size={18} color={homeGlassColors.text} />
             <OneLine style={[theme.type.button, { color: homeGlassColors.text }]}>
               {phase === 'running' ? t('trainStop') : phase === 'done' ? t('trainAgain') : t('trainStart')}
             </OneLine>
@@ -1009,7 +1009,7 @@ export default function TrainScreen() {
             }}
             style={[styles.stackButton, { backgroundColor: homeGlassColors.tick, borderRadius: theme.radius.md }]}
           >
-            <Icon name="tv" size={18} color="#fff" />
+            <Icon name="tv" size={18} color={homeGlassColors.text} />
             <OneLine style={[theme.type.button, { color: homeGlassColors.text }]}>{t('trainTvCta')}</OneLine>
           </Pressable>
           <Pressable
