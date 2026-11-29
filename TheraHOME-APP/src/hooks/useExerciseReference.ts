@@ -13,6 +13,7 @@
 // accounts pass, because `active_plan_code()` returns a plan for them.
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { localClipUri } from '@/lib/clipCache';
 import { isPoseTrack, type PoseTrack } from '@/lib/poseTrack';
 import type { CompareConfig } from '@/lib/poseCompare';
 
@@ -23,8 +24,9 @@ const SIGNED_URL_SECONDS = 3600;
 export type ExerciseReference = {
   id: string;
   programDayId: string;
-  /** Signed, expiring, and null when the row has no clip yet — a track can
-   * be uploaded and reviewed before its video is in place. */
+  /** A `file://` copy on this phone once downloaded, otherwise the signed,
+   * expiring URL; null when the row has no clip yet — a track can be
+   * uploaded and reviewed before its video is in place. */
   clipUrl: string | null;
   track: PoseTrack;
   /** Per-exercise scoring overrides. The `view` always comes from the
@@ -69,7 +71,7 @@ export function useExerciseReference(programDayId: string | undefined, userId?: 
     queryFn: async (): Promise<ExerciseReference | null> => {
       const { data, error } = await supabase
         .from('exercise_references')
-        .select('id, program_day_id, clip_path, track, config')
+        .select('id, program_day_id, clip_path, track, config, updated_at')
         .eq('program_day_id', programDayId!)
         // Belt and braces with the RLS policy: an unpublished track is a
         // draft somebody is still checking, and staff accounts CAN read it.
@@ -90,6 +92,11 @@ export function useExerciseReference(programDayId: string | undefined, userId?: 
           .from('exercise-reference')
           .createSignedUrl(data.clip_path, SIGNED_URL_SECONDS);
         clipUrl = signed.data?.signedUrl ?? null;
+        // Signed first, cached second: the signature is the paid gate, so a
+        // phone only reaches its saved copy while the account may still
+        // read the clip. The copy then saves every later open a full
+        // download (see src/lib/clipCache.ts for the egress it cost).
+        if (clipUrl) clipUrl = await localClipUri(data.clip_path, data.updated_at, clipUrl);
       }
 
       return {

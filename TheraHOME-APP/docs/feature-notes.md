@@ -10557,3 +10557,21 @@ Rà mọi thứ thêm từ 1.0.3 (build 51) và chạy thử trên simulator + d
 `appointment_notify_recipients` có thêm hoankenny2002 (migration
 202611291000). Bẫy khi QA: chạm `simctl` tức thời bị ScrollView nuốt ở màn
 đặt lịch — giữ 0,15 s thì ăn; ngón tay thật không bị.
+
+## 2026-11-29 — Video mẫu "Tập cùng chuyên viên" lưu trên máy (1.0.5, build 54)
+
+Egress: màn tập tải lại clip mẫu (bucket riêng `exercise-reference`, URL ký)
+mỗi lần mở; Android tải hai lần (player + `stagefright` làm ảnh xem trước).
+URL ký khác nhau mỗi lần nên CDN không cache được. 28/11: 259 MB riêng clip
+trong 24 giờ (21/11: 15 MB, 25/11: 54 MB) — đà đó là 7–8 GB/tháng, quá 5 GB
+của gói free.
+
+`src/lib/clipCache.ts`: sau khi ký URL thành công (cổng gói cước giữ nguyên),
+`useExerciseReference` tải clip một lần vào `Paths.cache/exercise-clips/`
+(tên file mang `updated_at`, tải vào `.part` rồi mới move, xoá bản cũ của
+cùng clip) và trả `file://`. Player và ảnh xem trước đọc file. Lỗi gì cũng
+rơi về URL ký như trước. Đo trên simulator: lần đầu 1 request 4,2 MB, lần
+sau chỉ 2 request ký 395 B.
+
+Bản 1.0.3/1.0.4 vẫn tải như cũ cho tới khi khách cập nhật; Android cần
+build riêng mới có bản sửa.
