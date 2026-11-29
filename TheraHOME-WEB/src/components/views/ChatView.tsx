@@ -54,6 +54,53 @@ function PlanBadge({ thread, compact = false }: { thread: ChatThread; compact?: 
   );
 }
 
+/** The number this customer activated with, beside their name.
+ *
+ * The owner hands out a phone number as the activation code, so for most
+ * customers this is the only way to reach them outside the app — Zalo, or a
+ * call. It used to live two tabs away, which meant leaving the conversation
+ * mid-sentence to find it. 168 of the 189 people with a thread have one;
+ * the rest activated with an email and this renders nothing for them.
+ *
+ * A tel: link rather than plain text: it dials on a phone, prompts on a
+ * desktop, and the digits stay selectable either way for pasting into Zalo. */
+function PhoneBadge({ thread }: { thread: ChatThread }) {
+  const intl = thread.activationPhone?.trim();
+  if (!intl) return null;
+  // Shown in the local 0... form, dialled in the international one. The view
+  // hands over normalized_value, which is +84... for all 509 numbers in the
+  // table (none is foreign), but +84900000000 is not what the owner types
+  // into Zalo or reads down a phone — 0900000000 is. The owner's standing
+  // note says the same thing: the local number is the correct one.
+  // (Example number above is deliberately fake: this repo is public and the
+  // real values here are customers' personal phone numbers.)
+  const local = intl.startsWith("+84") ? "0" + intl.slice(3) : intl;
+  return (
+    <a
+      href={`tel:${intl.replace(/[^+0-9]/g, "")}`}
+      title={`${local} — số khách dùng để kích hoạt. Bấm để gọi, hoặc bôi đen để chép sang Zalo.`}
+      onClick={(e) => e.stopPropagation()}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 4,
+        fontSize: 12.5,
+        fontWeight: 600,
+        letterSpacing: "0.01em",
+        padding: "2px 8px",
+        borderRadius: 999,
+        color: "var(--text-secondary)",
+        background: "rgba(138,147,163,0.12)",
+        textDecoration: "none",
+        whiteSpace: "nowrap",
+      }}
+    >
+      <Icon name="phone" size={12} color="var(--text-muted)" />
+      {local}
+    </a>
+  );
+}
+
 function LangBadge({ thread, compact = false }: { thread: ChatThread; compact?: boolean }) {
   const lang = thread.language ?? "vi";
   const highlight = lang !== "vi";
@@ -625,6 +672,7 @@ export function ChatView() {
             <Avatar name={active.user} color={active.avatarColor} src={active.avatarUrl} size={36} />
             <div style={{ fontWeight: 700, fontSize: 14.5, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
               {active.user}
+              <PhoneBadge thread={active} />
               <PlanBadge thread={active} />
               <LangBadge thread={active} />
             </div>

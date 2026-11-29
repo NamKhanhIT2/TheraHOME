@@ -2420,7 +2420,7 @@ function attachmentKindOf(path: string | null): "image" | "video" | null {
 export async function fetchChatThreads(): Promise<ChatThread[]> {
   const { data, error } = await supabase
     .from("chat_thread_overview")
-    .select("id, user_id, full_name, email, avatar_url, language, country, last_message_at, last_body, last_sender_type, last_attachment_path, last_deleted_at, unread_count, plan_code, plan_name, plan_rank")
+    .select("id, user_id, full_name, email, avatar_url, language, country, last_message_at, last_body, last_sender_type, last_attachment_path, last_deleted_at, unread_count, plan_code, plan_name, plan_rank, activation_phone")
     .order("last_message_at", { ascending: false });
   if (error) throw error;
 
@@ -2442,6 +2442,7 @@ export async function fetchChatThreads(): Promise<ChatThread[]> {
     planCode: t.plan_code ?? null,
     planName: t.plan_name ?? null,
     planRank: t.plan_rank ?? null,
+    activationPhone: t.activation_phone ?? null,
   }));
 }
 

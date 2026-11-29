@@ -278,5 +278,11 @@ export interface ChatThread {
   /** The plan's position in the ladder, for sorting the queue by who is owed
    * the fastest answer. Higher is a higher tier. */
   planRank?: number | null;
+  /** The phone this customer activated with (user_access_contacts), exactly
+   * as they typed it. Null for the ~11% who activated with an email instead.
+   * It is here because it is usually the only way to reach them outside the
+   * app — Zalo, or a call — and CSKH was having to leave the conversation to
+   * look it up. */
+  activationPhone?: string | null;
 }
 
