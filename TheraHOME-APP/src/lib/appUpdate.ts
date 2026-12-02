@@ -85,8 +85,8 @@ export function decideUpdate({ current, minimum, latest }: {
 // The App Store's numeric id for TheraHOME, the same one the public site
 // links to (TheraHOME-WEB/src/lib/siteContent.ts). Android is addressed by
 // package name, which is `ai.therahome` in app.json.
-const APP_STORE_ID = '6803739232';
-const ANDROID_PACKAGE = 'ai.therahome';
+export const APP_STORE_ID = '6803739232';
+export const ANDROID_PACKAGE = 'ai.therahome';
 
 /** The store page, as the installed store app opens it. */
 function storeUrls(): { app: string; web: string } {

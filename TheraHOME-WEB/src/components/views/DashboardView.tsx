@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { fetchDashboardStats, type DashboardStats } from "@/lib/db";
 import { StatCard, WeekChart } from "@/components/ui/primitives";
 import { Icon } from "@/components/ui/Icon";
+import { TrialFunnelPanel } from "@/components/views/TrialFunnelPanel";
 
 const QUICK_LINKS = [
   { id: "exercises", label: "Lộ trình", icon: "route" },
@@ -53,6 +54,7 @@ export function DashboardView({ setActive }: { setActive: (id: string) => void }
         <div style={{ fontWeight: 700, fontSize: 16, color: "var(--text-primary)" }}>Tuân thủ tuần này (toàn hệ thống)</div>
         <WeekChart data={stats?.weekAdherence ?? [0, 0, 0, 0, 0, 0, 0]} />
       </div>
+      <TrialFunnelPanel />
     </div>
   );
 }

@@ -54,6 +54,7 @@ function orderMessage({
   discountPercent,
   quantity,
   total,
+  referralLine,
   customerName,
   phone,
   address,
@@ -67,6 +68,8 @@ function orderMessage({
   discountPercent: number;
   quantity: number;
   total: string;
+  /** "Ưu đãi giới thiệu: −50.000đ", or null when no referral discount. */
+  referralLine: string | null;
   customerName: string;
   phone: string;
   address: string;
@@ -93,6 +96,7 @@ function orderMessage({
     `${copy.price}: ${originalPrice}`,
     `${copy.discount} (-${discountPercent}%): ${discountedPrice}`,
     `${copy.quantity}: ${quantity}`,
+    ...(referralLine ? [referralLine] : []),
     `${copy.total}: ${total}`,
     '',
     `${copy.customer}: ${customerName}`,
@@ -180,7 +184,6 @@ Deno.serve(async (request) => {
     const totalAmount = discounted * quantity;
     const originalPrice = formatPrice(original, item.market);
     const discountedPrice = formatPrice(discounted, item.market);
-    const total = formatPrice(totalAmount, item.market);
 
     const { data: existingThread, error: threadError } = await admin
       .from('chat_threads')
@@ -236,6 +239,32 @@ Deno.serve(async (request) => {
       .select('id')
       .single();
     if (orderError) throw orderError;
+
+    // Referral money (supabase/migrations/202612021000_referral_codes.sql):
+    // the friend discount on a referred customer's first order, otherwise one
+    // of the customer's own earned vouchers. Decided in the database, inside
+    // one locked transaction, so a voucher can never be spent twice. A
+    // failure here leaves the order at full price rather than failing it;
+    // CSKH sees the price that was actually recorded.
+    let finalTotal = totalAmount;
+    let referralLine: string | null = null;
+    try {
+      const { data: applied, error: applyError } = await admin.rpc('apply_referral_to_order', { p_order: orderRow.id });
+      if (applyError) throw applyError;
+      const referralDiscount = Number(applied?.referral_discount ?? 0);
+      const voucherDiscount = Number(applied?.voucher_discount ?? 0);
+      if (referralDiscount > 0 || voucherDiscount > 0) {
+        finalTotal = Number(applied?.total ?? totalAmount);
+        const label = referralDiscount > 0
+          ? (language === 'en' ? 'Referral discount' : language === 'ms' ? 'Diskaun rujukan' : 'Ưu đãi bạn bè giới thiệu')
+          : (language === 'en' ? 'Referral reward' : language === 'ms' ? 'Ganjaran rujukan' : 'Ưu đãi giới thiệu của bạn');
+        referralLine = `${label}: −${formatPrice(referralDiscount + voucherDiscount, item.market)}`;
+      }
+    } catch (applyError) {
+      console.error('place-app-order: referral discount failed:', applyError instanceof Error ? applyError.message : applyError);
+    }
+    const total = formatPrice(finalTotal, item.market);
+
     const body = orderMessage({
       language,
       reference,
@@ -245,6 +274,7 @@ Deno.serve(async (request) => {
       discountPercent,
       quantity,
       total,
+      referralLine,
       customerName,
       phone,
       address,
@@ -399,6 +429,7 @@ Deno.serve(async (request) => {
       discountedPrice,
       total,
       discountPercent,
+      referralLine,
     });
   } catch (error) {
     console.error('place-app-order failed:', error instanceof Error ? error.message : error);

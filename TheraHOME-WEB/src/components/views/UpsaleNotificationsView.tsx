@@ -61,7 +61,7 @@ const DESTINATION_LABEL: Record<UpsellCampaign["destination"], string> = {
 export function UpsaleNotificationsView() {
   const [campaigns, setCampaigns] = useState<UpsellCampaign[] | null>(null);
   const [clock, setClock] = useState(() => Date.now());
-  const [targetMeta, setTargetMeta] = useState<Record<string, string>>({ all: "Tất cả người dùng" });
+  const [targetMeta, setTargetMeta] = useState<Record<string, string>>({ all: "Tất cả người dùng", unactivated: "Người chưa kích hoạt (chưa mua máy)" });
   const [composeOpen, setComposeOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [target, setTarget] = useState("all");
@@ -90,6 +90,7 @@ export function UpsaleNotificationsView() {
       .then((products) => {
         setTargetMeta({
           all: "Tất cả người dùng",
+          unactivated: "Người chưa kích hoạt (chưa mua máy)",
           ...Object.fromEntries(products.map((p) => [p.id, `Người dùng ${p.name.split("·")[1]?.trim() ?? p.name}`])),
         });
       })

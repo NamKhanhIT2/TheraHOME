@@ -7,6 +7,7 @@ import { useSession } from '@/hooks/useSession';
 import { registerUpsaleNotificationActions, syncPushTokenIfGranted } from '@/lib/pushNotifications';
 import { ReminderPopup } from '@/components/ReminderPopup';
 import { useAppointmentRemindersOnResume } from '@/hooks/useAppointments';
+import { reportReferralOnSignin } from '@/lib/referralSignin';
 
 /**
  * Every tab paints its own floating glass bar now — Home, Lộ trình, Cửa hàng
@@ -68,6 +69,13 @@ export default function TabsLayout() {
       });
     }
   }, [userId]);
+
+  // Referral links (src/lib/referralSignin.ts): one request per session that
+  // records this phone and, for a brand-new account, who sent it.
+  const accountCreatedAt = session?.user.created_at ?? null;
+  useEffect(() => {
+    if (userId) reportReferralOnSignin(userId, accountCreatedAt);
+  }, [userId, accountCreatedAt]);
 
   useEffect(() => {
     void registerUpsaleNotificationActions().catch((error: unknown) => {

@@ -9,6 +9,8 @@ import { Icon } from '@/components/icons/Icon';
 import { Button } from '@/components/ui/Button';
 import { useI18n } from '@/lib/i18n';
 import { errorMessage } from '@/lib/errorMessage';
+import { logEvent } from '@/lib/appEvents';
+import { TRIAL_PRODUCT_ID, useStartTrial } from '@/hooks/useTrial';
 
 /** Locked-device card on the Roadmap with the activation input INLINE (per
  * explicit request — no detour through /activate): enter the phone/email
@@ -30,7 +32,10 @@ function toE164(diallingCode: string, typed: string): string {
   return digits ? `+${diallingCode}${digits}` : '';
 }
 
-export function ProductActivateCard({ productId }: { productId: string }) {
+/** `compact`: the card as it sits UNDER the trial exercises (roadmap.tsx),
+ * for the day the device arrives. Same field and RPC, a smaller heading,
+ * and no "Dùng thử" since the trial is already running above it. */
+export function ProductActivateCard({ productId, compact }: { productId: string; compact?: boolean }) {
   const theme = useTheme();
   const { t } = useI18n();
   const market = useMarket();
@@ -41,6 +46,7 @@ export function ProductActivateCard({ productId }: { productId: string }) {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const isEmail = contact.includes('@');
+  const startTrial = useStartTrial(userId);
 
   async function submit() {
     if (!contact.trim() || submitting) return;
@@ -84,14 +90,16 @@ export function ProductActivateCard({ productId }: { productId: string }) {
 
   return (
     <View style={[styles.card, { borderWidth: 1, borderColor: homeGlassColors.hairline, backgroundColor: homeGlassColors.surface, borderRadius: theme.radius.lg, padding: theme.cardPadding }]}>
-      <View style={[styles.lockedIcon, { backgroundColor: homeGlassColors.surfaceRaised }]}>
-        <Icon name="lock" size={22} color={homeGlassColors.accentStrong} />
-      </View>
-      <Text style={[theme.type.h2, { color: homeGlassColors.text, textAlign: 'center', marginTop: 4 }]}>
-        {t('productLockedTitle')}
+      {compact ? null : (
+        <View style={[styles.lockedIcon, { backgroundColor: homeGlassColors.surfaceRaised }]}>
+          <Icon name="lock" size={22} color={homeGlassColors.accentStrong} />
+        </View>
+      )}
+      <Text style={[compact ? theme.type.bodyStrong : theme.type.h2, { color: homeGlassColors.text, textAlign: 'center', marginTop: 4 }]}>
+        {compact ? t('trialActivateTitle') : t('productLockedTitle')}
       </Text>
       <Text style={[theme.type.caption, { color: homeGlassColors.textMuted, textAlign: 'center', marginTop: 4, lineHeight: 19 }]}>
-        {t('productLockedHint')}
+        {compact ? t('trialActivateHint') : t('productLockedHint')}
       </Text>
       <View
         style={[
@@ -131,6 +139,29 @@ export function ProductActivateCard({ productId }: { productId: string }) {
       >
         {t('confirmAndUnlock')}
       </Button>
+      {/* The way in for people who have not bought the device yet (owner,
+          2026-11-30). Directly under the unlock button, one step quieter so
+          unlocking stays the obvious action for anyone who has the device.
+          It switches this tab to the trial exercises in place (roadmap.tsx
+          reads the same row) rather than opening another screen. */}
+      {productId === TRIAL_PRODUCT_ID && !compact ? (
+        <Button
+          variant="ghost"
+          tone="glass"
+          style={{ width: '100%', marginTop: 10 }}
+          icon={<Icon name="play" size={17} color={homeGlassColors.text} />}
+          loading={startTrial.isPending}
+          onPress={() => {
+            logEvent('trial_tapped', { from: 'roadmap' });
+            startTrial.mutate();
+          }}
+        >
+          {t('tryForFree')}
+        </Button>
+      ) : null}
+      {startTrial.isError ? (
+        <Text style={[theme.type.caption, { color: homeGlassColors.dotMissed, marginTop: 8 }]}>{t('errGeneric')}</Text>
+      ) : null}
     </View>
   );
 }

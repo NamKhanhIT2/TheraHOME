@@ -72,6 +72,27 @@ Deno.serve(async (request) => {
           const { data, error } = await admin.from('profiles').select('id').is('deleted_at', null);
           if (error) throw error;
           recipientIds = (data ?? []).map((profile) => profile.id);
+        } else if (campaign.target === 'unactivated') {
+          // Customers who signed up but never activated a device: the free
+          // trial's audience (2026-11-30). Staff, review and tester accounts
+          // are not customers and are left out.
+          // Paged: PostgREST caps a response at 1000 rows, and both lists
+          // are heading past that.
+          const allIds = async (table: 'profiles' | 'user_programs', column: 'id' | 'user_id') => {
+            const ids: string[] = [];
+            for (let from = 0; ; from += 1000) {
+              let query = admin.from(table).select(column).range(from, from + 999);
+              if (table === 'profiles') query = query.is('deleted_at', null).eq('account_type', 'normal');
+              const { data, error } = await query;
+              if (error) throw error;
+              const rows = (data ?? []) as Record<string, string>[];
+              ids.push(...rows.map((row) => row[column]));
+              if (rows.length < 1000) return ids;
+            }
+          };
+          const [customers, owners] = await Promise.all([allIds('profiles', 'id'), allIds('user_programs', 'user_id')]);
+          const activated = new Set(owners);
+          recipientIds = customers.filter((id) => !activated.has(id));
         } else {
           const { data, error } = await admin.from('user_programs').select('user_id').eq('product_id', campaign.target);
           if (error) throw error;
@@ -107,7 +128,7 @@ Deno.serve(async (request) => {
               type: 'ad',
               title: copyFor(user_id).title,
               body: copyFor(user_id).body,
-              related_product_id: campaign.target === 'all' ? null : campaign.target,
+              related_product_id: campaign.target === 'all' || campaign.target === 'unactivated' ? null : campaign.target,
               upsell_campaign_id: campaign.id,
               destination: campaign.destination,
             })),
@@ -128,7 +149,7 @@ Deno.serve(async (request) => {
           to: row.expo_push_token,
           title: copyFor(row.user_id).title,
           body: copyFor(row.user_id).body,
-          data: { type: 'ad', campaignId: campaign.id, destination: campaign.destination, productId: campaign.target === 'all' ? undefined : campaign.target },
+          data: { type: 'ad', campaignId: campaign.id, destination: campaign.destination, productId: campaign.target === 'all' || campaign.target === 'unactivated' ? undefined : campaign.target },
           categoryId: 'upsaleoffer',
           sound: 'ting.wav',
           channelId: 'default-v2',

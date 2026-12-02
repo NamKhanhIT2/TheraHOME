@@ -205,6 +205,12 @@ function OrderModal({ order, onClose, onSaved }: { order: AppOrder; onClose: () 
             </>
           }
         />
+        {order.referralDiscount > 0 ? (
+          <Row label="Ưu đãi bạn bè giới thiệu" value={<span style={{ color: "#1E9E5E" }}>-{money(order.referralDiscount, order.market)}</span>} />
+        ) : null}
+        {order.voucherDiscount > 0 ? (
+          <Row label="Ưu đãi giới thiệu của khách" value={<span style={{ color: "#1E9E5E" }}>-{money(order.voucherDiscount, order.market)}</span>} />
+        ) : null}
         <Row label="Tổng cộng" value={<strong>{money(order.totalAmount, order.market)}</strong>} />
         <Row label="Khách hàng" value={order.customerName} />
         <Row label="Điện thoại" value={<a href={`tel:${order.phoneDigits}`} style={{ color: "var(--color-primary-dark)" }}>{order.phone}</a>} />

@@ -90,6 +90,25 @@ export interface DashboardStats {
   weekAdherence: number[];
 }
 
+// The app's free 7-day trial funnel (TheraHOME-APP, 2026-11-30): people per
+// step, customer accounts only, over the last `days` days. Counted
+// server-side by `trial_funnel_overview()`, which returns nothing unless the
+// caller holds the admin or cskh web role.
+export interface TrialFunnelStep {
+  step: string;
+  people: number;
+}
+
+export async function fetchTrialFunnel(days = 30): Promise<TrialFunnelStep[]> {
+  const since = new Date(Date.now() - days * 86_400_000).toISOString();
+  const { data, error } = await supabase.rpc("trial_funnel_overview", { p_since: since });
+  if (error) throw error;
+  return ((data ?? []) as { step: string; people: number | string }[]).map((row) => ({
+    step: row.step,
+    people: Number(row.people),
+  }));
+}
+
 export async function fetchDashboardStats(): Promise<DashboardStats> {
   // Every one of these used to ignore `error`, so a failed or RLS-blocked query
   // produced `count: undefined → 0` and the admin home screen showed
@@ -3625,6 +3644,10 @@ export interface AppOrder {
   unitPrice: number;
   discountPercent: number;
   totalAmount: number;
+  /** Friend discount from a referral code (TheraHOME-APP migration 202612021000). */
+  referralDiscount: number;
+  /** The buyer's own earned referral voucher, spent on this order. */
+  voucherDiscount: number;
   customerName: string;
   phone: string;
   phoneDigits: string;
@@ -3649,6 +3672,8 @@ function mapAppOrder(row: Record<string, unknown>): AppOrder {
     unitPrice: Number(row.unit_price ?? 0),
     discountPercent: Number(row.discount_percent ?? 0),
     totalAmount: Number(row.total_amount ?? 0),
+    referralDiscount: Number(row.referral_discount ?? 0),
+    voucherDiscount: Number(row.voucher_discount ?? 0),
     customerName: String(row.customer_name ?? ""),
     phone: String(row.phone ?? ""),
     phoneDigits: String(row.phone_digits ?? ""),
@@ -3666,7 +3691,7 @@ export async function fetchAppOrders(limit = 300): Promise<AppOrder[]> {
   const { data, error } = await supabase
     .from("app_orders")
     .select(
-      "id, reference, user_id, product_name, market, quantity, list_price, unit_price, discount_percent, total_amount, customer_name, phone, phone_digits, address, note, status, staff_note, thread_id, handled_at, created_at",
+      "id, reference, user_id, product_name, market, quantity, list_price, unit_price, discount_percent, total_amount, referral_discount, voucher_discount, customer_name, phone, phone_digits, address, note, status, staff_note, thread_id, handled_at, created_at",
     )
     .order("created_at", { ascending: false })
     .limit(limit);
@@ -3689,7 +3714,7 @@ export async function updateAppOrder(
     .update(payload)
     .eq("id", id)
     .select(
-      "id, reference, user_id, product_name, market, quantity, list_price, unit_price, discount_percent, total_amount, customer_name, phone, phone_digits, address, note, status, staff_note, thread_id, handled_at, created_at",
+      "id, reference, user_id, product_name, market, quantity, list_price, unit_price, discount_percent, total_amount, referral_discount, voucher_discount, customer_name, phone, phone_digits, address, note, status, staff_note, thread_id, handled_at, created_at",
     );
   if (error) throw error;
   // PostgREST answers an RLS-filtered UPDATE with `error: null` and zero

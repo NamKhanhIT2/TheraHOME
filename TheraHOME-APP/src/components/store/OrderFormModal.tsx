@@ -19,6 +19,10 @@ import { formatStorePrice, storePrice } from '@/lib/storePricing';
 import { usePlaceStoreOrder, type StoreItemRow } from '@/hooks/useStore';
 import type { StoreMarket } from '@/hooks/useMarket';
 import { modalSheet } from '@/lib/tablet';
+import { useSession } from '@/hooks/useSession';
+import { useQueryClient } from '@tanstack/react-query';
+import { nextOrderVoucher, referralKey, useMyReferral } from '@/hooks/useReferral';
+import { useStoreCategories } from '@/hooks/useStore';
 
 interface OrderFormModalProps {
   product: StoreItemRow | null;
@@ -50,6 +54,17 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
   const [quantity, setQuantity] = useState(1);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [reference, setReference] = useState<string | null>(null);
+  // A referral voucher (src/hooks/useReferral.ts) comes off this order
+  // automatically: its combo/device price for the main category, its
+  // pillow/patch price for anything else. Read only while the form is open;
+  // the server applies the same rule when the order is placed.
+  const { session } = useSession();
+  const userId = session?.user.id;
+  const queryClient = useQueryClient();
+  const referral = useMyReferral(product && market === 'VN' ? userId : undefined);
+  const categories = useStoreCategories();
+  const isDevice = !!product && (categories.data ?? []).some((c) => c.isPrimary && c.items.some((i) => i.id === product.id));
+  const voucherAmount = market === 'VN' ? nextOrderVoucher(referral.data, isDevice) : 0;
 
   useEffect(() => {
     if (!product) return;
@@ -71,7 +86,9 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
     [market, product],
   );
   const discountedText = price ? formatStorePrice(price.discounted, market) : product?.priceText ?? '';
-  const totalText = price ? formatStorePrice(price.discounted * quantity, market) : product?.priceText ?? '';
+  const totalText = price
+    ? formatStorePrice(Math.max(0, price.discounted * quantity - voucherAmount), market)
+    : product?.priceText ?? '';
 
   const submit = async () => {
     if (!product || placeOrder.isPending) return;
@@ -99,6 +116,8 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
       });
       setReference(result.reference);
       onOrderPlaced?.(product.id);
+      // A friend discount or voucher may just have been spent.
+      void queryClient.invalidateQueries({ queryKey: referralKey(userId) });
     } catch {
       setValidationError(t('storeOrderFailed'));
     }
@@ -277,6 +296,14 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
                       <Text style={[styles.totalLabel, { color: theme.colors.success }]}>{t('storeAppDiscount')}</Text>
                       <Text style={[styles.totalValue, { color: theme.colors.success }]}>-{product?.discountPercent}%</Text>
                     </View>
+                    {voucherAmount > 0 && price ? (
+                      <View style={styles.totalRow}>
+                        <Text style={[styles.totalLabel, { color: theme.colors.success }]}>{t('storeReferralVoucher')}</Text>
+                        <Text style={[styles.totalValue, { color: theme.colors.success }]}>
+                          -{formatStorePrice(Math.min(voucherAmount, price.discounted * quantity), market)}
+                        </Text>
+                      </View>
+                    ) : null}
                     <View style={[styles.totalRow, styles.grandTotalRow]}>
                       <Text style={[styles.grandTotalLabel, { color: homeGlassColors.text }]}>{t('storeTotal')}</Text>
                       <Text style={[styles.grandTotalValue, { color: homeGlassColors.accent }]}>{totalText}</Text>

@@ -81,6 +81,7 @@
     "postinstall": "patch-package",
     "test:calls": "node --test tests/call-*.test.cjs",
     "test:pose": "node --test tests/pose-*.test.cjs",
+    "test:neck": "node --test tests/neck-*.test.cjs",
     "test:update": "node --test tests/app-update.test.cjs"
   },
   "private": true

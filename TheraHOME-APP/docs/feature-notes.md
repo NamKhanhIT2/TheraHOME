@@ -10575,3 +10575,170 @@ sau chỉ 2 request ký 395 B.
 
 Bản 1.0.3/1.0.4 vẫn tải như cũ cho tới khi khách cập nhật; Android cần
 build riêng mới có bản sửa.
+
+## 2026-11-30 — "Dùng thử miễn phí": phễu cho người tải app mà chưa mua máy
+
+Số liệu ngày 30/11: 225 trên 745 tài khoản khách chưa từng kích hoạt. Chỉ
+khoảng 8–50 người cài app trước rồi mới mua. Người chưa kích hoạt vào app
+gần như không có gì để dùng. Chủ máy lấy ý từ video "Build to Own" của Sơn
+Piaz (đoạn "trang đầu phễu miễn phí"): cho một thứ miễn phí nhưng có giá trị
+thật, rồi mới dẫn sang sản phẩm chính.
+
+**Lối vào và hành trình (đã sửa theo góp ý của chủ máy cùng ngày):**
+- Nút **"Dùng thử"** nằm ngay dưới "Xác nhận và mở khoá lộ trình" trên thẻ
+  khoá ở tab Lộ trình, chỉ với `neck-plus`. Không ghi chữ "miễn phí", vì
+  khách có bị bắt đăng ký gì đâu.
+- Bấm nút sẽ tạo dòng `trial_progress` (`useStartTrial`). Từ đó tab Lộ trình
+  tự hiện `TrialRoadmap` gồm 7 bài tập, **mở hết, tập bài nào trước cũng
+  được**. Bên dưới là `ProductActivateCard compact` ("Đã có máy
+  TheraNECK+?"), để ai đặt hàng sau vẫn kích hoạt được ngay tại chỗ.
+  Thoát ra rồi quay lại vẫn thấy bài tập, không còn rơi về màn nhập số
+  điện thoại/email.
+- Mỗi bài mở `app/train/[dayId].tsx` với param `trialDay`. Một buổi chỉ tính
+  là xong khi camera đo được người (`frames > 0`).
+- **Kiểm tra cổ 2 phút** (`/trial/check`) là tuỳ chọn, không phải cổng bắt
+  buộc. Lần đầu lấy điểm gốc, các lần sau (`kind=final`) so trước/sau.
+  Cách tính điểm ở `src/lib/neckCheck.ts`, test bằng `npm run test:neck`.
+- Thẻ giới thiệu máy (`TrialOffer`) chỉ hiện **sau khi khách đã tập ít
+  nhất 1 bài**, và ở cuối màn kiểm tra lại. Giá ghi đúng giá phải trả,
+  không gạch giá cũ; nút ở dạng phụ. Đơn đi qua `OrderFormModal` +
+  `place-app-order` có sẵn. Không giới thiệu trợ lý AI trong luồng này.
+- `app/activate.tsx` có thêm link "Chưa có máy? Đặt mua TheraNECK+".
+
+**Camera không cần đổi RLS.** Trên production, `exercise_references` và
+bucket `exercise-reference` đã cho mọi tài khoản đăng nhập đọc. Repo vẫn
+còn bản policy "with a plan" ở `202610171000`, nhưng production đã được nới
+bằng tay sau đó. Lối vào duy nhất trước đây là `LiveFormCard` trên màn ngày,
+mà người chưa kích hoạt không vào được.
+
+**Backend (`202612011000_free_trial_funnel.sql`):**
+- `trial_progress`: một dòng mỗi người, `day_log` jsonb.
+- `app_events`: client chỉ được insert, chỉ staff đọc.
+- `baseline_limits()`: 2 → 10 tin chat AI/ngày cho mọi tài khoản chưa có
+  gói, kể cả chủ máy.
+- `trial_funnel_overview()`: đếm số người ở từng bước, dùng cho thẻ "Phễu
+  dùng thử miễn phí" ở Dashboard WEB.
+- `dispatch-upsell-campaigns` có thêm target `unactivated` (form Upsale trên
+  WEB đã có lựa chọn này), để mời những người cũ.
+
+**Egress:** không polling, không realtime. Mỗi bước chỉ ghi một sự kiện
+(`logEvent` khử trùng lặp theo phiên). Clip đã được cache trên máy từ bản
+1.0.5.
+
+**Còn chờ:** chủ máy duyệt 7 động tác (`TRIAL_DAYS` trong
+`src/hooks/useTrial.ts`, mặc định là ngày 1–7 của TheraNECK+).
+Migration và `dispatch-upsell-campaigns` (v32) đã lên production ngày
+2026-11-30. App cần build mới (1.0.6) thì khách mới thấy.
+
+## 2026-12-01 — Trợ lý AI được nạp kiến thức thật (hết bịa Bluetooth)
+
+Rà tin nhắn khách cho thấy trợ lý AI đang bịa: "vào mục Thiết bị, ghép
+nối Bluetooth", "chọn chế độ Thư giãn cổ", "app hiện màu xanh". App và máy
+không có chức năng nào như vậy. Prompt cũ (`ai_prompts`, ngày 2026-08-19)
+chỉ có 1.300 ký tự, không có kiến thức nào về máy hay app, nên model tự đoán.
+
+**Prompt mới** nằm ở `supabase/ai/system_prompt_vi.md`. Đây là bản gốc, sửa
+file rồi chép vào `ai_prompts.system_prompt` (hoặc sửa ở WEB → AI Prompts).
+Bản cũ để ở `system_prompt_vi.before-2026-12-01.md` để khôi phục khi cần.
+
+Nguồn kiến thức:
+- **Cách dùng máy:** video hướng dẫn chính thức (youtu.be/IWU8t7Z0Tnk) và
+  các câu trả lời trước đây của CSKH trong `chat_messages`:
+  - xung điện mức 1–2, tối đa khoảng 3; nhiệt khoảng mức 3; rung tuỳ chọn;
+  - máy tự tắt sau khoảng 15 phút;
+  - pin yếu thì rung yếu và đèn nháy, không có tiếng bíp.
+- **Chỗ bấm trong app:** bản đồ tính năng đọc từ code, nhãn lấy đúng từ
+  `src/lib/i18n.ts`.
+- **An toàn:** danh sách chống chỉ định xung điện và các dấu hiệu phải dừng.
+
+Quy tắc quan trọng nhất trong prompt: chỉ trả lời theo tài liệu; không chắc
+thì nói thật và chỉ khách sang "Đội ngũ hỗ trợ TheraHOME". Nhãn nút đó lấy
+đúng từ app, vì nhãn cũ "Chat với Chuyên gia" không tồn tại.
+
+**`chat-ai-reply` (v42):**
+- Thêm khối THÔNG TIN NGƯỜI DÙNG: tên, đã kích hoạt chưa, hôm nay là ngày
+  mấy, đã tập bao nhiêu ngày, điểm đau gần nhất.
+- `temperature: 0.3`.
+- Tin báo hết lượt và tin lỗi giờ chỉ đúng nút "Cần hỗ trợ trực tiếp? Chat
+  với đội ngũ TheraHOME".
+
+**Đã thử trên simulator (test11):**
+- "Đổi lịch nhắc tập" → đúng đường Hồ sơ → "Nhắc nhở tập luyện" → "Giờ
+  nhắc nhở".
+- Hỏi về nút xung điện và Bluetooth (gõ không dấu) → đúng 3 chế độ, nói rõ
+  máy không có Bluetooth.
+
+**Lưu ý:**
+- Prompt khoảng 4–5 nghìn token mỗi lượt. Nếu chat AI tăng mạnh, cần xem
+  giới hạn token/ngày của Groq.
+- Khi bản 1.0.6 có "Dùng thử" lên store, nhớ thêm mục đó vào prompt. Hiện
+  đã cố ý bỏ ra để AI không chỉ khách tới nút họ chưa có.
+
+## 2026-12-02 — Mã giới thiệu "Mời bạn bè" (code xong, chưa lên production)
+
+**Luồng:**
+- Hồ sơ → **"Mời bạn bè"** (`app/profile/referral.tsx`). Màn này hiện:
+  - mã riêng `TH` + 4 ký tự (bỏ 0/O/1/I để đọc qua điện thoại không nhầm), nút "Sao chép" và "Chia sẻ mã" (link App Store và Google Play);
+  - số người đã nhập mã / đã đặt hàng / đã nhận hàng;
+  - danh sách ưu đãi;
+  - ô "Bạn được bạn bè giới thiệu?";
+  - thể lệ.
+- Form đặt hàng (`OrderFormModal`) có ô "Mã giới thiệu" cho khách mới, và dòng giảm giá trong tổng tiền.
+
+**Quy tắc** (toàn bộ nằm trong database, `202612021000_referral_codes.sql`):
+1. Mỗi tài khoản có một mã.
+2. Mã chỉ nhập một lần; không nhập mã của chính mình; không nhập ngược mã của người mình đã giới thiệu.
+3. Chỉ khách mới được nhập mã: tài khoản tạo dưới 30 ngày, chưa kích hoạt máy, chưa có đơn trong app (tài khoản review được bỏ qua điều kiện này).
+4. Người được giới thiệu giảm 50.000đ cho đơn đầu tiên đặt trong app. Mức tiền là `app_config.referral_friend_discount_vnd`.
+5. Khi CSKH đổi đơn sang "Đã giao", người giới thiệu nhận voucher 50.000đ (`referral_reward_vnd`):
+   - dùng được từ ngày giao + 14 ngày;
+   - hạn 180 ngày;
+   - tự trừ vào đơn sau, mỗi đơn một ưu đãi.
+6. Không thưởng khi:
+   - số điện thoại trên đơn trùng số của người giới thiệu;
+   - người giới thiệu đã nhận quá 10 voucher trong tháng.
+7. Huỷ đơn:
+   - đơn huỷ trước khi giao → người được giới thiệu giữ lại ưu đãi của mình;
+   - đơn huỷ sau khi giao → voucher của người giới thiệu bị huỷ;
+   - đơn có dùng voucher bị huỷ → voucher được trả lại cho chủ.
+8. Tiền thưởng/giảm giá hiện chỉ áp dụng cho thị trường VN.
+
+**Kỹ thuật:**
+- Giảm giá do `apply_referral_to_order()` quyết định. `place-app-order` gọi hàm này ngay sau khi tạo đơn; hàm khoá dòng nên một voucher không thể bị dùng hai lần.
+- Thưởng và huỷ thưởng do trigger `referral_on_order_status` trên `app_orders` xử lý.
+- WEB → Đơn hàng hiện thêm các dòng ưu đãi giới thiệu. Trang này đọc cột mới, nên **chỉ deploy WEB sau khi migration đã chạy**.
+
+**Chưa làm:** đơn Shopify (web) chưa gắn được mã giới thiệu; mới áp dụng cho đơn đặt trong app.
+
+### Cập nhật cùng ngày (2026-12-02): link mời, chỉ người chia sẻ được thưởng
+
+Chủ máy đổi ý tưởng: thay vì mã giảm giá cho bạn bè, giờ là link kiểu
+affiliate và **người chia sẻ (A)** nhận thưởng. Migration
+`202612021400_referral_links_reward_the_sharer.sql` (đã chạy trên production,
+đã test toàn bộ luồng trong một transaction rồi rollback).
+
+**Luồng:**
+- Hồ sơ → "Mời bạn bè" → "Chia sẻ link". Link có dạng
+  `ad.therahomeai.com/moi/<mã>` (TheraHOME-WEB `app/moi/[code]`).
+- **Nhận ra B đến từ link của A**, theo thứ tự:
+  1. Android: Google Play install referrer (`therahome_ref=<mã>`).
+  2. iPhone: trang mời sao chép `TheraHOME <mã>` khi B bấm nút App Store; app đọc clipboard **một lần** với tài khoản mới tạo dưới 1 ngày.
+  3. Không có hai cách trên: trùng mạng trong 48 giờ. So bằng SHA-256 của IP, lưu 7 ngày.
+  4. B tự nhập mã trong màn "Mời bạn bè".
+  - Toàn bộ do `referral_on_signin` xử lý; app gọi một lần mỗi phiên sau khi đăng nhập (`src/lib/referralSignin.ts`).
+- **B tạo tài khoản hợp lệ** → A nhận voucher "join": 100.000đ cho combo/máy, hoặc 50.000đ cho gối/miếng dán.
+- **B mua hàng** → A được chọn: voucher 200.000đ / 100.000đ, hoặc quà miếng dán + gel. Tính là "mua" khi:
+  - đơn đặt trong app của B chuyển sang Đã giao, hoặc
+  - B kích hoạt máy (`user_programs` insert), tức là đã mua ở kênh bất kỳ.
+  - Chọn quà sẽ tạo một đơn 0đ trong `app_orders` và một staff alert `gift:<id>` cho CSKH.
+- Voucher tự trừ vào đơn đặt trong app, mỗi đơn một voucher. Mức trừ tuỳ sản phẩm: danh mục `is_primary` (máy/combo) trừ theo giá máy, còn lại theo giá phụ kiện.
+- Bạn bè (B) không còn được giảm giá: `referral_friend_discount_vnd = 0`.
+
+**Chống gian lận:**
+- B phải là tài khoản mới dưới 30 ngày và chưa là khách hàng.
+- Điện thoại chưa từng đăng nhập TheraHOME (`user_devices`; Android ID / identifierForVendor).
+- Tối đa 10 voucher mỗi loại mỗi tháng cho một người.
+- Không thưởng khi đơn dùng số điện thoại của A.
+- Đơn bị huỷ → huỷ thưởng.
+
+**Các mức tiền** nằm trong `app_config`: `referral_join_*`, `referral_order_*`, `referral_gift_label`.

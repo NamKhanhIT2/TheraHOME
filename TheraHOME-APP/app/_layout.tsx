@@ -568,6 +568,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="profile/apple-health" />
           <Stack.Screen name="profile/account" />
           <Stack.Screen name="profile/help" />
+          <Stack.Screen name="profile/referral" />
           {/* transparentModal, not modal: the route itself draws nothing but
               DeleteAccountModal's own scrim, and a plain 'modal' puts the
               system's grey sheet underneath it — so the dark 78% scrim landed
@@ -588,6 +589,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="appointments/index" />
           <Stack.Screen name="appointments/book" />
           <Stack.Screen name="quiz/[phaseId]" />
+          <Stack.Screen name="trial/check" />
         </Stack.Protected>
         {/* Staff chat screens are reachable from BOTH shells (AssistantBubble
             shows the conversation list to staff inside (tabs) too), so they

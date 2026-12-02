@@ -25,6 +25,8 @@ import { useSteadyLoading } from '@/hooks/useSteadyLoading';
 import { ProductDropdown } from '@/components/ProductDropdown';
 import { PainScaleModal } from '@/components/PainScaleModal';
 import { ProductActivateCard } from '@/components/roadmap/ProductActivateCard';
+import { TrialRoadmap } from '@/components/trial/TrialRoadmap';
+import { TRIAL_PRODUCT_ID, useTrialProgress } from '@/hooks/useTrial';
 import { PhaseUnlockPromo } from '@/components/roadmap/PhaseUnlockPromo';
 import { PathNode } from '@/components/PathNode';
 import { PhaseFooter } from '@/components/roadmap/PhaseFooter';
@@ -126,6 +128,10 @@ export default function RoadmapScreen() {
     dropdownProducts[0]?.id;
   const selectedProduct = dropdownProducts.find((p) => p.id === effectiveProductId);
   const program = activatedPrograms.find((p) => p.productId === effectiveProductId);
+  // The free trial (2026-11-30): once started, the not-yet-activated
+  // TheraNECK+ view shows its seven exercises above the activation field.
+  const trialQuery = useTrialProgress(program ? undefined : userId);
+  const trial = effectiveProductId === TRIAL_PRODUCT_ID ? trialQuery.data ?? null : null;
   // Same review-aware "Ngày N" the Home hero and Profile use — keeps the
   // roadmap's "Hôm nay" marker on the day the reviewer actually reached.
   const accessibleProgress = useAccessibleProgress(userId, program);
@@ -458,9 +464,18 @@ export default function RoadmapScreen() {
           // input sits INLINE in the card (per explicit request, no detour
           // to /activate): redeem the contact CSKH registered for THIS
           // device (entering one contact never unlocks everything).
-          <Reanimated.View entering={fadeUpEntering(90)} style={{ marginTop: 16 }}>
-            <ProductActivateCard key={selectedProduct.id} productId={selectedProduct.id} />
-          </Reanimated.View>
+          trial ? (
+            <Reanimated.View entering={fadeUpEntering(90)} style={{ marginTop: 16 }}>
+              <TrialRoadmap userId={userId} progress={trial} />
+              <View style={{ marginTop: 16 }}>
+                <ProductActivateCard key={selectedProduct.id} productId={selectedProduct.id} compact />
+              </View>
+            </Reanimated.View>
+          ) : (
+            <Reanimated.View entering={fadeUpEntering(90)} style={{ marginTop: 16 }}>
+              <ProductActivateCard key={selectedProduct.id} productId={selectedProduct.id} />
+            </Reanimated.View>
+          )
         ) : selectedProduct && days.length === 0 ? (
           // Published, activated, but Admin has not added any days yet. The
           // list would otherwise render as a blank screen under the product

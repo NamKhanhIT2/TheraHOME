@@ -283,6 +283,30 @@ export type Database = {
         }
         Relationships: []
       }
+      app_events: {
+        Row: {
+          created_at: string
+          id: number
+          name: string
+          props: Json
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: never
+          name: string
+          props?: Json
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: never
+          name?: string
+          props?: Json
+          user_id?: string
+        }
+        Relationships: []
+      }
       app_orders: {
         Row: {
           address: string
@@ -2782,6 +2806,45 @@ export type Database = {
         }
         Relationships: []
       }
+      trial_progress: {
+        Row: {
+          baseline_answers: Json | null
+          baseline_score: number | null
+          completed_at: string | null
+          day_log: Json
+          final_answers: Json | null
+          final_score: number | null
+          product_id: string
+          started_at: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          baseline_answers?: Json | null
+          baseline_score?: number | null
+          completed_at?: string | null
+          day_log?: Json
+          final_answers?: Json | null
+          final_score?: number | null
+          product_id?: string
+          started_at?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          baseline_answers?: Json | null
+          baseline_score?: number | null
+          completed_at?: string | null
+          day_log?: Json
+          final_answers?: Json | null
+          final_score?: number | null
+          product_id?: string
+          started_at?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_access_contacts: {
         Row: {
           contact_type: string
@@ -3268,6 +3331,12 @@ export type Database = {
       available_day_ids_for: {
         Args: { p_user_program_id: string }
         Returns: string[]
+      }
+      my_referral: { Args: never; Returns: Json }
+      referral_on_signin: { Args: { p_device_id: string; p_platform?: string; p_code?: string }; Returns: Json }
+      choose_referral_reward: {
+        Args: { p_voucher: string; p_choice: string; p_name?: string; p_phone?: string; p_address?: string }
+        Returns: Json
       }
       baseline_limits: {
         Args: never

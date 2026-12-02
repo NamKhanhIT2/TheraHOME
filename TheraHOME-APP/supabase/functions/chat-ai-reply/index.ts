@@ -56,15 +56,15 @@ const PLAIN_TEXT_RULE: Record<Lang, string> = {
 // for a limit. A message in the conversation explains itself, and does so
 // even on a build that knows nothing about quotas.
 const LIMIT_MESSAGE: Record<Lang, string> = {
-  vi: 'Hôm nay bạn đã dùng hết {n} lượt chat với trợ lý AI. Lượt mới sẽ có từ 0h. Nếu cần hỗ trợ ngay, bạn nhấn "Chat với Chuyên gia TheraHOME" nhé.',
-  en: 'You have used all {n} AI assistant messages for today. More become available at midnight. If you need help right away, tap "Chat with a TheraHOME specialist".',
-  ms: 'Anda telah menggunakan kesemua {n} mesej pembantu AI untuk hari ini. Mesej baharu tersedia pada tengah malam. Jika perlukan bantuan segera, tekan "Sembang dengan Pakar TheraHOME".',
+  vi: 'Hôm nay bạn đã dùng hết {n} lượt chat với trợ lý AI. Lượt mới sẽ có từ 0h. Nếu cần hỗ trợ ngay, bạn bấm "Cần hỗ trợ trực tiếp? Chat với đội ngũ TheraHOME" ở cuối khung chat nhé.',
+  en: 'You have used all {n} AI assistant messages for today. More become available at midnight. If you need help right away, tap "Need direct support? Chat with the TheraHOME team" at the bottom of this chat.',
+  ms: 'Anda telah menggunakan kesemua {n} mesej pembantu AI untuk hari ini. Mesej baharu tersedia pada tengah malam. Jika perlukan bantuan segera, tekan "Perlukan sokongan terus? Sembang dengan pasukan TheraHOME" di bawah sembang ini.',
 };
 
 const FALLBACK_MESSAGE: Record<Lang, string> = {
-  vi: 'Xin lỗi, trợ lý AI đang gặp sự cố kết nối. Bạn có thể thử lại sau ít phút, hoặc nhấn "Chat với Chuyên gia TheraHOME" để được hỗ trợ trực tiếp.',
-  en: 'Sorry, the AI assistant is having connection trouble. Please try again in a few minutes, or tap "Chat with a TheraHOME specialist" for direct support.',
-  ms: 'Maaf, pembantu AI menghadapi masalah sambungan. Sila cuba lagi dalam beberapa minit, atau tekan "Sembang dengan Pakar TheraHOME" untuk sokongan terus.',
+  vi: 'Xin lỗi, trợ lý AI đang gặp sự cố kết nối. Bạn có thể thử lại sau ít phút, hoặc bấm "Cần hỗ trợ trực tiếp? Chat với đội ngũ TheraHOME" ở cuối khung chat để được hỗ trợ.',
+  en: 'Sorry, the AI assistant is having connection trouble. Please try again in a few minutes, or tap "Need direct support? Chat with the TheraHOME team" at the bottom of this chat.',
+  ms: 'Maaf, pembantu AI menghadapi masalah sambungan. Sila cuba lagi dalam beberapa minit, atau tekan "Perlukan sokongan terus? Sembang dengan pasukan TheraHOME" di bawah sembang ini.',
 };
 
 interface HistoryRow {
@@ -178,8 +178,15 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  const systemPrompt = await getSystemPrompt(adminClient);
-  const replyText = await getGroqReply(`${systemPrompt.trim()}\n\n${LANGUAGE_RULE[lang]}\n\n${PLAIN_TEXT_RULE[lang]}`, history as HistoryRow[], lang);
+  const [systemPrompt, userContext] = await Promise.all([
+    getSystemPrompt(adminClient),
+    getUserContext(adminClient, thread.user_id),
+  ]);
+  const replyText = await getGroqReply(
+    [systemPrompt.trim(), userContext, LANGUAGE_RULE[lang], PLAIN_TEXT_RULE[lang]].filter(Boolean).join("\n\n"),
+    history as HistoryRow[],
+    lang,
+  );
 
   const { error: insertError } = await adminClient
     .from("chat_messages")
@@ -198,6 +205,55 @@ Deno.serve(async (req: Request) => {
 async function getSystemPrompt(adminClient: any): Promise<string> {
   const { data } = await adminClient.from("ai_prompts").select("system_prompt").eq("id", true).maybeSingle();
   return data?.system_prompt ?? DEFAULT_SYSTEM_PROMPT;
+}
+
+// What the assistant knows about THIS customer, so "how do I start?" gets
+// a different answer for somebody who has not activated yet than for
+// somebody on day 9. Facts only, read with the service role for the thread's
+// owner; nothing here is shown to anyone else. A failed read just leaves the
+// block out — the assistant still answers, only less personally.
+// deno-lint-ignore no-explicit-any
+async function getUserContext(adminClient: any, userId: string): Promise<string> {
+  try {
+    const [profileRes, programsRes, painRes] = await Promise.all([
+      adminClient.from("profiles").select("full_name, created_at").eq("id", userId).maybeSingle(),
+      adminClient
+        .from("user_programs")
+        .select("id, product_id, activated_at, products(name, total_days)")
+        .eq("user_id", userId),
+      adminClient.from("pain_logs").select("score, logged_at").eq("user_id", userId).order("logged_at", { ascending: false }).limit(1),
+    ]);
+    const lines: string[] = [];
+    const name = profileRes.data?.full_name?.trim();
+    if (name) lines.push(`Tên khách: ${name}.`);
+    const programs = (programsRes.data ?? []) as Array<{ id: string; activated_at: string | null; products: { name: string; total_days: number } | null }>;
+    if (programs.length === 0) {
+      lines.push("Khách CHƯA kích hoạt lộ trình nào (chưa nhập số điện thoại/email đặt hàng, hoặc chưa mua máy).");
+    }
+    for (const program of programs) {
+      const { count } = await adminClient
+        .from("user_program_days")
+        .select("id", { count: "exact", head: true })
+        .eq("user_program_id", program.id)
+        .eq("status", "done");
+      const started = program.activated_at ? new Date(program.activated_at) : null;
+      const today = started ? Math.floor((Date.now() - started.getTime()) / 86_400_000) + 1 : null;
+      const total = program.products?.total_days ?? null;
+      const when = !today
+        ? ""
+        : total && today > total
+          ? `, kích hoạt ${today - 1} ngày trước (đã qua thời gian ${total} ngày của lộ trình, vẫn có thể tập lại các ngày)`
+          : `, hôm nay là ngày ${today}${total ? `/${total}` : ""} của lộ trình`;
+      lines.push(`Đã kích hoạt ${program.products?.name ?? "lộ trình"}${when}, đã tập ${count ?? 0} ngày.`);
+    }
+    const pain = painRes.data?.[0];
+    if (pain) lines.push(`Mức khó chịu khách ghi gần nhất: ${pain.score}/10.`);
+    if (lines.length === 0) return "";
+    return `THÔNG TIN NGƯỜI DÙNG (chỉ để bạn hiểu tình trạng của khách, không đọc lại nguyên văn):\n${lines.join("\n")}`;
+  } catch (error) {
+    console.error("user context unavailable:", error);
+    return "";
+  }
 }
 
 // deno-lint-ignore no-explicit-any
@@ -230,7 +286,9 @@ async function getGroqReply(systemPrompt: string, history: HistoryRow[], lang: L
         "content-type": "application/json",
         authorization: `Bearer ${GROQ_API_KEY}`,
       },
-      body: JSON.stringify({ model: GROQ_MODEL, max_tokens: 1024, messages }),
+      // Low temperature: this assistant answers from a fixed knowledge base,
+      // and every point of creativity is a chance to invent a button.
+      body: JSON.stringify({ model: GROQ_MODEL, max_tokens: 1024, temperature: 0.3, messages }),
     });
 
     const rawText = await res.text();

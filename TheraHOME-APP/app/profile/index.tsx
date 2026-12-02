@@ -29,6 +29,8 @@ const MENU: { icon: string; labelKey: TranslationKey; route: string }[] = [
   // The shipped iOS build renders this row exactly as written here; Android
   // must match it (owner, 2026-11-06).
   { icon: 'crown', labelKey: 'plansUpgrade', route: '/subscription' },
+  // Referral codes (2026-12-02): the customer's own code and rewards.
+  { icon: 'users', labelKey: 'referralMenu', route: '/profile/referral' },
   { icon: 'pencil', labelKey: 'editProfile', route: '/profile/edit' },
   // Visits with a specialist over Google Meet (app/appointments).
   { icon: 'calendar', labelKey: 'apptTitle', route: '/appointments' },

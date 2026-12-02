@@ -57,6 +57,8 @@ import { usePoseCues } from '@/hooks/usePoseCues';
 import { sampleAt, type TrackSample } from '@/lib/poseTrack';
 import { hintFor, partOf } from '@/lib/poseHints';
 import { useEdgeGlowTransition } from '@/store/useEdgeGlowTransition';
+import { recordTrialDay } from '@/hooks/useTrial';
+import { logEvent } from '@/lib/appEvents';
 
 /** The reference skeleton is redrawn at the track's own rate. Faster would
  * draw the same sample twice; slower would make the specialist stutter next
@@ -121,7 +123,12 @@ type Phase = 'intro' | 'countdown' | 'running' | 'done';
 export default function TrainScreen() {
   const theme = useTheme();
   const { t } = useI18n();
-  const { dayId, productId, edgeGlow } = useLocalSearchParams<{ dayId: string; productId?: string; edgeGlow?: string }>();
+  const { dayId, productId, edgeGlow, trialDay } = useLocalSearchParams<{ dayId: string; productId?: string; edgeGlow?: string; trialDay?: string }>();
+  // Opened from the free 7-day challenge (app/trial/index.tsx). `dayId` is
+  // still the catalog day whose clip is shown; `trialDay` is the challenge
+  // day that a finished session counts towards.
+  const trialDayNumber = trialDay ? Number(trialDay) : null;
+  const [trialSaved, setTrialSaved] = useState(false);
   const settleEdgeGlow = useEdgeGlowTransition((state) => state.settle);
   const { session } = useSession();
   const userId = session?.user.id;
@@ -446,9 +453,23 @@ export default function TrainScreen() {
 
   function stop() {
     player.pause();
-    setSummary(comparatorRef.current?.summary() ?? null);
+    const finished = comparatorRef.current?.summary() ?? null;
+    setSummary(finished);
     setVerdict(null);
     setPhase('done');
+    // A challenge day counts once the camera actually measured somebody.
+    // A session that never saw a body is not a day done.
+    if (trialDayNumber && userId && finished && finished.frames > 0) {
+      const day = trialDayNumber;
+      void recordTrialDay(userId, day, finished.averageScore)
+        .then(() => {
+          setTrialSaved(true);
+          logEvent('trial_day_done', { day, score: finished.averageScore }, `trial_day_${day}`);
+        })
+        .catch((error: unknown) => {
+          if (__DEV__) console.warn('trial day not recorded:', error);
+        });
+    }
   }
 
   async function begin() {
@@ -946,6 +967,18 @@ export default function TrainScreen() {
           </View>
         ) : null}
 
+        {/* The way back into the free challenge, once this session has
+            been counted. */}
+        {phase === 'done' && trialDayNumber && trialSaved ? (
+          <Pressable
+            onPress={() => router.back()}
+            style={[styles.stackButton, styles.trialBack, { backgroundColor: homeGlassColors.tick, borderRadius: theme.radius.md }]}
+          >
+            <Icon name="check" size={18} color={homeGlassColors.text} />
+            <OneLine style={[theme.type.button, { color: homeGlassColors.text }]}>{t('trainTrialBack')}</OneLine>
+          </Pressable>
+        ) : null}
+
         {/* One row, two buttons of the same size. The television used to be
             a line of grey text under a full-width button — easy to miss and
             small to hit, and the footer looked bottom-heavy on one side
@@ -1220,6 +1253,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
   },
   outlined: { borderWidth: 1 },
+  trialBack: { marginHorizontal: 0 },
   oneLine: { flexShrink: 1 },
   setupGap: { height: 6 },
   privacy: { marginTop: 6 },

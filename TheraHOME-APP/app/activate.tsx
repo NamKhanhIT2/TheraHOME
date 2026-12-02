@@ -13,6 +13,11 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/icons/Icon';
 import { useI18n } from '@/lib/i18n';
 import { errorMessage } from '@/lib/errorMessage';
+import { useProfile } from '@/hooks/useProfile';
+import { OrderFormModal } from '@/components/store/OrderFormModal';
+import { useTrialDevice } from '@/components/trial/TrialOffer';
+import type { StoreItemRow } from '@/hooks/useStore';
+import { logEvent } from '@/lib/appEvents';
 
 const BENEFIT_KEYS = ['benefitFullRoadmap', 'benefitDailySync'] as const;
 
@@ -73,6 +78,10 @@ export default function ActivationScreen() {
   const [contactError, setContactError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const isEmail = contact.includes('@');
+  const market = useMarket();
+  const profile = useProfile(userId);
+  const trialDevice = useTrialDevice();
+  const [ordering, setOrdering] = useState<StoreItemRow | null>(null);
   // Preselect the code for the country answered on the onboarding country
   // screen. useMarket() rather than profile.country directly: it also reads
   // the market saved locally at country-confirm, so the code is already right
@@ -224,6 +233,30 @@ export default function ActivationScreen() {
           </Button>
         </Card>
 
+        {/* Somebody who reached this screen without a device has nothing to
+            type into the field above. Give them the way to get one. */}
+        {trialDevice ? (
+          <Pressable
+            hitSlop={8}
+            style={styles.noDevice}
+            onPress={() => {
+              logEvent('buy_tapped', { from: 'activate' }, false);
+              setOrdering(trialDevice);
+            }}
+          >
+            <Icon name="shopping-bag" size={16} color={theme.colors.primary} />
+            <Text style={[theme.type.bodyStrong, { color: theme.colors.primary }]}>{t('activateNoDevice')}</Text>
+          </Pressable>
+        ) : null}
+        <OrderFormModal
+          product={ordering}
+          market={market}
+          initialName={profile.data?.fullName}
+          initialPhone={profile.data?.phone}
+          onClose={() => setOrdering(null)}
+          onOrderPlaced={(item) => logEvent('order_placed', { from: 'activate', item }, false)}
+        />
+
         <Modal visible={codePickerOpen} transparent animationType="fade" onRequestClose={() => setCodePickerOpen(false)}>
           <Pressable style={[styles.codeOverlay, { backgroundColor: theme.colors.overlayScrim }]} onPress={() => setCodePickerOpen(false)}>
             <Pressable onPress={() => undefined} style={[styles.codeSheet, { backgroundColor: theme.colors.bgCard, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.divider }]}>
@@ -327,6 +360,12 @@ const styles = StyleSheet.create({
     minWidth: 0,
     paddingVertical: 14,
     fontSize: 16,
+  },
+  noDevice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 18,
   },
   footerNote: {
     flexDirection: 'row',
