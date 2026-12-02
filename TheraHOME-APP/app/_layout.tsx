@@ -36,6 +36,11 @@ import { hydrateQueryCache, startQueryPersistence } from '@/lib/queryPersistence
 import { SiriEdgeGlow } from '@/components/motion/SiriEdgeGlow';
 
 const LAST_LOGIN_TOUCH_MIN_INTERVAL_MS = 10 * 60 * 1000;
+// Module-level, not a ref: on 2026-12-01 one iPhone on build 53 remounted
+// the navigator about twenty times a second for five minutes, and a ref
+// resets with every mount, so each one sent its own touch — 5,791 requests
+// in one hour from one customer. A module variable survives remounts.
+let lastLoginTouchAt = 0;
 
 const queryClient = new QueryClient();
 
@@ -100,7 +105,6 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   // finished and the gate below waits for that as well as for the boot. In
   // development it is not waited on at all (see `SPLASH_HOLDS_BOOT`).
   const [splashPlayed, setSplashPlayed] = useState(!SPLASH_HOLDS_BOOT);
-  const lastLoginTouchRef = useRef(0);
 
   useEffect(() => {
     if (minimumSplashElapsed) return;
@@ -225,8 +229,8 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
     if (!activeUserId) return;
     const touch = () => {
       const now = Date.now();
-      if (now - lastLoginTouchRef.current < LAST_LOGIN_TOUCH_MIN_INTERVAL_MS) return;
-      lastLoginTouchRef.current = now;
+      if (now - lastLoginTouchAt < LAST_LOGIN_TOUCH_MIN_INTERVAL_MS) return;
+      lastLoginTouchAt = now;
       void (async () => {
         try {
           const { error } = await supabase.rpc('touch_last_login');
