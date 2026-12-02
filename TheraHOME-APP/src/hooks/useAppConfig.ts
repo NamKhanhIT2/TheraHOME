@@ -42,7 +42,13 @@ export type AppConfigKey =
   | 'ios_min_version'
   | 'ios_latest_version'
   | 'android_min_version'
-  | 'android_latest_version';
+  | 'android_latest_version'
+  // The one-time "Mời bạn bè" introduction (src/components/ReferralIntroPopup.tsx),
+  // editable in WEB Admin → Nội dung ứng dụng. 'off' in the first one hides it.
+  | 'referral_popup_enabled'
+  | 'referral_popup_title'
+  | 'referral_popup_body'
+  | 'referral_popup_cta';
 
 const DEFAULTS: Record<AppConfigKey, string> = {
   // Empty on purpose: TheraHOME has no hotline yet (2026-09-04), and a
@@ -77,6 +83,11 @@ const DEFAULTS: Record<AppConfigKey, string> = {
   ios_latest_version: '',
   android_min_version: '',
   android_latest_version: '',
+  referral_popup_enabled: 'on',
+  // Empty: the popup passes its own translated fallbacks.
+  referral_popup_title: '',
+  referral_popup_body: '',
+  referral_popup_cta: '',
 };
 
 interface ConfigRow {

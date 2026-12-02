@@ -8,6 +8,7 @@ import { registerUpsaleNotificationActions, syncPushTokenIfGranted } from '@/lib
 import { ReminderPopup } from '@/components/ReminderPopup';
 import { useAppointmentRemindersOnResume } from '@/hooks/useAppointments';
 import { reportReferralOnSignin } from '@/lib/referralSignin';
+import { ReferralIntroPopup, useReferralIntroDue } from '@/components/ReferralIntroPopup';
 
 /**
  * Every tab paints its own floating glass bar now — Home, Lộ trình, Cửa hàng
@@ -62,6 +63,17 @@ export default function TabsLayout() {
 
   const showReminderPrompt = !hasSeenReminderPrompt && !reminderDoneThisSession;
 
+  const accountCreatedAt = session?.user.created_at ?? null;
+
+  // "Mời bạn bè" introduction: once per install, a day after install, never
+  // over another popup (src/components/ReferralIntroPopup.tsx).
+  const markFirstOpened = useAppStore((s) => s.markFirstOpened);
+  useEffect(() => {
+    if (userId) markFirstOpened();
+  }, [userId, markFirstOpened]);
+  const referralIntroDue = useReferralIntroDue(accountCreatedAt, !userId || showReminderPrompt);
+  const [referralIntroClosed, setReferralIntroClosed] = useState(false);
+
   useEffect(() => {
     if (userId) {
       void syncPushTokenIfGranted(userId).catch((error: unknown) => {
@@ -72,7 +84,6 @@ export default function TabsLayout() {
 
   // Referral links (src/lib/referralSignin.ts): one request per session that
   // records this phone and, for a brand-new account, who sent it.
-  const accountCreatedAt = session?.user.created_at ?? null;
   useEffect(() => {
     if (userId) reportReferralOnSignin(userId, accountCreatedAt);
   }, [userId, accountCreatedAt]);
@@ -173,6 +184,7 @@ export default function TabsLayout() {
       {showReminderPrompt && userId ? (
         <ReminderPopup userId={userId} onDone={() => setReminderDoneThisSession(true)} />
       ) : null}
+      {referralIntroDue && !referralIntroClosed ? <ReferralIntroPopup onClose={() => setReferralIntroClosed(true)} /> : null}
     </View>
   );
 }

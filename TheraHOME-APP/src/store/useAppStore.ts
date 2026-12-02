@@ -84,6 +84,13 @@ interface AppState {
    * makes it stale and the nudge returns on its own. */
   updateNagDismissedAt: string | null;
   dismissUpdateNag: (version: string) => void;
+  /** When this install first opened the signed-in app (ISO), and whether the
+   * "Mời bạn bè" introduction popup has been shown. Shown ONCE, a day after
+   * install (src/components/ReferralIntroPopup.tsx), then never again. */
+  firstOpenedAt: string | null;
+  markFirstOpened: () => void;
+  referralIntroSeen: boolean;
+  markReferralIntroSeen: () => void;
   // True from confirming a password-reset code until the new password is
   // saved. verifyOtp('recovery') creates a live session, which would
   // otherwise drop the user straight into the app — this keeps the
@@ -187,6 +194,10 @@ export const useAppStore = create<AppState>()(
 
       updateNagDismissedAt: null,
       dismissUpdateNag: (version) => set({ updateNagDismissedAt: version }),
+      firstOpenedAt: null,
+      markFirstOpened: () => set((s) => (s.firstOpenedAt ? {} : { firstOpenedAt: new Date().toISOString() })),
+      referralIntroSeen: false,
+      markReferralIntroSeen: () => set({ referralIntroSeen: true }),
       recoveringPassword: false,
       setRecoveringPassword: (value) => set({ recoveringPassword: value }),
     }),
@@ -208,6 +219,8 @@ export const useAppStore = create<AppState>()(
         aiConsentAccepted: s.aiConsentAccepted,
         upgradePromptMuted: s.upgradePromptMuted,
         updateNagDismissedAt: s.updateNagDismissedAt,
+        firstOpenedAt: s.firstOpenedAt,
+        referralIntroSeen: s.referralIntroSeen,
       }),
       // Re-checks the device locale against the *persisted* state once
       // rehydration actually completes (not at module-load time, before

@@ -58,6 +58,34 @@ const FIELD_META: Record<string, { label: string; help: string; localized: boole
     multiline: true,
     placeholder: "Mở khoá chấm dáng tập qua video, chat AI không giới hạn...",
   },
+  referral_popup_enabled: {
+    label: 'Popup giới thiệu "Mời bạn bè" (gõ off để TẮT)',
+    help:
+      "Popup hiện MỘT LẦN cho mỗi máy, lần đầu khách mở app sau khi cài được 1 ngày (khách cũ: lần đầu mở bản mới), rồi không hiện lại nữa. " +
+      "Để trống hoặc bất kỳ giá trị nào khác ngoài off là đang bật.",
+    localized: false,
+    placeholder: "on",
+  },
+  referral_popup_title: {
+    label: 'Popup "Mời bạn bè" — tiêu đề',
+    help: "Dòng chữ lớn trên cùng. Để trống thì app dùng câu mặc định.",
+    localized: true,
+    placeholder: "Mời bạn bè, nhận quà từ TheraHOME",
+  },
+  referral_popup_body: {
+    label: 'Popup "Mời bạn bè" — nội dung',
+    help:
+      "Hai đến ba câu giới thiệu chương trình. Nếu đổi mức voucher trong cấu hình referral_join_* / referral_order_*, nhớ sửa số tiền ở đây cho khớp.",
+    localized: true,
+    multiline: true,
+    placeholder: "Gửi link mời của bạn cho người thân, bạn bè...",
+  },
+  referral_popup_cta: {
+    label: 'Popup "Mời bạn bè" — chữ trên nút',
+    help: "Nút mở màn Hồ sơ → Mời bạn bè.",
+    localized: true,
+    placeholder: "Xem link mời của tôi",
+  },
   ios_min_version: {
     label: "iOS — phiên bản tối thiểu (ĐỂ TRỐNG = tắt). Chặn app cũ hơn",
     help:
