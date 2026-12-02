@@ -10742,3 +10742,19 @@ affiliate và **người chia sẻ (A)** nhận thưởng. Migration
 - Đơn bị huỷ → huỷ thưởng.
 
 **Các mức tiền** nằm trong `app_config`: `referral_join_*`, `referral_order_*`, `referral_gift_label`.
+
+### Cập nhật lần 3 (2026-12-02): thưởng ngay khi đặt hàng, voucher dùng được luôn
+
+Theo yêu cầu chủ máy. Migration `202612021800_referral_reward_on_order.sql`, sau đó vá thêm `referral_name_fallback_fix` trên production.
+
+**Nhận thưởng:**
+- B đặt đơn trong app → A nhận thông báo và được chọn quà **ngay lúc đó**, không chờ đến khi đơn giao (`apply_referral_to_order`).
+- Voucher gấp đôi dùng được luôn, không phải chờ 14 ngày.
+
+**Đơn của B bị huỷ:**
+- A chưa dùng quà → quà bị thu lại; đơn sau của B sẽ cho A quà lại.
+- A đã dùng hoặc đã chọn nhận quà → giữ nguyên, lượt giới thiệu đóng lại.
+
+**Màn đặt hàng** có băng xanh "Bạn có voucher giới thiệu bạn bè, đơn này được giảm thêm …" ngay dưới sản phẩm.
+
+**Lời văn:** viết lại toàn bộ chữ trong luồng mời bạn cho tự nhiên hơn. Tên quà đổi thành "bộ miếng dán nóng + gel".

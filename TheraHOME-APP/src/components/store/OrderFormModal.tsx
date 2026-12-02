@@ -203,6 +203,18 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
                     </View>
                   </View>
 
+                  {/* Said up front, not only in the totals at the bottom: a
+                      customer with a referral voucher should know before
+                      filling anything in that this order costs less. */}
+                  {voucherAmount > 0 && price ? (
+                    <View style={[styles.voucherBanner, { backgroundColor: theme.colors.successTint, borderColor: theme.colors.success }]}>
+                      <Icon name="star" size={18} color={theme.colors.success} />
+                      <Text style={[styles.voucherBannerText, { color: theme.colors.success }]}>
+                        {t('storeVoucherBanner', { amount: formatStorePrice(Math.min(voucherAmount, price.discounted * quantity), market) })}
+                      </Text>
+                    </View>
+                  ) : null}
+
                   <View style={styles.fieldGroup}>
                     <FieldLabel>{t('storeFullName')}</FieldLabel>
                     <TextInput
@@ -350,6 +362,8 @@ const styles = StyleSheet.create({
     shadowRadius: 24,
     elevation: 20,
   },
+  voucherBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, marginTop: 14 },
+  voucherBannerText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   sheetHandle: { width: 42, height: 4, borderRadius: 2, backgroundColor: homeGlassColors.hairlineNav, alignSelf: 'center', marginTop: 10 },
   sheetHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 14, paddingBottom: 14 },
   sheetHeaderCopy: { flex: 1, paddingRight: 12 },
