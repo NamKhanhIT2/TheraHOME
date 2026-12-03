@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { homeGlassColors, useTheme } from '@/theme';
 import { useSession } from '@/hooks/useSession';
@@ -15,6 +16,7 @@ import { resetChatChannelStatus } from '@/lib/chatConnection';
 import { useAppStore } from '@/store/useAppStore';
 import { useI18n } from '@/lib/i18n';
 import { CHAT_FOLLOW_NEW_MESSAGES } from '@/lib/chatListProps';
+import { ChatMediaViewer } from '@/components/ChatMediaViewer';
 
 // Localized at render — see t('aiGreeting').
 const AI_ASSISTANT_IMAGE = require('../../assets/ai-assistant.png');
@@ -27,7 +29,7 @@ export default function AIChatScreen() {
   // App Review: chat content is processed by a third-party AI service, so
   // the user must be told what is sent and agree before first use. The
   // flag is persisted — the notice shows exactly once.
-  const aiConsentAccepted = useAppStore((state) => state.aiConsentAccepted);
+  const aiConsentAccepted = useAppStore((state) => state.aiConsentV2Accepted);
   const acceptAiConsent = useAppStore((state) => state.acceptAiConsent);
 
   const threadQuery = useChatThread('ai', userId);
@@ -39,6 +41,10 @@ export default function AIChatScreen() {
   const suggestions = useAISuggestedReplies().data ?? [];
 
   const [text, setText] = useState('');
+  // A photo for the assistant to look at (the device, an app screen, where a
+  // pad goes). Pictures only: the model reads images, not video.
+  const [attachment, setAttachment] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [viewer, setViewer] = useState<string | null>(null);
   const composerRef = useRef<ChatComposerHandle>(null);
   const listRef = useRef<FlatList<ChatMessageRow>>(null);
   const latestOwnId = messages.find((message) => message.senderType === 'user' && !message.deletedAt)?.id;
@@ -49,11 +55,34 @@ export default function AIChatScreen() {
    * the previous question — that is no reason to refuse this one. */
   function send(value?: string) {
     const body = (value ?? text).trim();
-    if (!body || !threadId || !userId) return;
-    if (value === undefined) setText('');
+    // A suggestion chip sends its own text and never the picked photo.
+    const selected = value === undefined ? attachment : null;
+    if ((!body && !selected) || !threadId || !userId) return;
+    if (value === undefined) {
+      setText('');
+      setAttachment(null);
+    }
     composerRef.current?.closeEmojis();
     requestAnimationFrame(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }));
-    outbox.send({ body });
+    outbox.send({
+      body,
+      ...(selected
+        ? {
+            attachmentLocalUri: selected.uri,
+            attachmentKind: 'image' as const,
+            attachmentMimeType: selected.mimeType,
+            attachmentWidth: selected.width,
+            attachmentHeight: selected.height,
+          }
+        : {}),
+    });
+  }
+
+  async function pickPhoto() {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) return Alert.alert(t('photoPermissionTitle'), t('chatPhotoPermissionBody'));
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.82 });
+    if (!result.canceled) setAttachment(result.assets[0]);
   }
 
   const loading = threadQuery.isPending || messagesQuery.isPending;
@@ -69,6 +98,7 @@ export default function AIChatScreen() {
         showStatus={message.id === latestOwnId}
         joinsNewer={newerMessage?.senderType === message.senderType}
         joinsOlder={olderMessage?.senderType === message.senderType}
+        onOpenMedia={(uri) => setViewer(uri)}
         onRetry={outbox.retry}
       />
     );
@@ -206,9 +236,13 @@ export default function AIChatScreen() {
               onChangeValue={setText}
               onSend={() => send()}
               placeholder={t('aiInputPlaceholder')}
+              attachment={attachment ? { uri: attachment.uri, kind: 'image' } : null}
+              onPickMedia={() => void pickPhoto()}
+              onRemoveAttachment={() => setAttachment(null)}
             />
           </>
         ) : null}
+        {viewer ? <ChatMediaViewer uri={viewer} kind="image" onClose={() => setViewer(null)} /> : null}
       </KeyboardAvoidingView>
     </ScreenContainer>
   );

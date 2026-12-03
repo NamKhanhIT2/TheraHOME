@@ -84,7 +84,7 @@ Chúng tôi có thể cập nhật Điều khoản này theo thời gian. Việc
     title: 'Chính sách quyền riêng tư',
     text: `CHÍNH SÁCH QUYỀN RIÊNG TƯ
 Ứng dụng TheraHOME
-Cập nhật lần cuối: 01/09/2026
+Cập nhật lần cuối: 03/12/2026
 1. Giới thiệu
 Chính sách này áp dụng cho ứng dụng TheraHOME (sau đây gọi là "Ứng dụng") do Công ty H-COMMERCE GLOBAL COMPANY LIMITED (sau đây gọi là "chúng tôi") phát triển và vận hành, nhằm giải thích chúng tôi thu thập, sử dụng, chia sẻ và bảo vệ dữ liệu cá nhân của bạn như thế nào khi bạn sử dụng Ứng dụng. Khi tạo tài khoản hoặc sử dụng Ứng dụng, bạn đồng ý với các nội dung trong Chính sách này.
 TheraHOME là ứng dụng thể dục và chăm sóc sức khoẻ (fitness & wellness) tại nhà, không phải ứng dụng y tế. Vì Ứng dụng xử lý một số dữ liệu bạn tự cung cấp về cảm nhận cơ thể (mức độ khó chịu, tiến độ tập luyện), chúng tôi áp dụng các biện pháp bảo vệ chặt chẽ hơn mức thông thường cho các dữ liệu này, được mô tả xuyên suốt Chính sách.
@@ -119,13 +119,15 @@ Chúng tôi không bán dữ liệu cá nhân của bạn. Chúng tôi chỉ chi
 \t• Nhà cung cấp mô hình AI của Trợ lý AI: xem chi tiết tại Mục 5.1 bên dưới.
 \t• Đội ngũ hỗ trợ khách hàng của chúng tôi: khi bạn chủ động nhắn tin hoặc yêu cầu hỗ trợ.
 \t• Cơ quan nhà nước có thẩm quyền: khi có yêu cầu hợp pháp theo quy định pháp luật.
-5.1 Trợ lý AI — dịch vụ AI của bên thứ ba
-Tính năng Trợ lý AI sử dụng dịch vụ mô hình ngôn ngữ của bên thứ ba (hiện tại: Groq, Inc., máy chủ đặt tại Hoa Kỳ) để tạo câu trả lời. Cụ thể:
-\t• Dữ liệu được gửi: chỉ nội dung tin nhắn bạn gõ trong cuộc trò chuyện với Trợ lý AI (kèm ngữ cảnh hội thoại gần nhất). Chúng tôi không gửi họ tên, email, số điện thoại, thông tin đơn hàng hay dữ liệu tập luyện của bạn cho nhà cung cấp AI.
-\t• Thời điểm gửi: dữ liệu chỉ được gửi khi bạn chủ động nhắn tin trong Trợ lý AI, và chỉ sau khi bạn đã đọc và đồng ý với thông báo hiển thị ở lần đầu mở tính năng này.
-\t• Mục đích: duy nhất để tạo câu trả lời cho bạn; không dùng cho quảng cáo; không bán cho bên thứ ba.
-\t• Khuyến cáo: không chia sẻ thông tin nhạy cảm (giấy tờ tuỳ thân, tài chính, tình trạng bệnh lý chi tiết) trong cuộc trò chuyện. Câu trả lời của Trợ lý AI chỉ mang tính tham khảo về tập luyện, không phải tư vấn y tế.
-Dữ liệu tập luyện và cảm nhận cơ thể của bạn không được chia sẻ cho bất kỳ bên thứ ba nào ngoài mục đích cung cấp dịch vụ cho chính bạn, trừ khi bạn đồng ý rõ ràng cho mục đích khác.
+5.1 Tính năng AI — dịch vụ AI của bên thứ ba
+Một số tính năng của Ứng dụng dùng mô hình ngôn ngữ Claude của Anthropic, PBC (máy chủ đặt tại Hoa Kỳ) để viết câu chữ cho bạn. Cụ thể:
+\t• Trợ lý AI: khi bạn nhắn tin, chúng tôi gửi nội dung tin nhắn và ảnh bạn gửi trong cuộc trò chuyện (kèm ngữ cảnh hội thoại gần nhất), cùng tiến độ tập của bạn (ngày thứ mấy của lộ trình, số buổi hoặc bài dùng thử đã tập, các điểm khó chịu bạn tự ghi gần đây) để câu trả lời đúng với tình trạng của bạn. Chỉ gửi khi bạn chủ động nhắn tin, và chỉ sau khi bạn đã đồng ý với thông báo hiển thị ở lần đầu mở tính năng.
+\t• Báo cáo tuần và lời nhắc tập: để viết báo cáo tuần và lời nhắc quay lại tập dành riêng cho bạn, chúng tôi gửi số liệu tập luyện (số buổi đã tập, chuỗi ngày, ngày đang tập của lộ trình hoặc bài dùng thử, điểm khó chịu trung bình) và ngôn ngữ bạn dùng.
+\t• Kiểm tra cổ 2 phút: để viết nhận xét dưới kết quả, chúng tôi gửi các câu trả lời và chỉ số của bài kiểm tra.
+\t• Không bao giờ gửi: họ tên, email, số điện thoại, địa chỉ, thông tin đơn hàng hay thông tin thanh toán của bạn.
+\t• Mục đích: duy nhất để tạo nội dung cho bạn; không dùng cho quảng cáo; không bán cho bên thứ ba. Anthropic xử lý dữ liệu thay mặt chúng tôi và không dùng dữ liệu này để huấn luyện mô hình.
+\t• Khuyến cáo: không chia sẻ thông tin nhạy cảm (giấy tờ tuỳ thân, tài chính, tình trạng bệnh lý chi tiết) trong cuộc trò chuyện. Nội dung do AI viết chỉ mang tính tham khảo về tập luyện, không phải tư vấn y tế.
+Ngoài các trường hợp trên, dữ liệu tập luyện và cảm nhận cơ thể của bạn không được chia sẻ cho bất kỳ bên thứ ba nào ngoài mục đích cung cấp dịch vụ cho chính bạn, trừ khi bạn đồng ý rõ ràng cho mục đích khác.
 6. Nội dung công khai trong mục Cộng đồng
 Bài viết, bình luận, huy hiệu thành tích bạn chia sẻ trong mục Cộng đồng có thể hiển thị công khai với người dùng khác trong Ứng dụng. Vui lòng cân nhắc trước khi chia sẻ thông tin nhạy cảm. Bạn có thể xoá nội dung mình đã đăng bất kỳ lúc nào.
 7. Thời gian lưu trữ dữ liệu
@@ -287,7 +289,7 @@ We may update these Terms from time to time. Continuing to use the App after cha
     title: 'Privacy Policy',
     text: `PRIVACY POLICY
 TheraHOME App
-Last updated: 01/09/2026
+Last updated: 03/12/2026
 1. Introduction
 This Policy applies to the TheraHOME application ("the App"), developed and operated by H-COMMERCE GLOBAL COMPANY LIMITED ("we", "us"), and explains how we collect, use, share and protect your personal data when you use the App. By creating an account or using the App, you agree to the contents of this Policy.
 TheraHOME is a home fitness & wellness app, not a medical app. Because the App processes some data you provide yourself about how your body feels (discomfort levels, training progress), we apply stronger-than-usual safeguards to this data, as described throughout this Policy.
@@ -320,13 +322,15 @@ We do not sell your personal data. We only share data in the following cases, to
 \t• The AI-model provider behind the AI Assistant: see Section 5.1 below.
 \t• Our customer-support team: when you actively message us or request support.
 \t• Competent state authorities: upon lawful requests under applicable law.
-5.1 AI Assistant — third-party AI service
-The AI Assistant feature uses a third-party language-model service (currently: Groq, Inc., with servers located in the United States) to generate responses. Specifically:
-\t• Data sent: only the message content you type in the conversation with the AI Assistant (together with the most recent conversation context). We do not send your name, email, phone number, order information or training data to the AI provider.
-\t• When it is sent: data is only sent when you actively send a message in the AI Assistant, and only after you have read and agreed to the notice shown the first time you open this feature.
-\t• Purpose: solely to generate responses for you; not used for advertising; not sold to third parties.
-\t• Recommendation: do not share sensitive information (identity documents, financial details, detailed medical conditions) in the conversation. AI Assistant responses are for training reference only, not medical advice.
-Your training data and body-feeling data are not shared with any third party beyond providing the service to you, unless you explicitly consent to another purpose.
+5.1 AI features — third-party AI service
+Some features of the App use the Claude language model by Anthropic, PBC (servers located in the United States) to write text for you. Specifically:
+\t• AI Assistant: when you send a message, we send the message content and any photo you attach in the conversation (with the most recent conversation context), together with your training progress (which day of your programme you are on, how many sessions or trial exercises you have done, and the discomfort scores you recently logged) so the answer fits your situation. This is only sent when you actively send a message, and only after you have agreed to the notice shown the first time you open the feature.
+\t• Weekly report and training reminders: to write a weekly report and reminders to come back that are specific to you, we send training figures (sessions done, streak, the day of your programme or trial you are on, average discomfort score) and the language you use.
+\t• 2-minute neck check: to write the note under your result, we send the check's answers and score.
+\t• Never sent: your name, email, phone number, address, order details or payment details.
+\t• Purpose: solely to generate content for you; not used for advertising; not sold to third parties. Anthropic processes this data on our behalf and does not use it to train its models.
+\t• Recommendation: do not share sensitive information (identity documents, financial details, detailed medical conditions) in the conversation. AI-written content is for training reference only, not medical advice.
+Beyond the cases above, your training data and body-feeling data are not shared with any third party beyond providing the service to you, unless you explicitly consent to another purpose.
 6. Public content in the Community section
 Posts, comments and achievement badges you share in the Community section may be publicly visible to other users in the App. Please consider carefully before sharing sensitive information. You can delete content you have posted at any time.
 7. Data retention
@@ -488,7 +492,7 @@ Kami mungkin mengemas kini Terma ini dari semasa ke semasa. Penggunaan Aplikasi 
     title: 'Dasar Privasi',
     text: `DASAR PRIVASI
 Aplikasi TheraHOME
-Kemas kini terakhir: 01/09/2026
+Kemas kini terakhir: 03/12/2026
 1. Pengenalan
 Dasar ini terpakai kepada aplikasi TheraHOME ("Aplikasi") yang dibangunkan dan dikendalikan oleh H-COMMERCE GLOBAL COMPANY LIMITED ("kami"), dan menerangkan cara kami mengumpul, menggunakan, berkongsi dan melindungi data peribadi anda apabila anda menggunakan Aplikasi. Dengan mencipta akaun atau menggunakan Aplikasi, anda bersetuju dengan kandungan Dasar ini.
 TheraHOME ialah aplikasi kecergasan dan kesejahteraan (fitness & wellness) di rumah, bukan aplikasi perubatan. Oleh kerana Aplikasi memproses sebahagian data yang anda berikan sendiri tentang keadaan badan anda (tahap ketidakselesaan, kemajuan latihan), kami mengenakan langkah perlindungan yang lebih ketat daripada biasa untuk data ini, seperti yang diterangkan di sepanjang Dasar ini.
@@ -521,13 +525,15 @@ Kami tidak menjual data peribadi anda. Kami hanya berkongsi data dalam keadaan b
 \t• Penyedia model AI bagi Pembantu AI: lihat butiran dalam Seksyen 5.1 di bawah.
 \t• Pasukan sokongan pelanggan kami: apabila anda menghubungi kami atau meminta bantuan.
 \t• Pihak berkuasa negara yang berwibawa: apabila terdapat permintaan sah menurut undang-undang.
-5.1 Pembantu AI — perkhidmatan AI pihak ketiga
-Ciri Pembantu AI menggunakan perkhidmatan model bahasa pihak ketiga (buat masa ini: Groq, Inc., dengan pelayan di Amerika Syarikat) untuk menjana jawapan. Secara khusus:
-\t• Data yang dihantar: hanya kandungan mesej yang anda taip dalam perbualan dengan Pembantu AI (bersama konteks perbualan terkini). Kami tidak menghantar nama, e-mel, nombor telefon, maklumat pesanan atau data latihan anda kepada penyedia AI.
-\t• Masa penghantaran: data hanya dihantar apabila anda sendiri menghantar mesej dalam Pembantu AI, dan hanya selepas anda membaca dan bersetuju dengan notis yang dipaparkan pada kali pertama anda membuka ciri ini.
-\t• Tujuan: semata-mata untuk menjana jawapan bagi anda; tidak digunakan untuk pengiklanan; tidak dijual kepada pihak ketiga.
-\t• Nasihat: jangan berkongsi maklumat sensitif (dokumen pengenalan, maklumat kewangan, keadaan perubatan terperinci) dalam perbualan. Jawapan Pembantu AI hanyalah rujukan latihan, bukan nasihat perubatan.
-Data latihan dan data keadaan badan anda tidak dikongsi dengan mana-mana pihak ketiga selain untuk menyediakan perkhidmatan kepada anda, kecuali anda memberikan persetujuan yang jelas untuk tujuan lain.
+5.1 Ciri AI — perkhidmatan AI pihak ketiga
+Sesetengah ciri Aplikasi menggunakan model bahasa Claude oleh Anthropic, PBC (pelayan di Amerika Syarikat) untuk menulis teks bagi anda. Secara khusus:
+\t• Pembantu AI: apabila anda menghantar mesej, kami menghantar kandungan mesej dan foto yang anda lampirkan dalam perbualan (bersama konteks perbualan terkini), serta kemajuan latihan anda (hari ke berapa program anda, bilangan sesi atau senaman percubaan yang telah dibuat, dan skor ketidakselesaan yang anda catat baru-baru ini) supaya jawapan sesuai dengan keadaan anda. Ia hanya dihantar apabila anda sendiri menghantar mesej, dan hanya selepas anda bersetuju dengan notis yang dipaparkan pada kali pertama anda membuka ciri ini.
+\t• Laporan mingguan dan peringatan latihan: untuk menulis laporan mingguan dan peringatan untuk kembali berlatih yang khusus untuk anda, kami menghantar angka latihan (sesi yang dibuat, rentetan, hari program atau percubaan yang sedang dibuat, purata skor ketidakselesaan) dan bahasa yang anda gunakan.
+\t• Semakan leher 2 minit: untuk menulis nota di bawah keputusan anda, kami menghantar jawapan dan skor semakan.
+\t• Tidak pernah dihantar: nama, e-mel, nombor telefon, alamat, butiran pesanan atau butiran pembayaran anda.
+\t• Tujuan: semata-mata untuk menjana kandungan bagi anda; tidak digunakan untuk pengiklanan; tidak dijual kepada pihak ketiga. Anthropic memproses data ini bagi pihak kami dan tidak menggunakannya untuk melatih modelnya.
+\t• Nasihat: jangan berkongsi maklumat sensitif (dokumen pengenalan, maklumat kewangan, keadaan perubatan terperinci) dalam perbualan. Kandungan yang ditulis oleh AI hanyalah rujukan latihan, bukan nasihat perubatan.
+Selain kes di atas, data latihan dan data keadaan badan anda tidak dikongsi dengan mana-mana pihak ketiga selain untuk menyediakan perkhidmatan kepada anda, kecuali anda memberikan persetujuan yang jelas untuk tujuan lain.
 6. Kandungan awam dalam bahagian Komuniti
 Kiriman, komen dan lencana pencapaian yang anda kongsi dalam bahagian Komuniti mungkin dipaparkan secara terbuka kepada pengguna lain dalam Aplikasi. Sila pertimbangkan dengan teliti sebelum berkongsi maklumat sensitif. Anda boleh memadam kandungan yang telah anda siarkan pada bila-bila masa.
 7. Tempoh penyimpanan data

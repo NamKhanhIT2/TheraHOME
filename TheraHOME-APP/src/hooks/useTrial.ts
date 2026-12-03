@@ -148,3 +148,26 @@ export async function recordTrialDay(userId: string, day: number, score: number 
 export function trialProgressKey(userId: string | undefined) {
   return key(userId);
 }
+
+/**
+ * A few sentences about this customer's answers, written by Claude
+ * (`neck-check-insight`). Asked for only after the check is saved, because
+ * the function reads the answers back from `trial_progress` rather than
+ * trusting the request. The function caches the text against the answers,
+ * so asking again for the same check costs nothing. `null` means "show the
+ * fixed tips": no key, a failure, or an older server.
+ */
+export function useNeckInsight(kind: 'baseline' | 'final', enabled: boolean) {
+  return useQuery({
+    queryKey: ['neck_insight', kind],
+    enabled,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async (): Promise<string | null> => {
+      const { data, error } = await supabase.functions.invoke('neck-check-insight', { body: { kind } });
+      if (error) return null;
+      const insight = (data as { insight?: unknown } | null)?.insight;
+      return typeof insight === 'string' && insight.trim() ? insight.trim() : null;
+    },
+  });
+}

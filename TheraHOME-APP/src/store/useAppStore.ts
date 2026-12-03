@@ -73,7 +73,12 @@ interface AppState {
   // One-time consent for the AI assistant (App Review requirement: the
   // user must be told chat content goes to a third-party AI service and
   // agree before first use). Persisted so it's asked exactly once.
-  aiConsentAccepted: boolean;
+  //
+  // V2 (2026-12-03): the notice now says progress figures and photos go to
+  // the AI provider (Anthropic) too, so everybody who agreed to the old
+  // wording is asked once more. The old persisted `aiConsentAccepted` key is
+  // simply no longer read.
+  aiConsentV2Accepted: boolean;
   acceptAiConsent: () => void;
   /** The customer ticked "Không hiển thị lại" on the upgrade prompt. */
   upgradePromptMuted: boolean;
@@ -183,8 +188,8 @@ export const useAppStore = create<AppState>()(
       waterRemindersOn: false,
       setWaterRemindersOn: (v) => set({ waterRemindersOn: v }),
 
-      aiConsentAccepted: false,
-      acceptAiConsent: () => set({ aiConsentAccepted: true }),
+      aiConsentV2Accepted: false,
+      acceptAiConsent: () => set({ aiConsentV2Accepted: true }),
 
       // "Không hiển thị lại" on the upgrade prompt. Same shape as
       // hasSeenReminderPrompt: persisted, so a customer who says no once is
@@ -216,7 +221,7 @@ export const useAppStore = create<AppState>()(
         selectedProductId: s.selectedProductId,
         hasSeenReminderPrompt: s.hasSeenReminderPrompt,
         waterRemindersOn: s.waterRemindersOn,
-        aiConsentAccepted: s.aiConsentAccepted,
+        aiConsentV2Accepted: s.aiConsentV2Accepted,
         upgradePromptMuted: s.upgradePromptMuted,
         updateNagDismissedAt: s.updateNagDismissedAt,
         firstOpenedAt: s.firstOpenedAt,

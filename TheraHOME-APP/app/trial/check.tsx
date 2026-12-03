@@ -5,7 +5,7 @@
 // before/after comparison against that first score.
 // Scoring lives in src/lib/neckCheck.ts, which has its own tests.
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { homeGlassColors, useTheme } from '@/theme';
 import { useI18n } from '@/lib/i18n';
@@ -15,7 +15,7 @@ import { BackBar } from '@/components/ui/BackBar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/icons/Icon';
 import { NECK_QUESTIONS, isComplete, neckChange, scoreNeck, type NeckAnswers, type NeckBand } from '@/lib/neckCheck';
-import { useSaveNeckCheck, useTrialProgress } from '@/hooks/useTrial';
+import { useNeckInsight, useSaveNeckCheck, useTrialProgress } from '@/hooks/useTrial';
 import { logEvent } from '@/lib/appEvents';
 import { TrialOffer } from '@/components/trial/TrialOffer';
 
@@ -39,6 +39,8 @@ export default function NeckCheckScreen() {
   const [answers, setAnswers] = useState<NeckAnswers>({});
   const [finished, setFinished] = useState(false);
   const result = useMemo(() => (finished ? scoreNeck(answers) : null), [finished, answers]);
+  // Written from the saved answers, so it waits for the save.
+  const insight = useNeckInsight(kind, finished && save.isSuccess);
 
   const question = NECK_QUESTIONS[index];
   const chosen = answers[question.id];
@@ -97,14 +99,32 @@ export default function NeckCheckScreen() {
             </View>
           ) : null}
 
-          <View style={styles.insights}>
-            {result.insights.map((insight) => (
-              <View key={insight} style={[styles.insight, { backgroundColor: homeGlassColors.surfaceRaised, borderRadius: theme.radius.md }]}>
-                <Icon name="check" size={16} color={homeGlassColors.tick} />
-                <Text style={[theme.type.body, styles.flex, { color: homeGlassColors.text }]}>{t(insight)}</Text>
+          {/* The personal note replaces the fixed tips once it arrives; until
+              then, and whenever it cannot be written, the tips stay. */}
+          {insight.data ? (
+            <View style={[styles.aiNote, { backgroundColor: homeGlassColors.surfaceRaised, borderRadius: theme.radius.md }]}>
+              <View style={styles.aiNoteHead}>
+                <Icon name="sparkles" size={16} color={homeGlassColors.tick} />
+                <Text style={[theme.type.caption, { color: homeGlassColors.textMuted, fontFamily: theme.fontFamily.semiBold }]}>{t('neckAiTitle')}</Text>
               </View>
-            ))}
-          </View>
+              <Text style={[theme.type.body, { color: homeGlassColors.text, lineHeight: 22 }]}>{insight.data}</Text>
+            </View>
+          ) : (
+            <View style={styles.insights}>
+              {result.insights.map((tip) => (
+                <View key={tip} style={[styles.insight, { backgroundColor: homeGlassColors.surfaceRaised, borderRadius: theme.radius.md }]}>
+                  <Icon name="check" size={16} color={homeGlassColors.tick} />
+                  <Text style={[theme.type.body, styles.flex, { color: homeGlassColors.text }]}>{t(tip)}</Text>
+                </View>
+              ))}
+              {insight.isFetching ? (
+                <View style={styles.aiLoading}>
+                  <ActivityIndicator size="small" color={homeGlassColors.textFaint} />
+                  <Text style={[theme.type.caption, { color: homeGlassColors.textFaint }]}>{t('neckAiLoading')}</Text>
+                </View>
+              ) : null}
+            </View>
+          )}
 
           {/* Waits for the save, so the Roadmap tab it returns to already
               shows the new score. */}
@@ -234,4 +254,7 @@ const styles = StyleSheet.create({
   warning: { flexDirection: 'row', gap: 10, borderWidth: 1, padding: 12, marginTop: 16 },
   insights: { gap: 10, marginTop: 18 },
   insight: { flexDirection: 'row', gap: 10, padding: 12, alignItems: 'flex-start' },
+  aiNote: { gap: 8, padding: 14, marginTop: 18 },
+  aiNoteHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  aiLoading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 4 },
 });

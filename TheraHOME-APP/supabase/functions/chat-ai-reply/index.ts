@@ -1,17 +1,33 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import type Anthropic from "npm:@anthropic-ai/sdk@1.16.0";
+import { askClaude } from "../_shared/claude.ts";
 
 // Auto-injected by Supabase into every Edge Function — no manual setup needed.
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-// Must be set manually via `supabase secrets set GROQ_API_KEY=...` (or the
-// dashboard) — see docs/manual-setup.md. Without this key the function still
-// responds (with a localized fallback) instead of erroring, so the chat UI
-// stays usable end-to-end before that step is done.
-const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY");
-const GROQ_MODEL = Deno.env.get("GROQ_MODEL") || "llama-3.3-70b-versatile";
+// Replies come from Claude since 2026-12-03 (Groq's Llama before that).
+// The key lives in `_shared/claude.ts`; without it the customer gets
+// FALLBACK_MESSAGE instead of an error.
+
+/** Whether the assistant is told the customer's progress (programme day,
+ * trial exercises, recent discomfort scores). OFF until the privacy policy
+ * and the in-app AI notice say this is sent to the AI provider: until then
+ * they promise only the messages themselves go (owner decision 2026-12-03).
+ * Names, emails and phone numbers are never sent either way. */
+const SEND_PROGRESS_CONTEXT = false;
+
+/** Pictures older than this many image messages back are left out: each one
+ * costs as much as a page of text, and a question is about the latest. */
+const MAX_IMAGES = 3;
+const IMAGE_EXTENSIONS: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" };
+
+/** Appended to every prompt. Kept in one language on purpose: LANGUAGE_RULE
+ * decides the reply language, and one text means one cache entry. */
+const IMAGE_AND_PACE_RULE =
+  "ẢNH: khách có thể gửi ảnh (máy, màn hình ứng dụng, vị trí dán miếng, hộp sản phẩm). Hãy nói ngắn gọn bạn thấy gì liên quan tới câu hỏi rồi hướng dẫn tiếp. Không chẩn đoán bệnh qua ảnh cơ thể; nếu ảnh cho thấy sưng, đỏ, vết thương hay điều gì bất thường, khuyên khách hỏi bác sĩ và chat với đội ngũ TheraHOME. Nếu ảnh mờ hoặc không liên quan, nói thẳng và hỏi lại.\n\nTRẢ LỜI NGAY: khách đang chờ trên điện thoại, viết câu trả lời luôn, ngắn gọn (thường 2–5 câu).";
 
 type Lang = "vi" | "en" | "ms";
 
@@ -36,7 +52,7 @@ const LANGUAGE_RULE: Record<Lang, string> = {
 };
 
 // The chat bubble is a plain <Text> — it draws whatever comes back
-// literally. Groq answers in Markdown unless told otherwise, so a reply
+// literally. The model answers in Markdown unless told otherwise, so a reply
 // about the roadmap reached the customer as "mở tab **Lộ trình**", asterisks
 // and all (seen on device 2026-11-02). The bubble now renders **bold**, but
 // the rest of Markdown has no business in a chat message, and the cheapest
@@ -48,7 +64,7 @@ const PLAIN_TEXT_RULE: Record<Lang, string> = {
   ms: "FORMAT: tulis prosa biasa seperti mesej sembang. Jangan guna Markdown — tiada ##, tiada ```, tiada senarai * atau -. Jika perlu penegasan, guna **tebal**, satu-satunya bentuk yang boleh dipaparkan aplikasi.",
 };
 
-// Sent INSTEAD of a Groq reply once the day's allowance is spent. It is
+// Sent INSTEAD of a model reply once the day's allowance is spent. It is
 // inserted as a normal assistant message rather than returned as an error on
 // purpose: the user's own message is already in the thread by the time this
 // function runs, so an error would leave it sitting there unanswered and the
@@ -69,7 +85,8 @@ const FALLBACK_MESSAGE: Record<Lang, string> = {
 
 interface HistoryRow {
   sender_type: string;
-  body: string;
+  body: string | null;
+  attachment_path: string | null;
 }
 
 function asLang(value: unknown): Lang {
@@ -123,8 +140,9 @@ Deno.serve(async (req: Request) => {
   // (not the 20 oldest) — then reverse back to chronological order below.
   const { data: recentHistory, error: historyError } = await userClient
     .from("chat_messages")
-    .select("sender_type, body")
+    .select("sender_type, body, attachment_path")
     .eq("thread_id", threadId)
+    .is("deleted_at", null)
     .order("created_at", { ascending: false })
     .limit(20);
 
@@ -180,13 +198,13 @@ Deno.serve(async (req: Request) => {
 
   const [systemPrompt, userContext] = await Promise.all([
     getSystemPrompt(adminClient),
-    getUserContext(adminClient, thread.user_id),
+    SEND_PROGRESS_CONTEXT ? getUserContext(adminClient, thread.user_id) : Promise.resolve(""),
   ]);
-  const replyText = await getGroqReply(
-    [systemPrompt.trim(), userContext, LANGUAGE_RULE[lang], PLAIN_TEXT_RULE[lang]].filter(Boolean).join("\n\n"),
-    history as HistoryRow[],
-    lang,
-  );
+  // The admin-curated prompt and the rules are the same for every customer
+  // of a language, so they go first and are cached; the per-customer facts
+  // come after the cache breakpoint.
+  const stablePrompt = [systemPrompt.trim(), LANGUAGE_RULE[lang], PLAIN_TEXT_RULE[lang], IMAGE_AND_PACE_RULE].join("\n\n");
+  const replyText = await getClaudeReply(adminClient, stablePrompt, userContext, history as HistoryRow[], lang);
 
   const { error: insertError } = await adminClient
     .from("chat_messages")
@@ -215,17 +233,17 @@ async function getSystemPrompt(adminClient: any): Promise<string> {
 // deno-lint-ignore no-explicit-any
 async function getUserContext(adminClient: any, userId: string): Promise<string> {
   try {
-    const [profileRes, programsRes, painRes] = await Promise.all([
-      adminClient.from("profiles").select("full_name, created_at").eq("id", userId).maybeSingle(),
+    // No name, email or phone: none of them helps answer a question, and the
+    // privacy policy promises the AI provider never gets them.
+    const [programsRes, painRes, trialRes] = await Promise.all([
       adminClient
         .from("user_programs")
         .select("id, product_id, activated_at, products(name, total_days)")
         .eq("user_id", userId),
-      adminClient.from("pain_logs").select("score, logged_at").eq("user_id", userId).order("logged_at", { ascending: false }).limit(1),
+      adminClient.from("pain_logs").select("score, logged_at").eq("user_id", userId).order("logged_at", { ascending: false }).limit(5),
+      adminClient.from("trial_progress").select("started_at, baseline_score, final_score, day_log").eq("user_id", userId).maybeSingle(),
     ]);
     const lines: string[] = [];
-    const name = profileRes.data?.full_name?.trim();
-    if (name) lines.push(`Tên khách: ${name}.`);
     const programs = (programsRes.data ?? []) as Array<{ id: string; activated_at: string | null; products: { name: string; total_days: number } | null }>;
     if (programs.length === 0) {
       lines.push("Khách CHƯA kích hoạt lộ trình nào (chưa nhập số điện thoại/email đặt hàng, hoặc chưa mua máy).");
@@ -246,8 +264,19 @@ async function getUserContext(adminClient: any, userId: string): Promise<string>
           : `, hôm nay là ngày ${today}${total ? `/${total}` : ""} của lộ trình`;
       lines.push(`Đã kích hoạt ${program.products?.name ?? "lộ trình"}${when}, đã tập ${count ?? 0} ngày.`);
     }
-    const pain = painRes.data?.[0];
-    if (pain) lines.push(`Mức khó chịu khách ghi gần nhất: ${pain.score}/10.`);
+    const trial = trialRes.data as { started_at: string | null; baseline_score: number | null; final_score: number | null; day_log: Record<string, unknown> | null } | null;
+    if (trial?.started_at) {
+      const done = Object.keys(trial.day_log ?? {}).length;
+      const scores = [
+        trial.baseline_score != null ? `chỉ số căng cổ lúc đầu ${trial.baseline_score}/100` : "",
+        trial.final_score != null ? `lần kiểm tra lại ${trial.final_score}/100` : "",
+      ].filter(Boolean).join(", ");
+      lines.push(`Khách đang DÙNG THỬ 7 bài tập cổ vai gáy (không cần máy), đã tập ${done}/7 ngày${scores ? `; ${scores}` : ""}.`);
+    }
+    const pains = (painRes.data ?? []) as Array<{ score: number }>;
+    if (pains.length) {
+      lines.push(`Mức khó chịu khách tự ghi gần đây (mới nhất trước): ${pains.map((p) => `${p.score}/10`).join(", ")}.`);
+    }
     if (lines.length === 0) return "";
     return `THÔNG TIN NGƯỜI DÙNG (chỉ để bạn hiểu tình trạng của khách, không đọc lại nguyên văn):\n${lines.join("\n")}`;
   } catch (error) {
@@ -262,59 +291,58 @@ async function getUserLanguage(adminClient: any, userId: string): Promise<Lang> 
   return asLang(data?.language);
 }
 
-async function getGroqReply(systemPrompt: string, history: HistoryRow[], lang: Lang): Promise<string> {
-  if (!GROQ_API_KEY) {
-    console.error("GROQ_API_KEY is not set");
+// deno-lint-ignore no-explicit-any
+async function getClaudeReply(adminClient: any, stablePrompt: string, userContext: string, history: HistoryRow[], lang: Lang): Promise<string> {
+  const usable = history.filter((m) => (m.sender_type === "user" || m.sender_type === "ai") && (m.body?.trim() || m.attachment_path));
+
+  // Signed links for the newest few pictures the customer sent. The bucket
+  // is private; a ten-minute link is enough for the API to fetch it once.
+  const imagePaths = usable
+    .filter((m) => m.sender_type === "user" && m.attachment_path && IMAGE_EXTENSIONS[extensionOf(m.attachment_path)])
+    .map((m) => m.attachment_path as string)
+    .slice(-MAX_IMAGES);
+  const signed = new Map<string, string>();
+  if (imagePaths.length) {
+    const { data, error } = await adminClient.storage.from("chat-attachments").createSignedUrls(imagePaths, 600);
+    if (error) console.error("could not sign chat images:", error);
+    for (const row of data ?? []) if (row.signedUrl && row.path) signed.set(row.path, row.signedUrl);
+  }
+
+  const messages: Anthropic.Beta.BetaMessageParam[] = [];
+  for (const m of usable) {
+    const role = m.sender_type === "user" ? "user" : "assistant";
+    const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+    const url = m.attachment_path ? signed.get(m.attachment_path) : undefined;
+    if (role === "user" && url) content.push({ type: "image", source: { type: "url", url } });
+    const text = m.body?.trim();
+    if (text) content.push({ type: "text", text });
+    else if (role === "user" && url) content.push({ type: "text", text: "(Khách gửi ảnh này)" });
+    // A video, or a picture too far back to send: say so, so the customer's
+    // turn is not silently missing and the reply can ask them to describe it.
+    if (role === "user" && m.attachment_path && !url) {
+      content.push({ type: "text", text: "(Khách gửi một tệp đính kèm mà trợ lý không xem được, ví dụ video. Nếu cần, nhờ khách mô tả bằng lời hoặc gửi ảnh chụp.)" });
+    }
+    if (content.length === 0) continue;
+    messages.push({ role, content });
+  }
+  // The conversation must open with the customer; an AI greeting stored
+  // before their first message is dropped.
+  while (messages.length && messages[0].role !== "user") messages.shift();
+
+  if (messages.length === 0 || messages[messages.length - 1].role !== "user") {
+    console.error("No usable history for the Claude call");
     return FALLBACK_MESSAGE[lang];
   }
 
-  const historyMessages = history
-    .filter((m) => m.sender_type === "user" || m.sender_type === "ai")
-    .map((m) => ({ role: m.sender_type === "user" ? "user" : "assistant", content: m.body }));
+  const system: Anthropic.Beta.BetaTextBlockParam[] = [
+    { type: "text", text: stablePrompt, cache_control: { type: "ephemeral" } },
+  ];
+  if (userContext) system.push({ type: "text", text: userContext });
 
-  if (historyMessages.length === 0 || historyMessages[historyMessages.length - 1].role !== "user") {
-    console.error("No usable history for Groq call", JSON.stringify(historyMessages));
-    return FALLBACK_MESSAGE[lang];
-  }
+  const reply = await askClaude({ label: "chat", system, messages, maxTokens: 4096, effort: "low", fallback: true });
+  return reply ?? FALLBACK_MESSAGE[lang];
+}
 
-  const messages = [{ role: "system", content: systemPrompt }, ...historyMessages];
-
-  try {
-    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${GROQ_API_KEY}`,
-      },
-      // Low temperature: this assistant answers from a fixed knowledge base,
-      // and every point of creativity is a chance to invent a button.
-      body: JSON.stringify({ model: GROQ_MODEL, max_tokens: 1024, temperature: 0.3, messages }),
-    });
-
-    const rawText = await res.text();
-
-    if (!res.ok) {
-      console.error("Groq API error", res.status, rawText);
-      return FALLBACK_MESSAGE[lang];
-    }
-
-    let data: unknown;
-    try {
-      data = JSON.parse(rawText);
-    } catch {
-      console.error("Groq API returned non-JSON body", rawText);
-      return FALLBACK_MESSAGE[lang];
-    }
-
-    // deno-lint-ignore no-explicit-any
-    const text = (data as any)?.choices?.[0]?.message?.content;
-    if (typeof text !== "string" || !text.trim()) {
-      console.error("Groq API returned no usable content", rawText);
-      return FALLBACK_MESSAGE[lang];
-    }
-    return text.trim();
-  } catch (err) {
-    console.error("Groq API call failed", err);
-    return FALLBACK_MESSAGE[lang];
-  }
+function extensionOf(path: string): string {
+  return path.split("?")[0].split(".").pop()?.toLowerCase() ?? "";
 }
