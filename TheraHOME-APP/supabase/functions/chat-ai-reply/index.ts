@@ -277,7 +277,9 @@ async function getUserContext(adminClient: any, userId: string): Promise<string>
         trial.baseline_score != null ? `chỉ số căng cổ lúc đầu ${trial.baseline_score}/100` : "",
         trial.final_score != null ? `lần kiểm tra lại ${trial.final_score}/100` : "",
       ].filter(Boolean).join(", ");
-      lines.push(`Khách đang DÙNG THỬ 7 bài tập cổ vai gáy (không cần máy), đã tập ${done}/7 ngày${scores ? `; ${scores}` : ""}.`);
+      // The scale's direction is spelled out: on 2026-12-03 the assistant
+      // read "51 then 75" back to a customer without saying 75 is worse.
+      lines.push(`Khách đang DÙNG THỬ 7 bài tập cổ vai gáy (không cần máy), đã tập ${done}/7 ngày${scores ? `; ${scores} (thang 0–100, càng THẤP cổ càng thoải mái: điểm tăng nghĩa là cổ căng hơn, điểm giảm là đỡ hơn)` : ""}.`);
     }
     const pains = (painRes.data ?? []) as Array<{ score: number }>;
     if (pains.length) {
