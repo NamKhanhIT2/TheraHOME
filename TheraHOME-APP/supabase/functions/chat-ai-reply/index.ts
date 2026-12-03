@@ -13,11 +13,10 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 // FALLBACK_MESSAGE instead of an error.
 
 /** Whether the assistant is told the customer's progress (programme day,
- * trial exercises, recent discomfort scores). OFF until the privacy policy
- * and the in-app AI notice say this is sent to the AI provider: until then
- * they promise only the messages themselves go (owner decision 2026-12-03).
- * Names, emails and phone numbers are never sent either way. */
-const SEND_PROGRESS_CONTEXT = false;
+ * trial exercises, recent discomfort scores). On since the privacy policy
+ * section 5.1 published 2026-12-03 says so (owner decision); it was off for
+ * the few hours before that. Names, emails and phone numbers are never sent. */
+const SEND_PROGRESS_CONTEXT = true;
 
 /** Pictures older than this many image messages back are left out: each one
  * costs as much as a page of text, and a question is about the latest. */

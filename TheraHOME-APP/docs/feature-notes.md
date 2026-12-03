@@ -10758,3 +10758,13 @@ Theo yêu cầu chủ máy. Migration `202612021800_referral_reward_on_order.sql
 **Màn đặt hàng** có băng xanh "Bạn có voucher giới thiệu bạn bè, đơn này được giảm thêm …" ngay dưới sản phẩm.
 
 **Lời văn:** viết lại toàn bộ chữ trong luồng mời bạn cho tự nhiên hơn. Tên quà đổi thành "bộ miếng dán nóng + gel".
+
+## 2026-12-03 — Claude writes the AI copy
+
+- **Model:** every AI call goes through `supabase/functions/_shared/claude.ts` (Claude Opus 5.5, effort `low`, `ANTHROPIC_API_KEY` secret set by the owner; $100/month API credit). No key or any failure returns `null` and the caller falls back to its old fixed copy. Each call logs `claude <label>: in= cache_read= out=` so spend can be read from the function logs.
+- **chat-ai-reply** (v45): Groq/Llama replaced. Reads up to 3 recent photos from `chat-attachments` (signed URL), never sends name/email/phone. `SEND_PROGRESS_CONTEXT` sends programme day, trial exercises and the last 5 discomfort scores — it was switched on only after privacy policy §5.1 named Anthropic and listed that data.
+- **dispatch-weekly-reports** (v3): recipients from `weekly_report_candidates()` (anyone active in 14 days + subscribers + review), 15 customers per Claude request, 60 per run; cron `*/10 1-2 * * 1` with `system_key = weekly_report:<ISO week>` so later runs pick up the rest.
+- **send-winback-notifications** (v30): first time in the repo. Personal title/body for candidates with a push token, 20 per request; MILESTONES is the fallback.
+- **neck-check-insight** (v1, new): `{kind}` only; answers are read from `trial_progress` and the text is cached in `*_insight` / `*_insight_for`.
+- **App (needs a build):** photo button in the AI chat; AI note under the neck check result (fixed tips while loading or on failure); AI consent reworded and versioned (`aiConsentV2Accepted`) so everyone agrees to the new wording once.
+- **Privacy:** §5.1 of `src/lib/legalContent.ts` and `TheraHOME-WEB/src/lib/appLegalContent.ts` (kept identical) now describe each feature's data. Any new AI feature that sends new data must be added there first.
