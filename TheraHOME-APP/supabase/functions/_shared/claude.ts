@@ -120,3 +120,89 @@ export function chunk<T>(items: T[], size: number): T[][] {
   for (let index = 0; index < items.length; index += size) out.push(items.slice(index, index + size));
   return out;
 }
+
+/** A tool the model may call, and what running it returns to the model. */
+export interface ClaudeTool {
+  definition: Anthropic.Beta.BetaTool;
+  // deno-lint-ignore no-explicit-any
+  run: (input: any) => Promise<string>;
+}
+
+/**
+ * `askClaude` with tools: runs the request, executes every tool call the
+ * model makes, sends the results back, and repeats until the model answers
+ * (at most `maxRounds` tool rounds; the last round forbids tools so there is
+ * always an answer). The assistant's turns, thinking blocks included, are
+ * appended unchanged, as the API requires. Returns the final text or null.
+ */
+export async function askClaudeWithTools(options: AskClaude & { tools: ClaudeTool[]; maxRounds?: number }): Promise<string | null> {
+  const anthropic = client();
+  if (!anthropic) return null;
+  const maxRounds = options.maxRounds ?? 3;
+  const byName = new Map(options.tools.map((tool) => [tool.definition.name, tool]));
+  const messages: Anthropic.Beta.BetaMessageParam[] = [...options.messages];
+  const totals = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
+  try {
+    for (let round = 0; round <= maxRounds; round++) {
+      const lastRound = round === maxRounds;
+      const params = {
+        model: CLAUDE_MODEL,
+        max_tokens: options.maxTokens,
+        system: options.system,
+        messages,
+        tools: options.tools.map((tool) => tool.definition),
+        tool_choice: lastRound ? { type: "none" } : { type: "auto" },
+        output_config: { effort: options.effort ?? "low" },
+        ...(options.fallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : {}),
+      };
+      // deno-lint-ignore no-explicit-any
+      const response = await anthropic.beta.messages.create(params as any);
+      totals.input += response.usage.input_tokens;
+      totals.cacheRead += response.usage.cache_read_input_tokens ?? 0;
+      totals.cacheWrite += response.usage.cache_creation_input_tokens ?? 0;
+      totals.output += response.usage.output_tokens;
+
+      if (response.stop_reason === "refusal") {
+        console.error(`claude ${options.label}: declined`, JSON.stringify(response.stop_details ?? null));
+        return null;
+      }
+      const calls = response.content.filter((block): block is Anthropic.Beta.BetaToolUseBlock => block.type === "tool_use");
+      if (response.stop_reason !== "tool_use" || calls.length === 0) {
+        console.log(
+          `claude ${options.label}: rounds=${round} stop=${response.stop_reason} in=${totals.input} cache_read=${totals.cacheRead} cache_write=${totals.cacheWrite} out=${totals.output}`,
+        );
+        const text = response.content
+          .filter((block): block is Anthropic.Beta.BetaTextBlock => block.type === "text")
+          .map((block) => block.text)
+          .join("")
+          .trim();
+        return text || null;
+      }
+
+      messages.push({ role: "assistant", content: response.content as Anthropic.Beta.BetaContentBlockParam[] });
+      const results = await Promise.all(calls.map(async (call) => {
+        const tool = byName.get(call.name);
+        let content: string;
+        let isError = false;
+        try {
+          content = tool ? await tool.run(call.input) : `Unknown tool ${call.name}`;
+          isError = !tool;
+        } catch (error) {
+          console.error(`claude ${options.label}: tool ${call.name} failed`, error);
+          content = "Tool failed; answer without it.";
+          isError = true;
+        }
+        return { type: "tool_result" as const, tool_use_id: call.id, content, is_error: isError };
+      }));
+      messages.push({ role: "user", content: results });
+    }
+    return null;
+  } catch (error) {
+    if (error instanceof Anthropic.APIError) {
+      console.error(`claude ${options.label}: API error ${error.status}`, error.message);
+    } else {
+      console.error(`claude ${options.label}: call failed`, error);
+    }
+    return null;
+  }
+}

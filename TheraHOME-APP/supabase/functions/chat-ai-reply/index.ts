@@ -1,7 +1,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import type Anthropic from "npm:@anthropic-ai/sdk@1.16.0";
-import { askClaude } from "../_shared/claude.ts";
+import { askClaudeWithTools } from "../_shared/claude.ts";
+import { knowledgeTools } from "../_shared/knowledge.ts";
 
 // Auto-injected by Supabase into every Edge Function — no manual setup needed.
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -11,6 +12,12 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 // Replies come from Claude since 2026-12-03 (Groq's Llama before that).
 // The key lives in `_shared/claude.ts`; without it the customer gets
 // FALLBACK_MESSAGE instead of an error.
+//
+// RAG (2026-12-03): the system prompt (`ai_prompts`) holds only how to
+// answer, safety and the app's map. The how-to detail lives in
+// `ai_knowledge`, which the model searches with the `search_knowledge` tool
+// (`_shared/knowledge.ts`) before answering, and unanswerable questions are
+// logged with `report_gap` for staff to fill in.
 
 /** Whether the assistant is told the customer's progress (programme day,
  * trial exercises, recent discomfort scores). On since the privacy policy
@@ -203,7 +210,7 @@ Deno.serve(async (req: Request) => {
   // of a language, so they go first and are cached; the per-customer facts
   // come after the cache breakpoint.
   const stablePrompt = [systemPrompt.trim(), LANGUAGE_RULE[lang], PLAIN_TEXT_RULE[lang], IMAGE_AND_PACE_RULE].join("\n\n");
-  const replyText = await getClaudeReply(adminClient, stablePrompt, userContext, history as HistoryRow[], lang);
+  const replyText = await getClaudeReply(adminClient, threadId, stablePrompt, userContext, history as HistoryRow[], lang);
 
   const { error: insertError } = await adminClient
     .from("chat_messages")
@@ -291,7 +298,7 @@ async function getUserLanguage(adminClient: any, userId: string): Promise<Lang> 
 }
 
 // deno-lint-ignore no-explicit-any
-async function getClaudeReply(adminClient: any, stablePrompt: string, userContext: string, history: HistoryRow[], lang: Lang): Promise<string> {
+async function getClaudeReply(adminClient: any, threadId: string, stablePrompt: string, userContext: string, history: HistoryRow[], lang: Lang): Promise<string> {
   const usable = history.filter((m) => (m.sender_type === "user" || m.sender_type === "ai") && (m.body?.trim() || m.attachment_path));
 
   // Signed links for the newest few pictures the customer sent. The bucket
@@ -338,7 +345,15 @@ async function getClaudeReply(adminClient: any, stablePrompt: string, userContex
   ];
   if (userContext) system.push({ type: "text", text: userContext });
 
-  const reply = await askClaude({ label: "chat", system, messages, maxTokens: 4096, effort: "low", fallback: true });
+  const reply = await askClaudeWithTools({
+    label: "chat",
+    system,
+    messages,
+    maxTokens: 4096,
+    effort: "low",
+    fallback: true,
+    tools: knowledgeTools(adminClient, { threadId, record: true }),
+  });
   return reply ?? FALLBACK_MESSAGE[lang];
 }
 

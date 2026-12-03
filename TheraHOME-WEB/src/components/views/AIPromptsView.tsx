@@ -10,6 +10,7 @@ import { SectionCard, PrimaryBtn, GhostBtn } from "@/components/ui/primitives";
 import { pushToast } from "@/components/ui/Toast";
 import { addAISuggestedReply, deleteAISuggestedReply, fetchAIPrompt, fetchAISuggestedReplies, updateAIPrompt, updateAISuggestedReply, type AISuggestedReply } from "@/lib/db";
 import { translateDrafts } from "@/lib/translate";
+import { AIKnowledgePanel } from "@/components/views/AIKnowledgePanel";
 
 export function AIPromptsView() {
   // `null` until the row is actually in hand. It used to start as "" and stay
@@ -128,11 +129,12 @@ export function AIPromptsView() {
               style={{ width: "100%", minHeight: 110, border: "1px solid var(--border-input)", borderRadius: 10, padding: 14, fontFamily: "var(--font-family)", fontSize: 13.5, lineHeight: 1.6, resize: "vertical", boxSizing: "border-box" }}
             />
             <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 8 }}>
-              Prompt này được Edge Function chat-ai-reply đọc trực tiếp mỗi khi Trợ lý AI trả lời — thay đổi có hiệu lực ngay, không cần deploy lại.
+              Prompt này được Edge Function chat-ai-reply đọc trực tiếp mỗi khi Trợ lý AI trả lời — thay đổi có hiệu lực ngay, không cần deploy lại. Chỉ ghi cách trả lời, quy tắc an toàn và bản đồ ứng dụng ở đây; hướng dẫn chi tiết (cách dùng máy, kích hoạt, sản phẩm…) đặt trong “Kho kiến thức” bên dưới.
             </div>
           </>
         )}
       </SectionCard>
+      <AIKnowledgePanel />
       <SectionCard
         title="Phản hồi mẫu"
         action={

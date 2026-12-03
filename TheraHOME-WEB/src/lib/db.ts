@@ -3751,3 +3751,117 @@ export async function updateAppOrder(
   if (!data || data.length === 0) throw new Error("blocked_or_already_deleted");
   return mapAppOrder(data[0] as Record<string, unknown>);
 }
+
+// ---------------------------------------------------------------------------
+// AI knowledge base (RAG, 2026-12-03). `ai_knowledge` is what the assistant
+// searches before answering; only `published` rows are ever searched.
+// `ai_knowledge_gaps` are questions it could not answer. Drafts with source
+// 'support' are suggested weekly from support chats by `learn-from-support`.
+// ---------------------------------------------------------------------------
+
+export type AIKnowledgeStatus = "draft" | "published" | "archived";
+
+export interface AIKnowledgeEntry {
+  id: string;
+  title: string;
+  body: string;
+  source: string;
+  status: AIKnowledgeStatus;
+  reviewNote: string | null;
+  updatedAt: string;
+}
+
+export async function fetchAIKnowledge(status: AIKnowledgeStatus): Promise<AIKnowledgeEntry[]> {
+  const { data, error } = await supabase
+    .from("ai_knowledge")
+    .select("id, title, body, source, status, review_note, updated_at")
+    .eq("status", status)
+    .order("updated_at", { ascending: false })
+    .limit(500);
+  if (error) throw error;
+  return (data ?? []).map((r) => ({
+    id: r.id,
+    title: r.title,
+    body: r.body,
+    source: r.source,
+    status: r.status as AIKnowledgeStatus,
+    reviewNote: r.review_note ?? null,
+    updatedAt: r.updated_at,
+  }));
+}
+
+/** Creates (no id) or edits an entry. A new entry starts as a draft unless
+ * `publish` is set. */
+export async function saveAIKnowledge(entry: { id?: string; title: string; body: string; publish?: boolean }) {
+  const { data: { user } } = await supabase.auth.getUser();
+  const title = entry.title.trim();
+  const body = entry.body.trim();
+  if (!title || !body) throw new Error("title_and_body_required");
+  if (entry.id) {
+    const { error } = await supabase
+      .from("ai_knowledge")
+      .update({ title, body, ...(entry.publish ? { status: "published", reviewed_by: user?.id ?? null, reviewed_at: new Date().toISOString() } : {}) })
+      .eq("id", entry.id);
+    if (error) throw error;
+    return;
+  }
+  const { error } = await supabase.from("ai_knowledge").insert({
+    title,
+    body,
+    source: "manual",
+    status: entry.publish ? "published" : "draft",
+    created_by: user?.id ?? null,
+    ...(entry.publish ? { reviewed_by: user?.id ?? null, reviewed_at: new Date().toISOString() } : {}),
+  });
+  if (error) throw error;
+}
+
+export async function setAIKnowledgeStatus(id: string, status: AIKnowledgeStatus) {
+  const { data: { user } } = await supabase.auth.getUser();
+  const { error } = await supabase
+    .from("ai_knowledge")
+    .update({ status, reviewed_by: user?.id ?? null, reviewed_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export interface AIKnowledgeGap {
+  id: string;
+  question: string;
+  createdAt: string;
+}
+
+export async function fetchAIKnowledgeGaps(): Promise<AIKnowledgeGap[]> {
+  const { data, error } = await supabase
+    .from("ai_knowledge_gaps")
+    .select("id, question, created_at")
+    .is("resolved_at", null)
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) throw error;
+  return (data ?? []).map((r) => ({ id: r.id, question: r.question, createdAt: r.created_at }));
+}
+
+export async function resolveAIKnowledgeGap(id: string) {
+  const { data: { user } } = await supabase.auth.getUser();
+  const { error } = await supabase
+    .from("ai_knowledge_gaps")
+    .update({ resolved_at: new Date().toISOString(), resolved_by: user?.id ?? null })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export interface AIKnowledgeTestResult {
+  answer: string | null;
+  searches: Array<{ query: string; titles: string[] }>;
+  gaps: string[];
+}
+
+/** Asks the assistant a question the way a customer would, without saving
+ * anything (Edge Function `ai-knowledge-test`, staff only). */
+export async function testAIKnowledge(question: string, prompt?: string): Promise<AIKnowledgeTestResult> {
+  const { data, error } = await supabase.functions.invoke("ai-knowledge-test", { body: { question, prompt } });
+  if (error) throw new Error(errorMessage(error));
+  const result = data as Partial<AIKnowledgeTestResult> | null;
+  return { answer: result?.answer ?? null, searches: result?.searches ?? [], gaps: result?.gaps ?? [] };
+}
