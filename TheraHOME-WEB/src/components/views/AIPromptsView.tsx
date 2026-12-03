@@ -11,6 +11,7 @@ import { pushToast } from "@/components/ui/Toast";
 import { addAISuggestedReply, deleteAISuggestedReply, fetchAIPrompt, fetchAISuggestedReplies, updateAIPrompt, updateAISuggestedReply, type AISuggestedReply } from "@/lib/db";
 import { translateDrafts } from "@/lib/translate";
 import { AIKnowledgePanel } from "@/components/views/AIKnowledgePanel";
+import { AIEvalPanel } from "@/components/views/AIEvalPanel";
 
 export function AIPromptsView() {
   // `null` until the row is actually in hand. It used to start as "" and stay
@@ -135,6 +136,7 @@ export function AIPromptsView() {
         )}
       </SectionCard>
       <AIKnowledgePanel />
+      <AIEvalPanel />
       <SectionCard
         title="Phản hồi mẫu"
         action={

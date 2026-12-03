@@ -102,6 +102,7 @@ assert rules != find("# QUY TẮC CHÍNH XÁC")
 core = "\n\n".join([
     find("Bạn là Trợ lý AI"),
     find("# CÁCH TRẢ LỜI"),
+    find("# GIỌNG VĂN MẪU"),
     rules,
     LOOKUP,
     find("# AN TOÀN"),

@@ -3865,3 +3865,115 @@ export async function testAIKnowledge(question: string, prompt?: string): Promis
   const result = data as Partial<AIKnowledgeTestResult> | null;
   return { answer: result?.answer ?? null, searches: result?.searches ?? [], gaps: result?.gaps ?? [] };
 }
+
+// ---------------------------------------------------------------------------
+// AI assistant test set (2026-12-03): fixed customer questions graded by the
+// Edge Function `ai-eval` (answer like a real chat, then a second Claude call
+// scores 0–2 and checks the tone).
+// ---------------------------------------------------------------------------
+
+export interface AIEvalCase {
+  id: string;
+  question: string;
+  expected: string;
+  mustNot: string | null;
+  category: string;
+  active: boolean;
+}
+
+export async function fetchAIEvalCases(): Promise<AIEvalCase[]> {
+  const { data, error } = await supabase
+    .from("ai_eval_cases")
+    .select("id, question, expected, must_not, category, active")
+    .order("category", { ascending: true })
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  return (data ?? []).map((r) => ({ id: r.id, question: r.question, expected: r.expected, mustNot: r.must_not ?? null, category: r.category, active: r.active }));
+}
+
+export async function saveAIEvalCase(entry: { id?: string; question: string; expected: string; mustNot?: string; category?: string }) {
+  const row = {
+    question: entry.question.trim(),
+    expected: entry.expected.trim(),
+    must_not: entry.mustNot?.trim() || null,
+    category: entry.category?.trim() || "khác",
+  };
+  if (!row.question || !row.expected) throw new Error("question_and_expected_required");
+  const { error } = entry.id
+    ? await supabase.from("ai_eval_cases").update(row).eq("id", entry.id)
+    : await supabase.from("ai_eval_cases").insert(row);
+  if (error) throw error;
+}
+
+export async function setAIEvalCaseActive(id: string, active: boolean) {
+  const { error } = await supabase.from("ai_eval_cases").update({ active }).eq("id", id);
+  if (error) throw error;
+}
+
+export interface AIEvalRun {
+  id: string;
+  startedAt: string;
+  finishedAt: string | null;
+  note: string | null;
+  total: number;
+  scored: number;
+  scoreSum: number;
+  passed: number;
+  toneOk: number;
+}
+
+export async function fetchAIEvalRuns(): Promise<AIEvalRun[]> {
+  const { data, error } = await supabase
+    .from("ai_eval_runs")
+    .select("id, started_at, finished_at, note, total, scored, score_sum, passed, tone_ok")
+    .order("started_at", { ascending: false })
+    .limit(10);
+  if (error) throw error;
+  return (data ?? []).map((r) => ({
+    id: r.id,
+    startedAt: r.started_at,
+    finishedAt: r.finished_at,
+    note: r.note,
+    total: r.total,
+    scored: r.scored,
+    scoreSum: r.score_sum,
+    passed: r.passed,
+    toneOk: r.tone_ok,
+  }));
+}
+
+export interface AIEvalResult {
+  id: number;
+  question: string;
+  answer: string | null;
+  score: number | null;
+  toneOk: boolean | null;
+  reason: string | null;
+  searches: Array<{ query: string; titles: string[] }>;
+}
+
+export async function fetchAIEvalResults(runId: string): Promise<AIEvalResult[]> {
+  const { data, error } = await supabase
+    .from("ai_eval_results")
+    .select("id, question, answer, score, tone_ok, reason, searches")
+    .eq("run_id", runId)
+    .order("score", { ascending: true, nullsFirst: true });
+  if (error) throw error;
+  return (data ?? []).map((r) => ({
+    id: r.id,
+    question: r.question,
+    answer: r.answer,
+    score: r.score,
+    toneOk: r.tone_ok,
+    reason: r.reason,
+    searches: (r.searches ?? []) as AIEvalResult["searches"],
+  }));
+}
+
+/** Starts a graded run of every active case against the live prompt. The
+ * run row comes back at once; results land over the next minute or two. */
+export async function startAIEval(): Promise<string> {
+  const { data, error } = await supabase.functions.invoke("ai-eval", { body: {} });
+  if (error) throw new Error(errorMessage(error));
+  return (data as { run_id: string }).run_id;
+}
