@@ -15,7 +15,9 @@ import { knowledgeTools, type SearchLog } from "../_shared/knowledge.ts";
 // and after. The run row is returned at once and the grading continues in
 // the background; the Admin page shows results as they land.
 //
-// Cost: about 1.5 USD per run of ~30 questions (answer + grade each).
+// Cost: about 0.033 USD per question on Opus (answer + grade), 1.7 USD for
+// the 52-question set; Sonnet since 2026-12-03 halves that. Runs only when
+// someone presses the button: nothing schedules it.
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;

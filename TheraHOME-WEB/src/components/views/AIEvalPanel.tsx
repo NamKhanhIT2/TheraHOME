@@ -122,7 +122,7 @@ export function AIEvalPanel() {
       }
     >
       <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 12 }}>
-        Trợ lý AI trả lời từng câu hỏi mẫu như với khách thật, rồi một lượt AI khác chấm: <b>Đúng</b> (đủ ý, không bịa), <b>Thiếu ý</b>, <b>Sai</b>; và <b>Giọng CSKH</b> (xưng em, Dạ… ạ, tự nhiên). Chạy sau mỗi lần sửa prompt hoặc thêm kiến thức để biết AI tốt lên hay tệ đi. Mỗi lần chạy tốn khoảng 1,5 USD.
+        Trợ lý AI trả lời từng câu hỏi mẫu như với khách thật, rồi một lượt AI khác chấm: <b>Đúng</b> (đủ ý, không bịa), <b>Thiếu ý</b>, <b>Sai</b>; và <b>Giọng CSKH</b> (xưng em, Dạ… ạ, tự nhiên). Chạy sau mỗi lần sửa prompt hoặc thêm kiến thức để biết AI tốt lên hay tệ đi. Mỗi lần chạy tốn khoảng 1 USD.
       </div>
 
       {runs === null ? (

@@ -14,7 +14,10 @@
 // logs.
 import Anthropic from "npm:@anthropic-ai/sdk@1.16.0";
 
-export const CLAUDE_MODEL = "claude-opus-5-5";
+// Sonnet, not Opus, by the owner's choice (2026-12-03): half the price per
+// token ($2 / $10 per MTok against Opus 5.5's $4 / $20). Every caller passes
+// an explicit effort and never forces a tool, so nothing else changes.
+export const CLAUDE_MODEL = "claude-sonnet-5-5";
 
 let cached: Anthropic | null | undefined;
 
