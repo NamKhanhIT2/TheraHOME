@@ -93,6 +93,9 @@ rules = find("# QUY TẮC CHÍNH XÁC").replace(
 ).replace(
     "- Nếu câu hỏi nằm ngoài tài liệu, hoặc bạn không chắc",
     "- Nếu cả tài liệu này lẫn kết quả tra cứu đều không có câu trả lời, hoặc bạn không chắc",
+).replace(
+    "(ví dụ: chế độ nào có bao nhiêu mức, máy lỗi, bảo hành, đổi trả, giao hàng, giá, khuyến mãi, kiểm tra đơn hàng)",
+    "(ví dụ: chế độ nào có bao nhiêu mức, máy lỗi, bảo hành, đổi trả, khuyến mãi ngoài app, kiểm tra đơn hàng)",
 )
 assert rules != find("# QUY TẮC CHÍNH XÁC")
 

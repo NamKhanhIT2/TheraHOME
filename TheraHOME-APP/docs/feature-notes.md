@@ -10768,3 +10768,13 @@ Theo yêu cầu chủ máy. Migration `202612021800_referral_reward_on_order.sql
 - **neck-check-insight** (v1, new): `{kind}` only; answers are read from `trial_progress` and the text is cached in `*_insight` / `*_insight_for`.
 - **App (needs a build):** photo button in the AI chat; AI note under the neck check result (fixed tips while loading or on failure); AI consent reworded and versioned (`aiConsentV2Accepted`) so everyone agrees to the new wording once.
 - **Privacy:** §5.1 of `src/lib/legalContent.ts` and `TheraHOME-WEB/src/lib/appLegalContent.ts` (kept identical) now describe each feature's data. Any new AI feature that sends new data must be added there first.
+
+## 2026-12-03 — RAG knowledge base for the AI assistant
+
+- **Live prompt** (`ai_prompts`) is now the short core: `supabase/ai/system_prompt_core_vi.md` (4,189 chars): how to answer, accuracy rules, when to look things up, safety, the app map. The old full prompt stays in `system_prompt_vi.md` as the source the split is generated from (`python3 -I scripts/split-ai-prompt.py` writes the core file and `knowledge_seed.sql`). To roll back, put `system_prompt_vi.md` back into `ai_prompts`; the tools do no harm with a full prompt.
+- **ai_knowledge**: searched by `search_ai_knowledge(query, limit)` (service role only): accent-insensitive (`ai_norm` = unaccent + đ→d), OR'd prefix full-text plus trigram `word_similarity`. Only `published` rows. Seeded with 20 prompt sections (source `prompt`), FAQs, articles and the VN store items.
+- **chat-ai-reply v46** runs a tool loop (`_shared/claude.ts → askClaudeWithTools`, at most 3 rounds, last round `tool_choice: none`). Tools are in `_shared/knowledge.ts`: `search_knowledge` (logged to `ai_reply_sources`) and `report_gap` (→ `ai_knowledge_gaps`).
+- **learn-from-support**: Sunday 20:00 UTC cron. Reads support chats since `ai_learning_cursor`, masks emails/phones/long digit runs, and inserts `draft` entries with `review_note` (what the team said). The first run on 2026-12-03 produced 5 drafts from 15 conversations.
+- **ai-knowledge-test** (staff only) backs the "Hỏi thử" box in Admin → AI; it saves nothing.
+- **Admin → AI** (web `AIKnowledgePanel`): test box, Đã duyệt / Chờ duyệt / Lưu trữ lists with edit/publish/archive, unanswered questions.
+- **Vector search (Voyage)** was deliberately deferred: add a vector column + embedding when the knowledge base grows to hundreds of entries or gaps show misses on existing entries. That also needs a privacy policy §5.1 line for the new processor.
