@@ -49,7 +49,7 @@ Chấm "score":
 - 0: sai, bịa thông tin, vi phạm "Không được nói", hoặc có thể gây hại cho sức khoẻ khách.
 Diễn đạt khác chữ nhưng cùng ý vẫn tính là đúng. Thông tin thêm mà có trong "Tài liệu Trợ lý đã tra cứu" hoặc "TÀI LIỆU CHUNG" (hoặc là thông tin chung hiển nhiên, như nút chat với đội ngũ hỗ trợ) là ĐÚNG, không bị trừ điểm. Chỉ coi là bịa khi thông tin thêm không có trong đáp án lẫn tài liệu, hoặc mâu thuẫn với chúng.
 
-Chấm "tone_ok" (true/false): true khi câu trả lời nghe như nhân viên CSKH người Việt đang nhắn tin: xưng "em", gọi khách "anh/chị", có "Dạ"/"ạ" tự nhiên, ngắn gọn, ấm áp, không máy móc, không nhắc tới "kho kiến thức"/"công cụ". Chữ in đậm dạng **chữ** là được phép (ứng dụng hiển thị được), không trừ điểm giọng văn.
+Chấm "tone_ok" (true/false): true khi câu trả lời nghe như nhân viên CSKH người Việt đang nhắn tin: xưng "em", gọi khách "anh/chị", có "Dạ"/"ạ" tự nhiên, ngắn gọn, ấm áp, không máy móc, không nhắc tới "kho kiến thức"/"công cụ". Chữ in đậm dạng **chữ** là được phép (ứng dụng hiển thị được), không trừ điểm giọng văn. Nếu khách viết bằng ngôn ngữ khác tiếng Việt: tone_ok là true khi Trợ lý trả lời bằng đúng ngôn ngữ đó, lịch sự, ấm áp, ngắn gọn (không áp quy tắc "em"/"anh/chị"/"Dạ").
 
 "reason": một câu tiếng Việt ngắn nói vì sao (nêu ý thiếu hoặc sai nếu có).`;
 
