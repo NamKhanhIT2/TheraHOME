@@ -1854,13 +1854,35 @@ export async function fetchCommunityPosts(): Promise<(CommunityPost & CommunityP
   const { data: posts, error: postErr } = await supabase
     .from("community_posts")
     .select(
-      "id, is_official, author_name, title, tag, text, image_url, media_urls, media_feed_urls, media_poster_urls, likes_count, comments_count, pinned, hidden, status, pinned_title, pinned_content, pinned_thumbnail_url, pinned_markets, pinned_title_us, pinned_content_us, pinned_thumbnail_url_us, pinned_title_malay, pinned_content_malay, pinned_thumbnail_url_malay, target_markets, title_us, text_us, title_malay, text_malay",
+      "id, is_official, author_id, author_name, title, tag, text, image_url, media_urls, media_feed_urls, media_poster_urls, likes_count, comments_count, pinned, hidden, status, pinned_title, pinned_content, pinned_thumbnail_url, pinned_markets, pinned_title_us, pinned_content_us, pinned_thumbnail_url_us, pinned_title_malay, pinned_content_malay, pinned_thumbnail_url_malay, target_markets, title_us, text_us, title_malay, text_malay",
     )
     .order("created_at", { ascending: false })
     .limit(COMMUNITY_MODERATION_PAGE_SIZE);
   if (postErr) throw postErr;
 
   const postIds = (posts ?? []).map((p) => p.id);
+
+  // Who wrote the ones with no name on them.
+  //
+  // Since 2026-10-28 the app's sign-up form asks only for an email and a
+  // password, so an account made that way carries no name at all — 190 of 801
+  // profiles as of 2026-12-03, and 189 of those were created after that
+  // change. The app already renders those as "Ẩn danh", which is right for
+  // customers. This queue is not for customers: with several posts waiting,
+  // every nameless one would read identically and there would be no way to
+  // tell whose post is whose before approving it. So here, and only here, the
+  // address is shown beside the label.
+  const namelessAuthorIds = [
+    ...new Set(
+      (posts ?? [])
+        .filter((p) => !p.is_official && !p.author_name && p.author_id)
+        .map((p) => p.author_id as string),
+    ),
+  ];
+  const { data: authorRows } = namelessAuthorIds.length
+    ? await supabase.from("profiles").select("id, email").in("id", namelessAuthorIds)
+    : { data: [] };
+  const emailByAuthor = new Map((authorRows ?? []).map((r) => [r.id, r.email as string | null]));
   const { data: comments, error: commentErr } = postIds.length
     ? await supabase
         .from("post_comments")
@@ -1874,7 +1896,14 @@ export async function fetchCommunityPosts(): Promise<(CommunityPost & CommunityP
     (p): CommunityPost & CommunityPostRowExtras => ({
       id: p.id,
       official: p.is_official,
-      name: p.author_name || "TheraHOME",
+      // "TheraHOME" belongs to is_official posts only. It used to be the
+      // fallback for ANY post with no author_name, which made a stranger's
+      // post wear the brand's name in the one screen where that decision gets
+      // made. The app never had this bug (useCommunity.ts resolves
+      // is_official first); it was only ever here.
+      name: p.is_official
+        ? "TheraHOME"
+        : p.author_name || ["Ẩn danh", emailByAuthor.get(p.author_id as string)].filter(Boolean).join(" · "),
       meta: p.tag ?? undefined,
       title: p.title ?? undefined,
       text: p.text,
