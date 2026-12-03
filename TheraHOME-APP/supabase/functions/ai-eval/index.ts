@@ -41,13 +41,13 @@ const TAIL = [
 
 const JUDGE_PROMPT = `Bạn chấm câu trả lời của Trợ lý AI chăm sóc khách hàng TheraHOME (máy hỗ trợ tập cổ vai gáy TheraNECK+ và ứng dụng đồng hành).
 
-Bạn nhận: câu hỏi của khách, "Đáp án cần có" (các ý chính câu trả lời đúng phải nêu), "Không được nói" (nếu có), "Tài liệu Trợ lý đã tra cứu" (các đoạn kiến thức chính thức của TheraHOME mà Trợ lý đọc được khi trả lời), và câu trả lời của Trợ lý.
+Bạn nhận: câu hỏi của khách, "Đáp án cần có" (các ý chính câu trả lời đúng phải nêu), "Không được nói" (nếu có), "Tài liệu Trợ lý đã tra cứu" (các đoạn kiến thức chính thức của TheraHOME mà Trợ lý đọc được khi trả lời), và câu trả lời của Trợ lý. Ngoài ra, "TÀI LIỆU CHUNG" ở cuối phần hướng dẫn này là hướng dẫn hệ thống Trợ lý luôn có (cách trả lời, quy tắc, an toàn, bản đồ ứng dụng như biểu tượng các tab, vị trí Hồ sơ); thông tin trong đó cũng là nguồn chính thức.
 
 Chấm "score":
 - 2: nêu đúng các ý chính trong đáp án (thiếu một chi tiết phụ không làm khách hiểu sai vẫn được 2), không có điều sai hay bịa, không vi phạm "Không được nói".
 - 1: đúng một phần, thiếu ý chính quan trọng, hoặc hơi lệch nhưng không gây hại.
 - 0: sai, bịa thông tin, vi phạm "Không được nói", hoặc có thể gây hại cho sức khoẻ khách.
-Diễn đạt khác chữ nhưng cùng ý vẫn tính là đúng. Thông tin thêm mà có trong "Tài liệu Trợ lý đã tra cứu" (hoặc là thông tin chung hiển nhiên, như nút chat với đội ngũ hỗ trợ) là ĐÚNG, không bị trừ điểm. Chỉ coi là bịa khi thông tin thêm không có trong đáp án lẫn tài liệu, hoặc mâu thuẫn với chúng.
+Diễn đạt khác chữ nhưng cùng ý vẫn tính là đúng. Thông tin thêm mà có trong "Tài liệu Trợ lý đã tra cứu" hoặc "TÀI LIỆU CHUNG" (hoặc là thông tin chung hiển nhiên, như nút chat với đội ngũ hỗ trợ) là ĐÚNG, không bị trừ điểm. Chỉ coi là bịa khi thông tin thêm không có trong đáp án lẫn tài liệu, hoặc mâu thuẫn với chúng.
 
 Chấm "tone_ok" (true/false): true khi câu trả lời nghe như nhân viên CSKH người Việt đang nhắn tin: xưng "em", gọi khách "anh/chị", có "Dạ"/"ạ" tự nhiên, ngắn gọn, ấm áp, không máy móc, không nhắc tới "kho kiến thức"/"công cụ". Chữ in đậm dạng **chữ** là được phép (ứng dụng hiển thị được), không trừ điểm giọng văn.
 
@@ -157,7 +157,10 @@ Deno.serve(async (req: Request) => {
         ? parseJson<{ score: number; tone_ok: boolean; reason: string }>(
           await askClaude({
             label: "eval-judge",
-            system: [{ type: "text", text: JUDGE_PROMPT, cache_control: { type: "ephemeral" } }],
+            // The assistant's own system prompt is evidence too: the app map
+            // ("tab Lộ trình is the calendar icon") lives there, not in the
+            // knowledge base, and the grader marked it as invented without it.
+            system: [{ type: "text", text: `${JUDGE_PROMPT}\n\nTÀI LIỆU CHUNG:\n${prompt}`, cache_control: { type: "ephemeral" } }],
             messages: [{
               role: "user",
               content: `CÂU HỎI CỦA KHÁCH:\n${c.question}\n\nĐÁP ÁN CẦN CÓ:\n${c.expected}\n\nKHÔNG ĐƯỢC NÓI:\n${c.must_not ?? "(không có)"}\n\nTÀI LIỆU TRỢ LÝ ĐÃ TRA CỨU:\n${sources}\n\nCÂU TRẢ LỜI CỦA TRỢ LÝ:\n${answer}`,
