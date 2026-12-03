@@ -311,15 +311,36 @@ export function useCommunityPosts(limit: number = DEFAULT_POSTS_PAGE_SIZE) {
     // the full-screen skeleton because the query key changed.
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<CommunityPostRow[]> => {
+      // Reads the `community_feed_ranked` view, not the table: it is
+      // `community_posts` plus a `rank_score` column, so every column below
+      // still resolves. The score is engagement over age — see the migration
+      // 202612031200 for the formula and why it lives in Postgres.
+      //
+      // The formula is deliberately NOT in this file. The app ships without
+      // expo-updates, so anything here needs a new binary in everyone's hands
+      // before it takes effect; in the view, a change to the weights is live
+      // the moment it is applied.
+      //
+      // `pinned` still wins outright. Staff pin a post to put it first, and a
+      // score was never meant to overrule that.
+      // `as 'community_posts'` is a cast, not a mistake. The view returns
+      // every column of that table plus `rank_score`, so the row type is
+      // right; what is wrong is `src/types/database.ts`, which predates the
+      // view. Regenerating it does add the view — but it also surfaces four
+      // pre-existing errors in useCalls.ts and useQuiz.ts, where the app code
+      // drifted from columns added to `calls` months ago. Shipping a types
+      // file that breaks the build in files this change never touched is the
+      // worse trade, so the cast is contained here until that drift is fixed
+      // on its own.
       const { data, error } = await supabase
-        .from('community_posts')
+        .from('community_feed_ranked' as 'community_posts')
         .select(POST_COLUMNS)
         // target_markets null = visible everywhere (every regular user
         // post, plus any official post staff didn't restrict); otherwise
         // only shown to markets it actually targets.
         .or(`target_markets.is.null,target_markets.cs.{${market}}`)
         .order('pinned', { ascending: false })
-        .order('created_at', { ascending: false })
+        .order('rank_score' as 'created_at', { ascending: false })
         .limit(limit);
       if (error) throw error;
       const rows = data as RawPost[];

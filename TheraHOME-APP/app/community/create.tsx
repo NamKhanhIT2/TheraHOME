@@ -5,7 +5,7 @@ import { initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-
 import * as ImagePicker from 'expo-image-picker';
 import { useTheme, homeGlassColors } from '@/theme';
 import { useSession } from '@/hooks/useSession';
-import { useProfile } from '@/hooks/useProfile';
+import { useProfile, useUpdateProfile } from '@/hooks/useProfile';
 import { useActivatedPrograms, useProgramDays, usePainLogs } from '@/hooks/usePrograms';
 import { useAccessibleProgress } from '@/hooks/useAccessibleProgress';
 import { useAppStore } from '@/store/useAppStore';
@@ -70,6 +70,25 @@ export default function CreatePostScreen() {
   const currentPhase = daysQuery.data?.find((d) => d.id === activeProgram?.currentDay)?.phase;
 
   const createPost = useCreatePost(userId);
+  const updateProfile = useUpdateProfile(userId);
+
+  // Ask for a name here, once, instead of deriving one.
+  //
+  // Since 2026-10-28 sign-up asks only for an email and a password, so an
+  // account carries no name at all — 190 of 801 profiles by 2026-12-03. The
+  // `set_author_info` trigger copies profiles.full_name onto the post at
+  // insert, so those people post as nothing and the feed renders them "Ẩn
+  // danh". Filling the name from the email's local part was considered and
+  // dropped: an address like nongminhhuyen1986ls carries a real name and a
+  // birth year, and publishing that to a community feed is not something the
+  // person agreed to. Asking is the only version that is both useful and
+  // theirs to answer.
+  //
+  // It asks here rather than at sign-up because this is the first moment the
+  // name is for anything, and this feed is the only place it is ever seen.
+  const needsName = !profile?.fullName?.trim();
+  const [nameDraft, setNameDraft] = useState('');
+  const nameReady = !needsName || nameDraft.trim().length >= 2;
   const achievementText = params.achievement === 'program'
     ? t('firstRoadmapShare')
     : params.milestone
@@ -137,7 +156,8 @@ export default function CreatePostScreen() {
     if (next === 'image') void pickMedia();
   }
 
-  const canSubmit = postType === 'progress' || postType === 'exercise' ? !!snapshot : !!text.trim() || media.length > 0;
+  const hasContent = postType === 'progress' || postType === 'exercise' ? !!snapshot : !!text.trim() || media.length > 0;
+  const canSubmit = hasContent && nameReady;
   // Closing used to drop a half-written post (and any picked photos) without
   // a word.
   function closeComposer() {
@@ -151,8 +171,20 @@ export default function CreatePostScreen() {
     ]);
   }
 
-  function handleSubmit() {
-    if (!canSubmit || createPost.isPending) return;
+  async function handleSubmit() {
+    if (!canSubmit || createPost.isPending || updateProfile.isPending) return;
+    // The name has to reach the profile BEFORE the insert: `set_author_info`
+    // is a BEFORE INSERT trigger that reads profiles.full_name, so saving
+    // afterwards would stamp this post with the empty name and only fix the
+    // next one.
+    if (needsName) {
+      try {
+        await updateProfile.mutateAsync({ full_name: nameDraft.trim() });
+      } catch {
+        Alert.alert(t('createPostFailed'), t('tryAgainBody'));
+        return;
+      }
+    }
     createPost.mutate(
       {
         text: text.trim(),
@@ -210,9 +242,31 @@ export default function CreatePostScreen() {
               longer than the English ones ("Kurangkan ketidakselesaan &
               penyesuaian" against "Reduce discomfort & adapt"). */}
           <View style={styles.userRowText}>
-            <Text style={[theme.type.bodyStrong, { color: homeGlassColors.text, fontFamily: theme.fontFamily.bold }]}>
-              {displayName}
-            </Text>
+            {needsName ? (
+              <TextInput
+                value={nameDraft}
+                onChangeText={setNameDraft}
+                placeholder={t('askNamePlaceholder')}
+                placeholderTextColor={homeGlassColors.textFaint}
+                maxLength={40}
+                returnKeyType="done"
+                accessibilityLabel={t('askNameLabel')}
+                style={[
+                  theme.type.bodyStrong,
+                  styles.nameInput,
+                  { color: homeGlassColors.text, fontFamily: theme.fontFamily.bold, borderBottomColor: homeGlassColors.surfaceRaised },
+                ]}
+              />
+            ) : (
+              <Text style={[theme.type.bodyStrong, { color: homeGlassColors.text, fontFamily: theme.fontFamily.bold }]}>
+                {displayName}
+              </Text>
+            )}
+            {needsName ? (
+              <Text style={[theme.type.captionSm, { color: homeGlassColors.textMuted, marginTop: 4 }]}>
+                {t('askNameHint')}
+              </Text>
+            ) : null}
             {currentPhase ? (
               <Pressable
                 onPress={() => setTagPhase((t) => !t)}
@@ -438,6 +492,9 @@ const styles = StyleSheet.create({
   userRowText: {
     flex: 1,
   },
+  // Trông như một dòng chữ cho tới khi chạm vào, nên nó không biến ô soạn
+  // bài thành một cái form. Gạch chân mờ là dấu hiệu duy nhất rằng sửa được.
+  nameInput: { paddingVertical: 0, borderBottomWidth: 1 },
   pillLabel: {
     // Shrink before the chevron does, so a long label ellipsises instead of
     // shouldering the arrow out of the pill.
