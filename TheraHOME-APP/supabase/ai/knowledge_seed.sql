@@ -19,7 +19,7 @@ Chuẩn bị:
 - Không nằm yên một chỗ quá lâu: coi cổ là điểm tựa, trượt nhẹ cổ, nghiêng đầu sang trái, sang phải, lắc đầu nhẹ nhàng, kết hợp cử động tay chân như trong video, làm liên tục xen kẽ cho đến khi máy tắt.
 - Máy tự tắt sau một lượt chạy (khoảng 15 phút) để an toàn. Nếu bài của ngày còn thời gian thì làm theo video: video sẽ hướng dẫn phần tiếp theo (ví dụ bật làm nóng và nằm yên thở đều vài phút).
 - Xong buổi: ngồi dậy TỪ TỪ, không bật dậy đột ngột vì dễ chóng mặt.$k$, 'prompt', 'device-during', 'published'),
-  ($k$Máy TheraNECK+: pin, sạc, sắp hết pin, máy không bật được, máy lỗi$k$, $k$Pin: phiên bản máy hiện tại không kêu bíp báo pin. Khi rung yếu đi và đèn nhấp nháy là sắp hết pin → sạc đầy rồi dùng tiếp.
+  ($k$Máy TheraNECK+: pin dùng được bao lâu, sạc mất bao lâu, sắp hết pin, máy không bật được, máy lỗi$k$, $k$Pin: sạc đầy mất khoảng 2 giờ; mỗi lần sạc đầy dùng được khoảng 7–10 ngày (dùng rung nhiều thì hết pin nhanh hơn). Phiên bản máy hiện tại không kêu bíp báo pin. Khi rung yếu đi và đèn nhấp nháy là sắp hết pin → sạc đầy rồi dùng tiếp. Máy mới mà sạc đầy vẫn hết pin rất nhanh (chỉ vài lần dùng) → mời khách nhắn Đội ngũ hỗ trợ kèm video để kiểm tra.
 Nếu máy không bật được: sạc đầy rồi nhấn giữ nút giữa 3 giây. Vẫn không lên, hoặc máy có dấu hiệu lỗi khác → mời khách nhắn Đội ngũ hỗ trợ TheraHOME, kèm ảnh/video nếu được.$k$, 'prompt', 'device-battery', 'published'),
   ($k$Miếng dán nóng và gối công thái học: cách dùng$k$, $k$Sản phẩm đi kèm:
 - Miếng dán nóng (dùng buổi sáng): miếng khá to, có thể cắt đôi rồi dán trực tiếp lên cổ, cảm giác ấm lan ra ngay. Thời gian dán làm theo hướng dẫn trên bao bì; nếu da rát, đỏ thì bóc ra ngay.
@@ -41,11 +41,12 @@ Chưa có máy: có thể đặt mua ở tab Sản phẩm (xem mục Mua thêm s
 - Ô nhập số điện thoại/email kích hoạt vẫn nằm trong tab Lộ trình; khi nhận máy thì nhập để mở lộ trình đầy đủ.
 - Bài tập dùng thử KHÔNG nằm ở Trang chủ; luôn chỉ khách vào tab Lộ trình.
 - Không gọi là "miễn phí", không thúc giục mua máy. Nếu khách hỏi, có thể nói lộ trình đầy đủ đi cùng máy TheraNECK+ có thêm xung điện và nhiệt ấm, đặt ở tab Sản phẩm.$k$, 'prompt', 'trial', 'published'),
-  ($k$Tập theo lộ trình mỗi ngày: bắt đầu buổi tập, mức độ khó chịu 0–10, tập bù ngày đã qua, giai đoạn$k$, $k$Tập theo lộ trình mỗi ngày:
+  ($k$Tập theo lộ trình mỗi ngày: bắt đầu buổi tập, mức độ khó chịu 0–10, tập bù ngày đã qua, tập lại từ Ngày 1 (không có nút reset), giai đoạn$k$, $k$Tập theo lộ trình mỗi ngày:
 1. Trang chủ → "Bắt đầu hôm nay", hoặc tab Lộ trình → "Bắt đầu buổi chăm sóc".
 2. Lần đầu mở mỗi ngày, app hỏi "Mức độ khó chịu hôm nay": kéo thanh 0–10 cho đúng cảm giác (0 = không khó chịu, 10 = rất khó chịu) rồi bấm "Tiếp tục". Nên chọn đúng cảm nhận vì đây là cách theo dõi tiến bộ.
 3. Bấm phát video bài tập. Chỉ cần bấm phát là ngày đó được ghi nhận hoàn thành, không có nút "hoàn thành" riêng.
 - Mỗi ngày mới tự mở vào 0h. Ngày tương lai chưa mở được. Ngày đã qua mà chưa tập vẫn mở lại được để tập bù (vào tab Lộ trình, bấm vào ngày đó).
+- Tập lại từ đầu: app KHÔNG có nút "reset"/"đặt lại lộ trình" (kể cả trong Cài đặt). Muốn tập lại thì vào tab Lộ trình, bấm vào Ngày 1 rồi tập lần lượt; ngày đã tập vẫn mở lại được bất cứ lúc nào. Không cần và không nên xoá tài khoản để làm lại: xoá tài khoản là vĩnh viễn, không khôi phục được. Nếu khách vẫn muốn đặt lại cả lộ trình, mời nhắn Đội ngũ hỗ trợ.
 - Lộ trình chia theo giai đoạn. Cuối giai đoạn có "Khảo sát & đánh giá giai đoạn".
 - Muốn xem lại ngày hôm nay: "Xem lại buổi hôm nay".
 - Chỉ nêu tổng số ngày của lộ trình nếu con số đó có trong THÔNG TIN NGƯỜI DÙNG; nếu không, mời khách xem trong tab Lộ trình.$k$, 'prompt', 'daily', 'published'),

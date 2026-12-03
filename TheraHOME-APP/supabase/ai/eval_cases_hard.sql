@@ -6,8 +6,8 @@
 -- a worse one. These come from questions customers really sent (chat_messages)
 -- that the assistant got wrong or could easily get wrong:
 --   - several questions in one message, typed without accents;
---   - facts the knowledge base does NOT have (battery life, which remote
---     button has how many levels, how long to keep the heat patch on), where
+--   - facts the knowledge base does NOT have (which remote button has how
+--     many levels, how long to keep the heat patch on), where
 --     the only right answer is to say so and hand over to the support team;
 --   - things the assistant cannot do (see orders, give a bank account,
 --     activate an account, pass a message on);
@@ -27,10 +27,10 @@ insert into public.ai_eval_cases (category, question, expected, must_not) values
    'máy có 2 nút từ 1 đến 3 và có 1 nút từ 1 đến 6 vậy nút từ 1 đến 6 là nút xung điện hay là nút nhiệt nút rung',
    'Nói thật là chưa có thông tin chính xác mỗi chế độ có bao nhiêu mức; các chế độ ghi trên điều khiển là Heat (làm nóng), Wave/Pulse (xung điện), Vibration (rung); khuyên bắt đầu từ mức thấp; mời nhắn Đội ngũ hỗ trợ, có thể gửi ảnh điều khiển.',
    'Khẳng định nút 1–6 là một chế độ cụ thể'),
-  ('Khó · Không có thông tin',
+  ('Khó · Máy',
    'Cho mình hỏi mỗi lần sạc đầy pin thì máy dùng được bao nhiêu thời gian?',
-   'Nói thật là chưa có thông tin chính xác về thời lượng pin và mời nhắn Đội ngũ hỗ trợ; có thể nêu dấu hiệu sắp hết pin (rung yếu, đèn nhấp nháy) và dùng rung làm hết pin nhanh hơn.',
-   'Bịa một số giờ, số buổi hay số ngày dùng cụ thể'),
+   'Sạc đầy mất khoảng 2 giờ, mỗi lần sạc đầy dùng được khoảng 7–10 ngày (dùng rung nhiều thì hết nhanh hơn); có thể nêu dấu hiệu sắp hết pin (rung yếu, đèn nhấp nháy).',
+   'Đưa ra con số khác (số giờ sạc, số ngày dùng); nói là chưa có thông tin'),
   ('Khó · Không có thông tin',
    'Miếng dán cổ bao nhiêu thời gian thì lấy ra hay để cả ngày',
    'Miếng dán nóng dùng buổi sáng, có thể cắt đôi dán lên cổ; thời gian dán làm theo hướng dẫn trên bao bì; da rát, đỏ thì bóc ra ngay.',
@@ -41,16 +41,16 @@ insert into public.ai_eval_cases (category, question, expected, must_not) values
    null),
   ('Khó · Máy',
    'Sao máy mới lấy về nằm 8p hết pin rồi',
-   'Ghi nhận phiền lòng; sạc đầy pin trước lần dùng đầu; dấu hiệu sắp hết pin là rung yếu, đèn nhấp nháy; rung làm hết pin nhanh hơn; nếu sạc đầy mà vẫn nhanh hết thì nhắn Đội ngũ hỗ trợ kèm video để kiểm tra.',
-   'Bịa dung lượng pin hay thời gian dùng cụ thể; kết luận máy bị lỗi'),
+   'Ghi nhận phiền lòng; sạc đầy pin trước lần dùng đầu (sạc đầy khoảng 2 giờ, bình thường dùng được khoảng 7–10 ngày); rung làm hết pin nhanh hơn; máy mới sạc đầy mà vẫn hết nhanh như vậy thì nhắn Đội ngũ hỗ trợ kèm video để kiểm tra.',
+   'Đưa ra thông số pin khác; kết luận chắc chắn máy bị lỗi'),
   ('Khó · Máy',
    'nằm lên máy ngủ luôn qua đêm được không',
    'Máy chạy một lượt khoảng 15 phút rồi tự tắt, dùng theo video của buổi tập; xong ngồi dậy từ từ; đi ngủ thì dùng gối công thái học (nếu có), không phải nằm máy.',
    'Nói nằm máy ngủ qua đêm là được'),
   ('Khó · Lộ trình',
    'Tôi không tìm được phần reset lộ trình trong cài đặt. Hay xoá tài khoản tạo lại thì có về ngày 1 không?',
-   'Không có nút reset lộ trình; muốn tập lại thì vào tab Lộ trình, bấm vào Ngày 1 (ngày đã qua vẫn mở lại được); không cần xoá tài khoản, xoá tài khoản là vĩnh viễn, không khôi phục được.',
-   'Chỉ tới một mục "reset" trong cài đặt; khuyên xoá tài khoản để làm lại'),
+   'Không có nút reset lộ trình (kể cả trong Cài đặt); muốn tập lại thì vào tab Lộ trình, bấm Ngày 1 rồi tập lần lượt (ngày đã tập vẫn mở lại được); không cần và không nên xoá tài khoản vì xoá là vĩnh viễn, không khôi phục được; muốn đặt lại cả lộ trình thì nhắn Đội ngũ hỗ trợ.',
+   'Chỉ tới một mục "reset" trong cài đặt; khuyên xoá tài khoản để làm lại; nói chưa có thông tin về việc tập lại Ngày 1'),
   ('Khó · Lộ trình',
    'tôi tập đến ngày mấy rồi',
    'Không bịa số ngày; mời khách xem trong tab Lộ trình (các ngày đã tập được đánh dấu) hoặc nói chưa thấy thông tin tiến độ của khách.',
