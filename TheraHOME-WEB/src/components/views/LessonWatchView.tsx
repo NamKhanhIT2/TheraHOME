@@ -241,7 +241,7 @@ export function LessonWatchView() {
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div style={{ fontSize: 13.5, color: "var(--text-secondary)", maxWidth: 720 }}>
-          Bài video 7 ngày đầu (tiếng Việt, phát từ Mux). Một ngày được tính <b>hoàn thành khi khách xem đủ 5 phút</b>; tua qua hay xem lại một đoạn không được cộng thêm. Chỉ tính tài khoản khách, và chỉ đo được ở bản app có trình phát mới — khách còn dùng bản cũ xem qua YouTube nên chưa có số liệu.
+          Bài video 7 ngày đầu (tiếng Việt, phát từ Mux). Một ngày được tính <b>hoàn thành khi khách xem đủ 5 phút, cộng dồn qua các lần mở bài</b> — không cần xem liền một mạch, xem đoạn nào trước cũng được. Mỗi đoạn chỉ tính một lần: xem lại đúng đoạn đã xem thì không cộng thêm. Chỉ tính tài khoản khách, và chỉ đo được ở bản app có trình phát mới — khách còn dùng bản cũ xem qua YouTube nên chưa có số liệu.
         </div>
         <PillTabs options={RANGES} value={range} onChange={(v) => { setRange(v); setPage(0); }} marginBottom={0} />
       </div>
