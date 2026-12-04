@@ -2911,3 +2911,15 @@ nav Admin lẫn CSKH (`adminMockData.ts`). Tab có các phần:
 
 Schema và RPC nằm ở `TheraHOME-APP/docs/backend.md`. App Review cần ít nhất một
 chuyên viên đang bật thì mới thấy được giờ tạo sẵn.
+
+## 2026-12-04 — Admin → "Theo dõi xem bài"
+
+`src/components/views/LessonWatchView.tsx`, mục menu `lesson-watch`. Trang đo khách xem video bài tập 7 ngày đầu (VN, Mux) được bao nhiêu:
+- thẻ tổng quan;
+- bảng từng ngày;
+- biểu đồ khách bỏ xem theo từng phút;
+- danh sách từng khách, mỗi ngày một chấm, kèm nhận xét.
+
+Mọi số liệu đều do các hàm SQL `lesson_watch_*` tính sẵn (chỉ admin/cskh gọi được), nên trang chỉ tải vài dòng. Trang tải lại khi đổi khoảng thời gian, tìm kiếm hoặc sang trang; không tự làm mới định kỳ. Một ngày tính là hoàn thành khi khách xem đủ 5 phút (xem TheraHOME-APP/docs/feature-notes.md, 2026-12-04). Chính sách quyền riêng tư thêm §2.5 và §5.2, giữ giống hệt bản trong app.
+
+**Thứ tự deploy:** chỉ deploy WEB sau khi migration `202612041800_…` đã chạy trên production. Nếu chưa, trang báo không tải được số liệu.

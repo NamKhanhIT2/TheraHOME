@@ -22,6 +22,7 @@ import { AppContentView } from "@/components/views/AppContentView";
 import { LegalContentView } from "@/components/views/LegalContentView";
 import { FaqContentView } from "@/components/views/FaqContentView";
 import { OnboardingContentView } from "@/components/views/OnboardingContentView";
+import { LessonWatchView } from "@/components/views/LessonWatchView";
 
 export default function AdminPage() {
   return (
@@ -34,6 +35,7 @@ export default function AdminPage() {
             {active === "appointments" && <AppointmentsView />}
             {active === "users" && <UsersView role="admin" />}
             {active === "exercises" && <RoutineView />}
+            {active === "lesson-watch" && <LessonWatchView />}
             {active === "products" && <ProductsView />}
             {active === "subscription-plans" && <SubscriptionPlansView />}
             {active === "coins" && <CoinsView />}

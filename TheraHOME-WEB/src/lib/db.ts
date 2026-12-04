@@ -109,6 +109,110 @@ export async function fetchTrialFunnel(days = 30): Promise<TrialFunnelStep[]> {
   }));
 }
 
+// ── Theo dõi xem bài (Mux lessons, 2026-12-04) ─────────────────────────────
+// Aggregated in the database (lesson_watch_* functions, admin/cskh only), so
+// the page downloads a handful of rows rather than every customer's slices.
+// Migration: TheraHOME-APP/supabase/migrations/
+// 202612041800_lesson_counts_after_5_minutes_and_watch_reports.sql.
+
+export type LessonWatchDay = {
+  dayNumber: number;
+  programDayId: string;
+  durationSec: number;
+  eligible: number;
+  viewers: number;
+  completed: number;
+  avgWatchedSec: number;
+  avgPct: number;
+  reached50: number;
+  reached90: number;
+  avgSessions: number;
+};
+
+export type LessonWatchCustomerDay = { pct: number; sec: number; sessions: number; done: boolean };
+
+export type LessonWatchCustomer = {
+  userId: string;
+  fullName: string | null;
+  contact: string | null;
+  activatedAt: string;
+  calendarDay: number;
+  lessonsAvailable: number;
+  lessonsOpened: number;
+  lessonsCompleted: number;
+  watchedSec: number;
+  avgPct: number;
+  lastWatchedAt: string | null;
+  perDay: Record<string, LessonWatchCustomerDay>;
+};
+
+function sinceIso(days: number) {
+  return new Date(Date.now() - days * 86_400_000).toISOString();
+}
+
+export async function fetchLessonWatchOverview(days = 30, productId = "neck-plus"): Promise<LessonWatchDay[]> {
+  const { data, error } = await supabase.rpc("lesson_watch_overview", { p_product_id: productId, p_since: sinceIso(days) });
+  if (error) throw error;
+  return ((data ?? []) as Record<string, number | string | null>[]).map((r) => ({
+    dayNumber: Number(r.day_number),
+    programDayId: String(r.program_day_id),
+    durationSec: Number(r.duration_sec ?? 0),
+    eligible: Number(r.eligible ?? 0),
+    viewers: Number(r.viewers ?? 0),
+    completed: Number(r.completed ?? 0),
+    avgWatchedSec: Number(r.avg_watched_sec ?? 0),
+    avgPct: Number(r.avg_pct ?? 0),
+    reached50: Number(r.reached_50 ?? 0),
+    reached90: Number(r.reached_90 ?? 0),
+    avgSessions: Number(r.avg_sessions ?? 0),
+  }));
+}
+
+export async function fetchLessonDropoff(programDayId: string, days = 30): Promise<{ minute: number; viewers: number; total: number }[]> {
+  const { data, error } = await supabase.rpc("lesson_watch_dropoff", { p_program_day_id: programDayId, p_since: sinceIso(days) });
+  if (error) throw error;
+  return ((data ?? []) as Record<string, number | string>[]).map((r) => ({
+    minute: Number(r.minute),
+    viewers: Number(r.viewers),
+    total: Number(r.total),
+  }));
+}
+
+export async function fetchLessonWatchCustomers(opts: {
+  days?: number;
+  search?: string;
+  limit?: number;
+  offset?: number;
+  productId?: string;
+}): Promise<{ rows: LessonWatchCustomer[]; total: number }> {
+  const { data, error } = await supabase.rpc("lesson_watch_customers", {
+    p_product_id: opts.productId ?? "neck-plus",
+    p_since: sinceIso(opts.days ?? 30),
+    p_search: opts.search?.trim() || null,
+    p_limit: opts.limit ?? 50,
+    p_offset: opts.offset ?? 0,
+  });
+  if (error) throw error;
+  const raw = (data ?? []) as Record<string, unknown>[];
+  return {
+    total: raw.length ? Number(raw[0].total_count) : 0,
+    rows: raw.map((r) => ({
+      userId: String(r.user_id),
+      fullName: (r.full_name as string | null) ?? null,
+      contact: (r.contact as string | null) ?? null,
+      activatedAt: String(r.activated_at),
+      calendarDay: Number(r.calendar_day),
+      lessonsAvailable: Number(r.lessons_available),
+      lessonsOpened: Number(r.lessons_opened),
+      lessonsCompleted: Number(r.lessons_completed),
+      watchedSec: Number(r.watched_sec),
+      avgPct: Number(r.avg_pct),
+      lastWatchedAt: (r.last_watched_at as string | null) ?? null,
+      perDay: (r.per_day as Record<string, LessonWatchCustomerDay>) ?? {},
+    })),
+  };
+}
+
 export async function fetchDashboardStats(): Promise<DashboardStats> {
   // Every one of these used to ignore `error`, so a failed or RLS-blocked query
   // produced `count: undefined → 0` and the admin home screen showed

@@ -22,6 +22,9 @@ export const NAV_ADMIN: NavItem[] = [
   // Meet. Ở cả hai menu vì chuyên viên có thể là admin hoặc cskh.
   { id: "appointments", label: "Lịch hẹn", icon: "calendar" },
   { id: "exercises", label: "Lộ trình", icon: "route" },
+  // day_video_watch — khách xem bài video 7 ngày đầu (Mux) được bao nhiêu,
+  // dừng ở phút nào, ai đang tụt lại (2026-12-04).
+  { id: "lesson-watch", label: "Theo dõi xem bài", icon: "play" },
   { id: "products", label: "Sản Phẩm", icon: "box" },
   // subscription_plans — nội dung các gói trả phí trên màn hình nâng cấp của
   // app (tên, giá, quyền lợi). Chỉ là nội dung: sửa ở đây không cấp quyền cho
