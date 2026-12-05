@@ -287,5 +287,8 @@ export interface ChatThread {
    * app — Zalo, or a call — and CSKH was having to leave the conversation to
    * look it up. */
   activationPhone?: string | null;
+  /** On an AI-assistant thread: how many questions the customer has asked
+   * TheraAI. Absent on support threads. */
+  aiQuestionCount?: number;
 }
 

@@ -2598,6 +2598,44 @@ export async function fetchChatThreads(): Promise<ChatThread[]> {
   }));
 }
 
+/**
+ * The customers' conversations with the AI assistant, TheraAI (owner,
+ * 2026-12-05: "chỗ 'Chưa đọc' đổi thành AI để tôi kiểm soát luôn tin nhắn của
+ * nó"). Read-only on the console: nobody on the team answers in these
+ * threads, so there is nothing unread, and the assistant's replies sit on the
+ * team's side of the conversation. Same shape as the human list, from the
+ * `ai_chat_thread_overview` view (202612051000).
+ */
+export async function fetchAIChatThreads(): Promise<ChatThread[]> {
+  const { data, error } = await supabase
+    .from("ai_chat_thread_overview")
+    .select("id, user_id, full_name, email, avatar_url, language, country, last_message_at, last_body, last_sender_type, last_attachment_path, last_deleted_at, user_message_count, activation_phone")
+    .order("last_message_at", { ascending: false });
+  if (error) throw error;
+
+  return (data ?? []).map((t) => ({
+    id: t.id,
+    userId: t.user_id,
+    user: t.full_name || t.email || "Người dùng",
+    avatarUrl: t.avatar_url ?? null,
+    language: (t.language as ChatThread["language"]) ?? "vi",
+    country: (t.country as ChatThread["country"]) ?? null,
+    unread: false,
+    unreadCount: 0,
+    time: new Date(t.last_message_at).toLocaleString("vi-VN"),
+    lastMessageAt: t.last_message_at,
+    lastBody: t.last_body ?? "",
+    lastFrom: t.last_sender_type === "user" ? "user" : "admin",
+    lastAttachmentKind: attachmentKindOf(t.last_attachment_path),
+    lastDeleted: !!t.last_deleted_at,
+    planCode: null,
+    planName: null,
+    planRank: null,
+    activationPhone: t.activation_phone ?? null,
+    aiQuestionCount: t.user_message_count ?? 0,
+  }));
+}
+
 /** The conversation itself — only ever for the thread being read. */
 export async function fetchThreadMessages(threadId: string): Promise<ChatMessage[]> {
   const [{ data: messages, error: mErr }, { data: reactions, error: rErr }] = await Promise.all([
@@ -2622,7 +2660,9 @@ export async function fetchThreadMessages(threadId: string): Promise<ChatMessage
 
   return (messages ?? []).map((m) => ({
     id: m.id,
-    from: m.sender_type === "specialist" ? "admin" : "user",
+    // TheraAI's replies ('ai') sit on the team's side, like a specialist's:
+    // in an AI thread they are what the console is there to read.
+    from: m.sender_type === "specialist" || m.sender_type === "ai" ? "admin" : "user",
     text: m.body,
     time: new Date(m.created_at).toLocaleString("vi-VN"),
     createdAt: m.created_at,

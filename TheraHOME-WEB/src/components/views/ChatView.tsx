@@ -9,7 +9,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import { supabase } from "@/lib/supabase";
-import { deleteSpecialistMessage, editSpecialistMessage, fetchChatThreads, fetchThreadMessages, markThreadMessagesRead, searchChatThreadIds, sendSpecialistMessage, toggleSpecialistReaction, uploadSpecialistChatImage } from "@/lib/db";
+import { deleteSpecialistMessage, editSpecialistMessage, fetchAIChatThreads, fetchChatThreads, fetchThreadMessages, markThreadMessagesRead, searchChatThreadIds, sendSpecialistMessage, toggleSpecialistReaction, uploadSpecialistChatImage } from "@/lib/db";
 import type { ChatMessage, ChatThread } from "@/lib/adminMockData";
 import { Avatar, inputStyle } from "@/components/ui/primitives";
 
@@ -131,11 +131,17 @@ import { pushToast } from "@/components/ui/Toast";
  * last message's text, marked as yours when you sent it, and described in
  * words when it has no text of its own — a photo-only reply used to leave the
  * row blank, which reads as "nothing happened" when something did. */
+/** A placeholder id for a bubble drawn before the server has the message. */
+function sendingId(): string {
+  return `sending-${Date.now()}`;
+}
+
 function threadPreview(t: ChatThread): string {
   const body = t.lastDeleted
     ? "Tin nhắn đã được xoá"
     : t.lastBody || (t.lastAttachmentKind === "video" ? "[Video]" : t.lastAttachmentKind === "image" ? "[Hình ảnh]" : "");
-  return t.lastFrom === "admin" ? `Bạn: ${body}` : body;
+  if (t.lastFrom !== "admin") return body;
+  return t.aiQuestionCount !== undefined ? `TheraAI: ${body}` : `Bạn: ${body}`;
 }
 
 const menuItemStyle: CSSProperties = {
@@ -215,7 +221,17 @@ export function ChatView() {
    * arrival from a re-read of the same messages. */
   const lastLoadedRef = useRef<{ threadId: string; count: number } | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | "unread">("all");
+  // "AI" replaced "Chưa đọc" (owner, 2026-12-05): the customers'
+  // conversations with TheraAI, read-only, so the owner can watch what the
+  // assistant tells people. Unread was the least-used filter — the blue dots
+  // and the tab title already show it.
+  const [filter, setFilter] = useState<"all" | "ai">("all");
+  const [aiThreads, setAiThreads] = useState<ChatThread[] | null>(null);
+  const aiMode = filter === "ai";
+  const filterRef = useRef(filter);
+  useEffect(() => {
+    filterRef.current = filter;
+  }, [filter]);
   // Market filter (2026-09-06): `country` already rides along on every
   // thread, so a specialist who handles one market can work just that inbox
   // instead of scanning the badges. Threads whose customer never confirmed a
@@ -258,7 +274,17 @@ export function ChatView() {
       .catch(() => pushToast("Không thể tải tin nhắn"));
   }
 
+  function reloadAI() {
+    fetchAIChatThreads()
+      .then((ts) => {
+        setAiThreads(ts);
+        if (!activeIdRef.current && ts.length) setActiveId(ts[0].id);
+      })
+      .catch(() => pushToast("Không thể tải hội thoại với TheraAI"));
+  }
+
   function reload() {
+    if (filterRef.current === "ai") reloadAI();
     fetchChatThreads()
       .then((ts) => {
         setThreads(ts);
@@ -300,16 +326,16 @@ export function ChatView() {
   // question a specialist actually has, and the customer's name is the one
   // thing they do not know when they ask it.
   const needle = search.trim().toLowerCase();
-  const list = (threads ?? []).filter(
+  const source = aiMode ? aiThreads ?? [] : threads ?? [];
+  const list = source.filter(
     (t) =>
-      (filter !== "unread" || t.unread) &&
       (marketFilter === "ALL" || t.country === marketFilter) &&
       (!needle ||
         t.user.toLowerCase().includes(needle) ||
         t.lastBody.toLowerCase().includes(needle) ||
         (searchHits?.has(t.id) ?? false)),
   );
-  const active = threads?.find((t) => t.id === activeId);
+  const active = source.find((t) => t.id === activeId);
   const settled = loaded?.threadId === activeId ? loaded.items : [];
   const inFlight = sendingItems?.threadId === activeId ? sendingItems.items : [];
   const messages = inFlight.length ? [...settled, ...inFlight] : settled;
@@ -319,9 +345,9 @@ export function ChatView() {
   // that very thread left its blue dot on. Marking read clears the flag, so
   // the effect settles after one pass instead of looping.
   useEffect(() => {
-    if (!activeId || !active?.unread) return;
+    if (!activeId || !active?.unread || aiMode) return;
     markThreadMessagesRead(activeId).then(reload).catch(() => pushToast("Không thể cập nhật trạng thái đã xem"));
-  }, [activeId, active?.unread]);
+  }, [activeId, active?.unread, aiMode]);
 
   // Searching message bodies has to happen in Postgres now: the browser only
   // holds the open conversation. Debounced, and every setState sits inside
@@ -473,6 +499,23 @@ export function ChatView() {
     };
   }, [actionMessage]);
 
+  /** Switching between the support inbox and TheraAI's conversations opens
+   * the newest thread of the list being switched to. */
+  function switchFilter(next: "all" | "ai") {
+    if (next === filter) return;
+    filterRef.current = next;
+    setFilter(next);
+    const target = next === "ai" ? aiThreads : threads;
+    setActiveId(target?.[0]?.id ?? null);
+    setReplyTo(null);
+    setEditing(null);
+    setActionMessage(null);
+    setDraft("");
+    setShowEmoji(false);
+    clearAttachment();
+    if (next === "ai") reloadAI();
+  }
+
   function openThread(id: string) {
     setActiveId(id);
     setReplyTo(null);
@@ -500,7 +543,7 @@ export function ChatView() {
       setSendingItems({
         threadId,
         items: [{
-          id: `sending-${Date.now()}`,
+          id: sendingId(),
           from: "admin",
           text,
           time: "",
@@ -578,10 +621,11 @@ export function ChatView() {
     <div style={{ display: "flex", gap: 16, height: "calc(100vh - 160px)" }}>
       <div style={{ width: 300, background: "#fff", borderRadius: 16, boxShadow: "var(--shadow-card)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
         <div style={{ display: "flex", gap: 8, padding: 14, borderBottom: "1px solid var(--divider)" }}>
-          {([["all", "Tất cả"], ["unread", "Chưa đọc"]] as const).map(([k, l]) => (
+          {([["all", "Tất cả"], ["ai", "AI"]] as const).map(([k, l]) => (
             <button
               key={k}
-              onClick={() => setFilter(k)}
+              onClick={() => switchFilter(k)}
+              title={k === "ai" ? "Khách hỏi TheraAI gì, TheraAI trả lời ra sao — chỉ xem" : undefined}
               style={{
                 flex: 1,
                 border: filter === k ? "none" : "1px solid var(--border-input)",
@@ -627,7 +671,7 @@ export function ChatView() {
         <div style={{ flex: 1, overflowY: "auto" }}>
           {list.length === 0 ? (
             <div style={{ padding: "28px 16px", textAlign: "center", color: "var(--text-muted)", fontSize: 12.5 }}>
-              Không có cuộc trò chuyện nào khớp bộ lọc.
+              {aiMode && !aiThreads ? "Đang tải..." : "Không có cuộc trò chuyện nào khớp bộ lọc."}
             </div>
           ) : null}
           {list.map((t) => (
@@ -672,6 +716,11 @@ export function ChatView() {
             <Avatar name={active.user} color={active.avatarColor} src={active.avatarUrl} size={36} />
             <div style={{ fontWeight: 700, fontSize: 14.5, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
               {active.user}
+              {aiMode ? (
+                <span title="Hội thoại của khách với trợ lý AI" style={{ fontSize: 11.5, fontWeight: 700, padding: "2px 8px", borderRadius: 999, color: "var(--color-primary)", background: "var(--color-primary-tint-10)", whiteSpace: "nowrap" }}>
+                  TheraAI · {active.aiQuestionCount ?? 0} câu hỏi
+                </span>
+              ) : null}
               <PhoneBadge thread={active} />
               <PlanBadge thread={active} />
               <LangBadge thread={active} />
@@ -689,7 +738,7 @@ export function ChatView() {
           </div>
           {/* The clip this conversation is waiting on, and the only place the
               console can say it has been graded. */}
-          <FormReviewBanner threadId={active.id} messageCount={messages.length} />
+          {aiMode ? null : <FormReviewBanner threadId={active.id} messageCount={messages.length} />}
           <div
             ref={scrollRef}
             onScroll={(e) => {
@@ -721,7 +770,7 @@ export function ChatView() {
                 {/* pre-wrap so the line breaks Shift+Enter now produces are
                     actually shown instead of collapsing into one paragraph. */}
                 <div
-                  onContextMenu={(event) => { if (m.sending) return; event.preventDefault(); setActionMessage(m); }}
+                  onContextMenu={(event) => { if (m.sending || aiMode) return; event.preventDefault(); setActionMessage(m); }}
                   style={{
                     position: "relative",
                     background: mine ? "var(--color-primary)" : "var(--bg-card-alt)",
@@ -759,7 +808,7 @@ export function ChatView() {
                     so. This is the affordance Messenger uses: a quiet ⋯ that
                     appears on hover or keyboard focus. Right-click still
                     works for anyone who already knew. */}
-                {m.sending ? null : (
+                {m.sending || aiMode ? null : (
                 <button
                   className="chat-msg-more"
                   onClick={(event) => { event.stopPropagation(); setActionMessage(actionMessage?.id === m.id ? null : m); }}
@@ -798,7 +847,8 @@ export function ChatView() {
                   <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: m.reactions?.length ? 16 : 3, textAlign: mine ? "right" : "left" }}>
                     {m.sending ? "Đang gửi…" : clock(m.createdAt)}
                     {m.editedAt ? " · Đã chỉnh sửa" : ""}
-                    {isLatestAdmin && !m.sending ? ` · ${m.readAt ? "Đã xem" : "Đã gửi"}` : ""}
+                    {mine && aiMode && endsGroup ? " · TheraAI" : ""}
+                    {isLatestAdmin && !m.sending && !aiMode ? ` · ${m.readAt ? "Đã xem" : "Đã gửi"}` : ""}
                   </div>
                 ) : null}
               </div>
@@ -834,6 +884,11 @@ export function ChatView() {
             </div>
           ) : null}
           {showEmoji ? <div style={{ padding: "8px 16px", display: "flex", gap: 14 }}>{["😀", "😂", "🥰", "👍", "🙏", "❤️", "🎉", "💪"].map((emoji) => <button key={emoji} onClick={() => setDraft((value) => value + emoji)} style={{ border: 0, background: "none", fontSize: 22, cursor: "pointer" }}>{emoji}</button>)}</div> : null}
+          {aiMode ? (
+            <div style={{ padding: "12px 16px", borderTop: "1px solid var(--divider)", fontSize: 12.5, color: "var(--text-muted)", textAlign: "center" }}>
+              Khách đang nói chuyện với TheraAI — ở đây chỉ xem. Muốn nhắn khách, mở hội thoại của khách ở mục Tất cả.
+            </div>
+          ) : (
           <div style={{ display: "flex", alignItems: "flex-end", gap: 10, padding: 16, borderTop: "1px solid var(--divider)", position: "relative" }}>
             <input
               ref={fileInputRef}
@@ -874,6 +929,7 @@ export function ChatView() {
               <Icon name="send" size={16} color="#fff" />
             </button>
           </div>
+          )}
         </div>
       ) : null}
 
