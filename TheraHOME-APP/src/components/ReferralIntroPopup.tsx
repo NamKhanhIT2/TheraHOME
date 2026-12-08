@@ -1,9 +1,14 @@
 // The one-time introduction to "Mời bạn bè" (owner, 2026-12-02).
 //
-// Shown ONCE per install, the first time the app is opened at least a day
-// after it was installed (or a day after the account was created, so people
-// who have had the app for months see it on their first open after the
-// update). Never shown again after that, whatever the customer taps: a
+// Shown ONCE per install, and only when BOTH hold (owner, 2026-12-04: "sau
+// ngày 1 mới hiện"):
+//   - this install was first opened at least 24 hours ago, and
+//   - the customer's roadmap is past Day 1 (Day 2 or later has unlocked).
+// Only THIS install's first open counts. The account's creation date used to
+// count too, so an existing account on a fresh install (a new phone, a
+// reinstall) saw the popup on the very first screen. Somebody updating from
+// a build without this popup starts their 24 hours on the first open of the
+// update. Never shown again after that, whatever the customer taps: a
 // promotion that keeps coming back is the kind that gets the app deleted.
 //
 // Words come from WEB Admin → Nội dung ứng dụng (`referral_popup_*`), with
@@ -21,16 +26,16 @@ import { Button } from '@/components/ui/Button';
 
 const ONE_DAY_MS = 24 * 3600_000;
 
-/** Whether the introduction is due on this launch. */
-export function useReferralIntroDue(accountCreatedAt: string | null, blocked: boolean): boolean {
+/** Whether the introduction is due on this launch. `roadmapDay` is the
+ * furthest unlocked day across the customer's roadmaps (0 = none yet). */
+export function useReferralIntroDue(roadmapDay: number, blocked: boolean): boolean {
   const seen = useAppStore((s) => s.referralIntroSeen);
   const firstOpenedAt = useAppStore((s) => s.firstOpenedAt);
   const config = useAppConfig();
-  if (blocked || seen || config.isLoading) return false;
+  if (blocked || seen || config.isLoading || !firstOpenedAt) return false;
   if (config.get('referral_popup_enabled').trim().toLowerCase() === 'off') return false;
-  const starts = [firstOpenedAt, accountCreatedAt].filter(Boolean).map((iso) => new Date(iso as string).getTime());
-  if (!starts.length) return false;
-  return Date.now() - Math.min(...starts) >= ONE_DAY_MS;
+  if (roadmapDay < 2) return false;
+  return Date.now() - new Date(firstOpenedAt).getTime() >= ONE_DAY_MS;
 }
 
 export function ReferralIntroPopup({ onClose }: { onClose: () => void }) {

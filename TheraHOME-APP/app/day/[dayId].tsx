@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import YoutubePlayer from 'react-native-youtube-iframe';
@@ -14,6 +15,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { PainScaleModal } from '@/components/PainScaleModal';
 import { LiveFormCard } from '@/components/day/LiveFormCard';
+import { MuxLessonPlayer } from '@/components/day/MuxLessonPlayer';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { BackBar } from '@/components/ui/BackBar';
 import { Icon } from '@/components/icons/Icon';
@@ -21,6 +23,20 @@ import { ExternalLinkModal } from '@/components/ExternalLinkModal';
 import { useI18n } from '@/lib/i18n';
 import { youtubePlayerLangParams } from '@/lib/youtubePlayerLang';
 import { IAP_ENABLED } from '@/lib/features';
+
+/** Back from a day. Opened from a link while the app was closed, the day is
+ * the only screen in the stack and `router.back()` does nothing — the back
+ * button looked dead (found on a real iPhone, 2026-12-04). */
+function leaveDay() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/roadmap');
+}
+
+/** 125 → "2:05". */
+function formatClock(totalSec: number): string {
+  const sec = Math.max(0, Math.floor(totalSec));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+}
 
 export default function DayDetailScreen() {
   const theme = useTheme();
@@ -30,12 +46,26 @@ export default function DayDetailScreen() {
   const userId = session?.user.id;
   const markWatched = useMarkDayWatched();
   const [videoError, setVideoError] = useState(false);
+  // A Mux stream that will not play sends the day back to its YouTube link
+  // rather than to an error: every day that has a Mux id still has one.
+  const [muxError, setMuxError] = useState(false);
   // YoutubePlayer mounts its own WebView and paints it black for several
   // seconds before the iframe paints. The fallback branch below is already
   // gone by then (videoWidth > 0), so without this the screen just shows a
   // black rectangle with no sign that anything is loading.
   const [videoReady, setVideoReady] = useState(false);
   const [videoWidth, setVideoWidth] = useState(0);
+  // Phone sideways with the Mux lesson started: the video takes the whole
+  // screen (src/components/day/MuxLessonPlayer.tsx). Done with styles only —
+  // nothing above the player may mount or unmount, or the player restarts.
+  const [videoFill, setVideoFill] = useState(false);
+  // Mux lessons: seconds watched so far and seconds the day needs (5 min).
+  const [lessonProgress, setLessonProgress] = useState<{ watched: number; required: number } | null>(null);
+  const windowSize = useWindowDimensions();
+  const scrollRef = useRef<ScrollView>(null);
+  useEffect(() => {
+    if (videoFill) scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [videoFill]);
   // Mounting the player's WebView is the single most expensive thing this
   // screen does, and it used to happen on the first onLayout — i.e. while the
   // push animation was still running, which cost a ~150ms frame and made
@@ -174,7 +204,7 @@ export default function DayDetailScreen() {
   if (programsQuery.isPending || daysQuery.isPending) {
     return (
       <ScreenContainer tone="glass">
-        <BackBar tone="glass" onBack={() => router.back()} title={`${t('day')} ${dayId}`} />
+        <BackBar tone="glass" onBack={leaveDay} title={`${t('day')} ${dayId}`} />
         <View style={styles.loadingBox}>
           <ActivityIndicator color={homeGlassColors.tick} />
         </View>
@@ -188,7 +218,7 @@ export default function DayDetailScreen() {
     const loadFailed = programsQuery.isError || daysQuery.isError;
     return (
       <ScreenContainer tone="glass">
-        <BackBar tone="glass" onBack={() => router.back()} title={`${t('day')} ${dayId}`} />
+        <BackBar tone="glass" onBack={leaveDay} title={`${t('day')} ${dayId}`} />
         <View style={styles.loadingBox}>
           <Text style={[theme.type.bodyStrong, { color: homeGlassColors.text, textAlign: 'center' }]}>
             {loadFailed ? t('homeLoadErrorTitle') : t('noToolsTitle')}
@@ -231,6 +261,10 @@ export default function DayDetailScreen() {
   // Admin can name this per day/market; fall back to the translated default.
   const supportToolsLabel = d.supportToolsLabel || t('supportTools');
   const videoId = youtubeVideoId(videoUrl);
+  // Days with a Mux id play on the native player (src/components/day/
+  // MuxLessonPlayer.tsx), which also records how much was watched. The rest
+  // — and any build older than this one — keep the YouTube embed below.
+  const muxPlaybackId = muxError ? '' : d.muxPlaybackId;
 
   // Marks the day watched the first time the user actually starts the video
   // (in-frame play, the "Xem trên Youtube" button, or the error-fallback
@@ -242,45 +276,85 @@ export default function DayDetailScreen() {
       { userProgramId: program.userProgramId, programDayId: d.programDayId },
       {
         onError: () => Alert.alert(t('errGeneric'), t('tryAgainBody')),
-        onSuccess: (newly) => {
-          if (!newly || !d || !program) return;
-          const totalDays = progress.totalDays || program.product.totalDays;
-          const completedProgram = d.id >= totalDays;
-          const milestone = d.id === 7 || d.id === 14;
-          if (!completedProgram && !milestone) return;
-          Alert.alert(
-            t('achievementTitle'),
-            completedProgram ? t('achievementBodyProgram') : t('achievementBodyDays', { days: d.id }),
-            [
-              { text: t('later'), style: 'cancel' },
-              {
-                text: t('share'),
-                onPress: () => router.push({
-                  pathname: '/community/create',
-                  params: completedProgram ? { achievement: 'program' } : { achievement: 'streak', milestone: String(d.id) },
-                }),
-              },
-            ],
-          );
-        },
+        onSuccess: (newly) => celebrateIfMilestone(newly),
       },
     );
   }
 
+  // A Mux lesson is marked done by the server once 5 minutes of it have
+  // been watched (record_day_video_watch, 2026-12-04) — the player reports
+  // it here. Refresh what shows the day's status, then celebrate as before.
+  function lessonDone(newly: boolean) {
+    if (!program) return;
+    queryClient.invalidateQueries({ queryKey: ['user_program_days', program.userProgramId] });
+    queryClient.invalidateQueries({ queryKey: ['catalog_program_days'] });
+    queryClient.invalidateQueries({ queryKey: ['user_programs'] });
+    celebrateIfMilestone(newly);
+  }
+
+  function celebrateIfMilestone(newly: boolean) {
+    if (!newly || !d || !program) return;
+    const totalDays = progress.totalDays || program.product.totalDays;
+    const completedProgram = d.id >= totalDays;
+    const milestone = d.id === 7 || d.id === 14;
+    if (!completedProgram && !milestone) return;
+    Alert.alert(
+      t('achievementTitle'),
+      completedProgram ? t('achievementBodyProgram') : t('achievementBodyDays', { days: d.id }),
+      [
+        { text: t('later'), style: 'cancel' },
+        {
+          text: t('share'),
+          onPress: () => router.push({
+            pathname: '/community/create',
+            params: completedProgram ? { achievement: 'program' } : { achievement: 'streak', milestone: String(d.id) },
+          }),
+        },
+      ],
+    );
+  }
+
   return (
-    <ScreenContainer tone="glass">
-      <BackBar tone="glass" onBack={() => router.back()} title={`${t('day')} ${d.id}`} />
-      <ScrollView contentContainerStyle={styles.body}>
-        <Text style={[theme.type.caption, { color: homeGlassColors.textMuted, marginBottom: 16 }]}>{d.phase}</Text>
+    <ScreenContainer tone="glass" stableColumn fullBleed={videoFill} edges={videoFill ? [] : undefined}>
+      <StatusBar hidden={videoFill} />
+      <View style={videoFill ? styles.hidden : undefined}>
+        <BackBar tone="glass" onBack={leaveDay} title={`${t('day')} ${d.id}`} />
+      </View>
+      <ScrollView ref={scrollRef} scrollEnabled={!videoFill} contentContainerStyle={[styles.body, videoFill && styles.bodyFill]}>
+        <Text style={[theme.type.caption, { color: homeGlassColors.textMuted, marginBottom: 16 }, videoFill && styles.hidden]}>{d.phase}</Text>
 
         <View
-          onLayout={(event) => setVideoWidth(event.nativeEvent.layout.width)}
+          onLayout={(event) => {
+            if (!videoFill) setVideoWidth(event.nativeEvent.layout.width);
+          }}
           style={[
             styles.videoBox,
             { backgroundColor: homeGlassColors.surfaceRaised, borderColor: homeGlassColors.hairline, borderRadius: theme.radius.lg },
+            // aspectRatio must be REPLACED, not unset: `undefined` leaves the
+            // 16:9 in force and the box came out 782pt wide on a 956pt screen.
+            videoFill && [
+              styles.videoBoxFill,
+              { width: windowSize.width, height: windowSize.height, aspectRatio: windowSize.width / windowSize.height },
+            ],
           ]}
         >
-          {videoId && !videoError && videoWidth > 0 && transitionDone ? (
+          {muxPlaybackId && videoWidth > 0 && transitionDone ? (
+            <MuxLessonPlayer
+              key={muxPlaybackId}
+              playbackId={muxPlaybackId}
+              userProgramId={program?.userProgramId}
+              programDayId={d.programDayId}
+              // The App Review account still completes on play: review must
+              // never meet a gate (memory: review account is unrestricted).
+              onStarted={() => {
+                if (isReviewAccount) recordWatch();
+              }}
+              onProgress={(watched, required) => setLessonProgress({ watched, required })}
+              onDone={lessonDone}
+              onError={() => setMuxError(true)}
+              onFillChange={setVideoFill}
+            />
+          ) : videoId && !videoError && videoWidth > 0 && transitionDone ? (
             <>
             <YoutubePlayer
               key={videoId}
@@ -356,11 +430,38 @@ export default function DayDetailScreen() {
             <View style={[styles.completionHint, { backgroundColor: homeGlassColors.surfaceRaised, borderColor: homeGlassColors.hairline }]}> 
               <View style={styles.completionHintTitle}>
                 <Icon name="play" size={19} color={homeGlassColors.tick} />
-                <Text style={[theme.type.bodyStrong, { color: homeGlassColors.tick }]}>{t('watchToCompleteTitle')}</Text>
+                <Text style={[theme.type.bodyStrong, { color: homeGlassColors.tick }]}>
+                  {muxPlaybackId && !isReviewAccount ? t('watchMinutesToCompleteTitle') : t('watchToCompleteTitle')}
+                </Text>
               </View>
-              <Text style={[theme.type.caption, { color: homeGlassColors.textMuted }]}> 
-                {t('watchToCompleteHint')}
-              </Text>
+              {muxPlaybackId && !isReviewAccount ? (
+                // Mux lessons: done after 5 minutes actually watched. Show how
+                // far they are, so "I pressed play but it's not done" never
+                // reads as a bug.
+                <>
+                  <Text style={[theme.type.caption, { color: homeGlassColors.textMuted }]}>
+                    {t('watchMinutesToCompleteHint', {
+                      watched: formatClock(Math.min(lessonProgress?.watched ?? 0, lessonProgress?.required ?? 300)),
+                      required: formatClock(lessonProgress?.required ?? 300),
+                    })}
+                  </Text>
+                  <View style={[styles.watchBar, { backgroundColor: homeGlassColors.hairline }]}>
+                    <View
+                      style={[
+                        styles.watchBarFill,
+                        {
+                          backgroundColor: homeGlassColors.tick,
+                          width: `${Math.min(100, Math.round((100 * (lessonProgress?.watched ?? 0)) / (lessonProgress?.required || 300)))}%`,
+                        },
+                      ]}
+                    />
+                  </View>
+                </>
+              ) : (
+                <Text style={[theme.type.caption, { color: homeGlassColors.textMuted }]}> 
+                  {t('watchToCompleteHint')}
+                </Text>
+              )}
             </View>
           ) : null}
           {d.status === 'done' ? (
@@ -431,6 +532,20 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     paddingBottom: 40,
   },
+  bodyFill: {
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+  },
+  hidden: {
+    display: 'none',
+  },
+  videoBoxFill: {
+    borderWidth: 0,
+    borderRadius: 0,
+    marginBottom: 0,
+    backgroundColor: '#000',
+  },
   loadingBox: {
     flex: 1,
     alignItems: 'center',
@@ -495,6 +610,16 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 6,
     borderRadius: 14,
+  },
+  watchBar: {
+    height: 4,
+    borderRadius: 2,
+    overflow: 'hidden',
+    marginTop: 4,
+  },
+  watchBarFill: {
+    height: '100%',
+    borderRadius: 2,
   },
   completionHintTitle: {
     flexDirection: 'row',

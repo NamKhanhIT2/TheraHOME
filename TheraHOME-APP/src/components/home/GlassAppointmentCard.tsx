@@ -6,6 +6,7 @@ import { useI18n } from '@/lib/i18n';
 import { Icon } from '@/components/icons/Icon';
 import {
   TOPICS,
+  callOpensAt,
   appointmentErrorKey,
   fetchJoinUrl,
   formatClock,
@@ -14,6 +15,7 @@ import {
   roomIsOpen,
   useMyAppointments,
 } from '@/hooks/useAppointments';
+import { useVisitCall } from '@/hooks/useVisitCall';
 import { GlassCard } from './GlassCard';
 import { FadeGroup, Reveal } from './ScrollFade';
 import { NeumorphicSurface } from './NeumorphicSurface';
@@ -24,18 +26,19 @@ import { heroFont } from './glass';
  * thấy cái gì liên quan đến đặt lịch").
  *
  * Two states and nothing in between. With a visit booked it shows when, and
- * once the room is open the button joins straight from here. Without one it
- * offers the booking screen. While the list is still loading it renders
+ * once the room is open the button ("Gọi video") starts the in-app video call
+ * straight from here. Without one it offers the booking screen. While the list is still loading it renders
  * nothing (rule 10 in docs/home-ui-rules.md); it sits below the fold, so the
  * moment it appears is never seen.
  *
  * One `my_appointments` call per Home mount, cached for a minute. No polling:
- * the 30s tick below only re-reads the clock, so "Vào phòng" lights up on time.
+ * the 30s tick below only re-reads the clock, so "Gọi video" lights up on time.
  */
 export function GlassAppointmentCard({ userId }: { userId: string | undefined }) {
   const theme = useTheme();
   const { t, language } = useI18n();
   const { data: appointments } = useMyAppointments(userId);
+  const visitCall = useVisitCall();
   const [now, setNow] = useState(() => Date.now());
   const [joining, setJoining] = useState(false);
 
@@ -54,13 +57,20 @@ export function GlassAppointmentCard({ userId }: { userId: string | undefined })
 
   const open = next ? roomIsOpen(next, now) : false;
 
+  // The video call inside the app; the Meet room only on a build that cannot
+  // place one. The Meet fallback for a call that will not connect lives on
+  // the visits screen, one tap away, rather than crowding this card.
   async function join() {
     if (!next) return;
+    if (visitCall.supported) {
+      visitCall.call();
+      return;
+    }
     setJoining(true);
     try {
       await Linking.openURL(await fetchJoinUrl(next.id));
     } catch (error) {
-      Alert.alert(t('apptJoin'), t(appointmentErrorKey(error)));
+      Alert.alert(t('apptMeetTitle'), t(appointmentErrorKey(error)));
     } finally {
       setJoining(false);
     }
@@ -103,19 +113,19 @@ export function GlassAppointmentCard({ userId }: { userId: string | undefined })
               </Text>
             )}
           </View>
-          {!next || open ? (
-            <Pressable
-              accessibilityRole="button"
-              disabled={joining}
-              onPress={next ? join : () => router.push('/appointments/book')}
-              style={({ pressed }) => [styles.action, { backgroundColor: homeGlassColors.surfaceAction }, (pressed || joining) && { opacity: 0.7 }]}
-            >
-              <NeumorphicSurface radius={999} />
-              <Text style={[theme.type.caption, { color: homeGlassColors.text, ...heroFont('600') }]}>
-                {next ? t('apptJoin') : t('apptBookNew')}
-              </Text>
-            </Pressable>
-          ) : null}
+          {/* Shown from the moment a visit is booked (owner, 2026-12-06); before
+              the visit opens, a tap says when it does instead of ringing. */}
+          <Pressable
+            accessibilityRole="button"
+            disabled={joining || visitCall.pending}
+            onPress={next ? (open ? join : () => visitCall.notOpenYet(callOpensAt(next))) : () => router.push('/appointments/book')}
+            style={({ pressed }) => [styles.action, { backgroundColor: homeGlassColors.surfaceAction }, (pressed || joining || visitCall.pending) && { opacity: 0.7 }]}
+          >
+            <NeumorphicSurface radius={999} />
+            <Text style={[theme.type.caption, { color: homeGlassColors.text, ...heroFont('600') }]}>
+              {next ? t('apptJoin') : t('apptBookNew')}
+            </Text>
+          </Pressable>
         </Reveal>
       </GlassCard>
     </FadeGroup>

@@ -27,6 +27,9 @@ working on its area** instead of guessing:
 - `docs/manual-setup.md` — external dashboard steps still pending (Apple
   IAP, Google/Apple sign-in, `GROQ_API_KEY`, Shopify webhook). Read when a
   credentialed integration "doesn't work".
+- `docs/ota-updates.md` — OTA updates (expo-updates): how a JS fix is
+  published, the version = runtime rule, and what Apple/Google allow an
+  update to change. Read before publishing an update or bumping the version.
 - `docs/roadmap.md` — phase roadmap (all 7 phases done) + remaining
   external items and key decisions already made.
 

@@ -8,7 +8,6 @@ import {
   getSystemRingingCalls, isAndroidCallKeep, isCallDismissed, isCallKeepSupported,
   listenToCallKeep, promptForPhoneAccount, setupCallKeep, wasAnsweredHere,
 } from '@/lib/callkeep';
-import { CUSTOMER_CALLS_ENABLED } from '@/lib/features';
 import { getCallSession, setSessionMicOn } from '@/lib/callSession';
 import { useAnswerCall, useEndCall, CALL_IS_OVER, RING_TIMEOUT_MS, type CallStatus } from '@/hooks/useCalls';
 import { registerCallBackgroundTask } from '@/lib/callBackgroundTask';
@@ -23,8 +22,12 @@ import { registerVoipPush } from '@/lib/voipPush';
  *                  a profile. Used ONLY to decide whether this is a reasonable
  *                  moment to ask Android for the calling-account permission,
  *                  which must not land on top of the intake questions.
+ * @param takesCalls This account is one of the two that answer customers'
+ *                  visit calls (`call_answerer_ids`). Only they are asked, at
+ *                  sign-in, to switch on Android's calling account — the
+ *                  thing that lets a LOCKED Android phone draw a call screen.
  */
-export function useCallKeepBridge(enabled: boolean, settledIn = true) {
+export function useCallKeepBridge(enabled: boolean, settledIn = true, takesCalls = false) {
   const answer = useAnswerCall();
   const end = useEndCall();
   const actions = useRef({ enabled, settledIn, answer: answer.mutateAsync, end: end.mutateAsync });
@@ -104,9 +107,11 @@ export function useCallKeepBridge(enabled: boolean, settledIn = true) {
     // Registering Android's calling account asks for CALL_PHONE —
     // "Allow TheraHOME to make and manage phone calls?" — and CallKeep raises
     // it the instant this bridge arms, which is seconds after sign-in, before
-    // the person has seen a single screen of the app. While calls are not
-    // released to customers that prompt buys nothing: nobody can place or
-    // receive one. It costs plenty, though. It is the most alarming
+    // the person has seen a single screen of the app. A CUSTOMER places calls
+    // (only during a booked visit, since 2026-12-06), and placing one needs
+    // no calling account, so for them that prompt buys nothing at sign-in.
+    // It costs plenty, though. The two admins who TAKE the calls are the
+    // exception: their phones must ring while locked, so they are asked. It is the most alarming
     // permission a wellness app can ask for, and it is the same telephony
     // permission that made Play infer a SIM requirement and hide the app from
     // 4,452 devices (plugins/withAndroidOptionalHardware.js has the numbers).
@@ -118,7 +123,7 @@ export function useCallKeepBridge(enabled: boolean, settledIn = true) {
     // which is what a phone without the account gets anyway.
     //
     // iOS is untouched: CallKit's setup asks for nothing.
-    const deferAndroidCallSetup = isAndroidCallKeep() && !CUSTOMER_CALLS_ENABLED;
+    const deferAndroidCallSetup = isAndroidCallKeep() && !takesCalls;
     void (async () => {
       if (!deferAndroidCallSetup) {
         await setupCallKeep();
@@ -156,5 +161,5 @@ export function useCallKeepBridge(enabled: boolean, settledIn = true) {
       unsubscribe();
       stopVoip();
     };
-  }, [enabled]);
+  }, [enabled, takesCalls]);
 }

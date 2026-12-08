@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -11,11 +11,11 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { homeGlassColors, useTheme } from '@/theme';
+import { homeGlassColors, storeColors, useTheme } from '@/theme';
 import { Icon } from '@/components/icons/Icon';
 import { ScalePressable } from '@/components/motion/ScalePressable';
 import { useI18n } from '@/lib/i18n';
-import { formatStorePrice, storePrice } from '@/lib/storePricing';
+import { formatStorePrice, itemPrice } from '@/lib/storePricing';
 import { usePlaceStoreOrder, type StoreItemRow } from '@/hooks/useStore';
 import type { StoreMarket } from '@/hooks/useMarket';
 import { modalSheet } from '@/lib/tablet';
@@ -47,6 +47,14 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const placeOrder = usePlaceStoreOrder();
+  // What the sheet SHOWS: the product, and after it goes null, the last one
+  // it was — for the fade-out. Reading `product` there made a closing sheet
+  // flash "Ưu đãi 0% đã được áp dụng" and an empty name for the length of
+  // the fade (seen on the iPhone, 2026-12-08). `product` itself still decides
+  // whether the sheet is open and what an order is placed for.
+  const lastShown = useRef<StoreItemRow | null>(null);
+  if (product) lastShown.current = product;
+  const shown = product ?? lastShown.current;
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
@@ -63,7 +71,9 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
   const queryClient = useQueryClient();
   const referral = useMyReferral(product && market === 'VN' ? userId : undefined);
   const categories = useStoreCategories();
-  const isDevice = !!product && (categories.data ?? []).some((c) => c.isPrimary && c.items.some((i) => i.id === product.id));
+  // By the catalog item it is sold as: a Quà Tết product lives in a category
+  // of its own, but the server's voucher rule reads the catalog item.
+  const isDevice = !!product && (categories.data ?? []).some((c) => c.isPrimary && c.items.some((i) => i.id === product.baseItemId));
   const voucherAmount = market === 'VN' ? nextOrderVoucher(referral.data, isDevice) : 0;
 
   useEffect(() => {
@@ -82,13 +92,13 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
   }, [initialName, initialPhone, product?.id]);
 
   const price = useMemo(
-    () => product ? storePrice(product.priceText, market, product.discountPercent) : null,
-    [market, product],
+    () => shown ? itemPrice(shown, market) : null,
+    [market, shown],
   );
-  const discountedText = price ? formatStorePrice(price.discounted, market) : product?.priceText ?? '';
+  const discountedText = price ? formatStorePrice(price.discounted, market) : shown?.priceText ?? '';
   const totalText = price
     ? formatStorePrice(Math.max(0, price.discounted * quantity - voucherAmount), market)
-    : product?.priceText ?? '';
+    : shown?.priceText ?? '';
 
   const submit = async () => {
     if (!product || placeOrder.isPending) return;
@@ -107,7 +117,8 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
     setValidationError(null);
     try {
       const result = await placeOrder.mutateAsync({
-        storeItemId: product.id,
+        storeItemId: product.baseItemId,
+        campaignId: product.campaignId ?? undefined,
         customerName: cleanName,
         phone: cleanPhone,
         address: cleanAddress,
@@ -120,6 +131,9 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
       void queryClient.invalidateQueries({ queryKey: referralKey(userId) });
     } catch {
       setValidationError(t('storeOrderFailed'));
+      // The likeliest reason a Quà Tết order is refused is that the campaign
+      // has just ended: fetch the store again so the product disappears.
+      if (product.campaignId) void queryClient.invalidateQueries({ queryKey: ['store_catalog'] });
     }
   };
 
@@ -173,7 +187,9 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
                   <View style={styles.sheetHeaderCopy}>
                     <Text style={[styles.sheetTitle, { color: homeGlassColors.text }]}>{t('storeOrderTitle')}</Text>
                     <Text style={[styles.sheetSubtitle, { color: homeGlassColors.textMuted }]}>
-                      {t('storeOrderSubtitle', { percent: product?.discountPercent ?? 0 })}
+                      {price?.campaignLabel
+                        ? t('storeOrderSubtitleSale', { label: price.campaignLabel })
+                        : t('storeOrderSubtitle', { percent: price?.percent ?? shown?.discountPercent ?? 0 })}
                     </Text>
                   </View>
                   <ScalePressable accessibilityLabel={t('close')} onPress={onClose} style={styles.closeButton}>
@@ -192,15 +208,26 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
                       <Icon name="shopping-bag" size={21} color={homeGlassColors.accent} />
                     </View>
                     <View style={styles.summaryCopy}>
-                      <Text numberOfLines={2} style={[styles.summaryName, { color: homeGlassColors.text }]}>{product?.name}</Text>
+                      <Text numberOfLines={2} style={[styles.summaryName, { color: homeGlassColors.text }]}>{shown?.name}</Text>
                       <View style={styles.summaryPriceRow}>
-                        <Text style={[styles.summaryOldPrice, { color: homeGlassColors.textFaint }]}>{product?.priceText}</Text>
+                        <Text style={[styles.summaryOldPrice, { color: homeGlassColors.textFaint }]}>{shown?.priceText}</Text>
                         <Text style={[styles.summaryNewPrice, { color: homeGlassColors.accent }]}>{discountedText}</Text>
                       </View>
                     </View>
-                    <View style={[styles.discountPill, { backgroundColor: theme.colors.successTint }]}>
-                      <Text style={[styles.discountPillText, { color: theme.colors.success }]}>-{product?.discountPercent}%</Text>
-                    </View>
+                    {/* The campaign's tag on a Quà Tết product, the member
+                        percentage on a catalog item — one or the other. */}
+                    {price?.campaignLabel ? (
+                      <View style={[styles.discountPill, styles.campaignPill, { backgroundColor: storeColors.campaignRed }]}>
+                        <Icon name="gift" size={12} color={storeColors.actionText} strokeWidth={2.4} />
+                        <Text style={[styles.discountPillText, { color: storeColors.actionText }]} numberOfLines={1}>
+                          {price.campaignLabel}
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={[styles.discountPill, { backgroundColor: theme.colors.successTint }]}>
+                        <Text style={[styles.discountPillText, { color: theme.colors.success }]}>-{price?.percent ?? shown?.discountPercent}%</Text>
+                      </View>
+                    )}
                   </View>
 
                   {/* Said up front, not only in the totals at the bottom: a
@@ -302,12 +329,21 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
                     <Text style={[styles.totalsTitle, { color: homeGlassColors.text }]}>{t('storeOrderSummary')}</Text>
                     <View style={styles.totalRow}>
                       <Text style={[styles.totalLabel, { color: homeGlassColors.textMuted }]}>{t('storeListPrice')}</Text>
-                      <Text style={[styles.totalValue, { color: homeGlassColors.textSoft }]}>{product?.priceText}</Text>
+                      <Text style={[styles.totalValue, { color: homeGlassColors.textSoft }]}>{shown?.priceText}</Text>
                     </View>
-                    <View style={styles.totalRow}>
-                      <Text style={[styles.totalLabel, { color: theme.colors.success }]}>{t('storeAppDiscount')}</Text>
-                      <Text style={[styles.totalValue, { color: theme.colors.success }]}>-{product?.discountPercent}%</Text>
-                    </View>
+                    {/* A Quà Tết product has a price of its own, said as a
+                        price; a catalog item has the member percentage. */}
+                    {price?.campaignLabel ? (
+                      <View style={styles.totalRow}>
+                        <Text style={[styles.totalLabel, { color: theme.colors.success }]}>{price.campaignLabel}</Text>
+                        <Text style={[styles.totalValue, { color: theme.colors.success }]}>{discountedText}</Text>
+                      </View>
+                    ) : (
+                      <View style={styles.totalRow}>
+                        <Text style={[styles.totalLabel, { color: theme.colors.success }]}>{t('storeAppDiscount')}</Text>
+                        <Text style={[styles.totalValue, { color: theme.colors.success }]}>-{price?.percent ?? shown?.discountPercent}%</Text>
+                      </View>
+                    )}
                     {voucherAmount > 0 && price ? (
                       <View style={styles.totalRow}>
                         <Text style={[styles.totalLabel, { color: theme.colors.success }]}>{t('storeReferralVoucher')}</Text>
@@ -383,6 +419,7 @@ const styles = StyleSheet.create({
   summaryOldPrice: { fontSize: 12, textDecorationLine: 'line-through' },
   summaryNewPrice: { fontSize: 15, fontWeight: '700' },
   discountPill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 5 },
+  campaignPill: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   discountPillText: { fontSize: 12, fontWeight: '800' },
   fieldGroup: { marginBottom: 14 },
   fieldLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 7 },

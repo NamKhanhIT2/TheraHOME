@@ -84,13 +84,15 @@ Deno.serve(async (request) => {
     // Staff ids are needed twice for a call addressed to the support LINE —
     // once to decide whether this user may cancel it, once to decide whose
     // phones to unring — so they are loaded here, before either.
+    // Since 2026-12-06 "staff" here means the two admin accounts only
+    // (`call_answerer_ids`): they are the specialists who take visit calls.
     let staffIds: string[] = [];
     if (!call.callee_id) {
-      const { data: staff, error: staffError } = await admin.rpc("staff_user_ids");
+      const { data: staff, error: staffError } = await admin.rpc("call_answerer_ids");
       if (staffError) return json({ error: "staff_lookup_failed", detail: staffError.message }, 500);
       staffIds = (staff ?? [])
         .map((row: unknown) => (
-          typeof row === "string" ? row : (row as { staff_user_ids?: string })?.staff_user_ids
+          typeof row === "string" ? row : (row as { call_answerer_ids?: string })?.call_answerer_ids
         ))
         .filter((id: unknown): id is string => typeof id === "string" && !!id);
     }

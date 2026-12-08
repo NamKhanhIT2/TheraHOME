@@ -25,6 +25,8 @@ import { useSession } from '@/hooks/useSession';
 import { useIsStaff } from '@/hooks/useWebRoles';
 import { AvatarImg } from '@/components/AvatarImg';
 import { Icon } from '@/components/icons/Icon';
+import { SpecialistAvatar } from '@/components/call/SpecialistAvatar';
+import { useVisitCall } from '@/hooks/useVisitCall';
 import { hapticConfirm } from '@/lib/haptics';
 import { CallVideo, useCallVideoTracks } from '@/components/call/CallVideo';
 import { CallPip } from '@/components/call/CallPip';
@@ -38,6 +40,7 @@ import {
   toggleSessionMic,
   toggleSessionSpeaker,
   useCallSession,
+  closeCallSession,
 } from '@/lib/callSession';
 import {
   CALL_IS_OVER,
@@ -125,16 +128,24 @@ export default function CallScreen() {
   // the same treatment as one that is over, rather than leaving a dead screen
   // with an End button that can never work.
   const unreadable = callQuery.isSuccess && !call;
+  // A customer's call nobody picked up — no answer, declined, line busy —
+  // stays on screen with "Gọi lại" and "Đóng", the way Messenger ends an
+  // unanswered call (owner, 2026-12-06: "logic luồng lạch như messenger").
+  // It used to close itself after 1.6 s, too fast to read why, with no way
+  // to try again but to find the button somewhere else.
+  const unansweredByMe = serverOver && isCaller && !isStaff && !call?.answeredAt;
+  const closeScreen = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    // Cold start straight onto this screen from a notification tap: nothing
+    // to go back to, so land each role where they would have come from.
+    else router.replace(isStaff ? '/chat/admin-conversations' : '/chat/human');
+  }, [isStaff]);
   useEffect(() => {
-    if (!isOver && !unreadable) return;
-    const timer = setTimeout(() => {
-      if (router.canGoBack()) router.back();
-      // Cold start straight onto this screen from a notification tap: nothing
-      // to go back to, so land each role where they would have come from.
-      else router.replace(isStaff ? '/chat/admin-conversations' : '/chat/human');
-    }, CLOSE_DELAY_MS);
+    if ((!isOver && !unreadable) || unansweredByMe) return;
+    const timer = setTimeout(closeScreen, CLOSE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [isOver, unreadable, isStaff]);
+  }, [isOver, unreadable, unansweredByMe, closeScreen]);
+  const visitCall = useVisitCall(call?.threadId ?? null, { replace: true });
 
   // --------------------------------------------------------------- actions
   // Leaves the screen WITHOUT touching the call; <OngoingCallBar> takes over
@@ -246,8 +257,8 @@ export default function CallScreen() {
 
   // ----------------------------------------------------------------- copy
   const peerName = peerIsSupport
-    ? 'TheraHOME CSKH'
-    : (peerProfile.data?.fullName ?? (isStaff ? t('callCustomer') : 'TheraHOME CSKH'));
+    ? t('callSpecialistName')
+    : (peerProfile.data?.fullName ?? (isStaff ? t('callCustomer') : t('callSpecialistName')));
 
   const statusLine = useMemo(() => {
     if (media === 'ending') return session?.failureReason ? t('callKeepFailed') : t('callEnded');
@@ -307,9 +318,7 @@ export default function CallScreen() {
             // black — the frame still belongs to them.
             <View style={[styles.fill, styles.peerStage]}>
               {peerIsSupport ? (
-                <View style={[styles.brandAvatar, { backgroundColor: 'rgba(255,255,255,0.12)' }]}>
-                  <Icon name="headphones" size={44} color="#fff" />
-                </View>
+                <SpecialistAvatar size={104} />
               ) : (
                 <AvatarImg size={104} uri={peerProfile.data?.avatarUrl} />
               )}
@@ -358,9 +367,7 @@ export default function CallScreen() {
       ) : (
         <View style={styles.identity}>
           {peerIsSupport ? (
-            <View style={[styles.brandAvatar, { backgroundColor: theme.colors.primaryTint10 }]}>
-              <Icon name="headphones" size={44} color={theme.colors.primary} />
-            </View>
+            <SpecialistAvatar size={104} />
           ) : (
             <AvatarImg size={104} uri={peerProfile.data?.avatarUrl} />
           )}
@@ -426,10 +433,10 @@ export default function CallScreen() {
             <ToggleButton icon={cameraOn ? 'video' : 'video-off'} label={cameraOn ? t('callCameraOff') : t('callCameraOn')}
               active={!cameraOn} onPress={() => { keepControls(); toggleSessionCamera(); }} disabled={!controlsLive || session?.cameraPending} onDark={videoStage} />
             {cameraOn ? (
-              <ToggleButton icon="switch-camera" label="Đổi camera" active={false}
+              <ToggleButton icon="switch-camera" label={t('callFlipCamera')} active={false}
                 onPress={() => { keepControls(); flipSessionCamera(); }} disabled={!controlsLive || session?.cameraPending} onDark={videoStage} />
             ) : null}
-            <ToggleButton icon="volume-2" label="Loa ngoài" active={speakerOn}
+            <ToggleButton icon="volume-2" label={t('callSpeaker')} active={speakerOn}
               onPress={() => { keepControls(); toggleSessionSpeaker(); }} disabled={!controlsLive || session?.speakerPending} onDark={videoStage} />
           </View>
         ) : null}
@@ -440,16 +447,23 @@ export default function CallScreen() {
           </Text>
         ) : null}
         {callQuery.isError && !call ? (
-          <RoundButton color={theme.colors.primary} icon="refresh-cw" label="Thử lại" onPress={() => { void callQuery.refetch(); }} />
+          <RoundButton color={theme.colors.primary} icon="refresh-cw" label={t('retry')} onPress={() => { void callQuery.refetch(); }} />
         ) : null}
         {showAnswerButtons && !isOver ? (
           <View style={styles.answerRow}>
-            <RoundButton color={theme.colors.error} icon="phone-off" label="Từ chối"
+            <RoundButton color={theme.colors.error} icon="phone-off" label={t('callDecline')}
               disabled={answerCall.isPending}
               onPress={() => { hapticConfirm(); void terminate('declined', 'declined'); }} />
-            <RoundButton color={theme.colors.success} icon={isVideo ? 'video' : 'phone'} label="Trả lời"
+            <RoundButton color={theme.colors.success} icon={isVideo ? 'video' : 'phone'} label={t('callAnswer')}
               disabled={answerCall.isPending}
               onPress={() => { hapticConfirm(); if (callId) answerCall.mutate(callId, { onError: () => Alert.alert(t('callAnswerFailed'), t('callAnswerRetryBody')) }); }} />
+          </View>
+        ) : unansweredByMe ? (
+          <View style={styles.answerRow}>
+            <RoundButton color={theme.colors.textMuted} icon="x" label={t('close')} onPress={closeScreen} />
+            <RoundButton color={theme.colors.success} icon="video" label={t('callAgain')}
+              disabled={visitCall.pending}
+              onPress={() => { void closeCallSession(callId).then(visitCall.call); }} />
           </View>
         ) : isOver || unreadable ? null : (
           <RoundButton color={theme.colors.error} icon="phone-off"

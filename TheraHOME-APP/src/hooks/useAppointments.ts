@@ -1,10 +1,17 @@
 // Đặt lịch gặp chuyên viên — the app side.
 //
-// The customer books a time a specialist has opened; at that time both meet
-// in the specialist's Google Meet room, which the phone opens in Safari / the
-// Meet app. Nothing about the visit itself runs through the app — no LiveKit,
-// no ringing — which is the point: it costs nothing and depends on nothing we
-// run (owner, 2026-11-12).
+// The customer books a time a specialist has opened. At that time they "Gọi
+// video" from the app (LiveKit, src/hooks/useVisitCall.ts) and the specialist
+// answers on their phone. That has been the primary way in since 2026-12-06
+// (owner: "gọi video trong app là chính, link gg meet chỉ dự phòng"); the
+// specialist's Google Meet room, which is how visits ran from 2026-11-12,
+// is kept as the fallback for when the call will not connect.
+//
+// Both ways in open in the same window — ten minutes before the visit until
+// five after — and both close for good once a call for the visit has been
+// answered and lasted a minute: the server marks the visit 'completed', so
+// it moves to "Lịch sử" on its own. See
+// supabase/migrations/202612061000_video_call_is_the_appointment_room.sql.
 //
 // Everything goes through RPCs (see
 // supabase/migrations/202611121400_appointments_with_a_specialist.sql):
@@ -14,7 +21,7 @@
 // Cost discipline (see the egress notes in docs/feature-notes.md): no
 // realtime channel and no polling. Lists load when a screen that shows them
 // mounts or regains focus, and that is all.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -58,8 +65,9 @@ export const TOPICS: { id: AppointmentTopic; labelKey: TranslationKey; icon: str
   { id: 'other', labelKey: 'apptTopicOther', icon: 'message-circle' },
 ];
 
-/** The room opens ten minutes before and stays open until five after the
- * visit ends — mirrored from `appointment_join_url`, which is the real gate.
+/** The room — the in-app video call and the Meet fallback alike — opens ten
+ * minutes before and stays open until five after the visit ends. Mirrored
+ * from `appointment_join_url` and `live_appointment_for`, the real gates.
  * Short on purpose: every customer shares one Meet room, so a longer tail let
  * the previous customer knock in the middle of the next visit. */
 export const ROOM_OPENS_BEFORE_MS = 10 * 60_000;
@@ -71,6 +79,52 @@ export function roomIsOpen(appointment: Appointment, now: number): boolean {
   const start = new Date(appointment.startsAt).getTime();
   const end = new Date(appointment.endsAt).getTime();
   return now >= start - ROOM_OPENS_BEFORE_MS && now <= end + ROOM_CLOSES_AFTER_MS;
+}
+
+/**
+ * The customer's next visit, for the chat header's video button.
+ *
+ * The button shows from the moment a visit is booked (owner, 2026-12-06:
+ * "ngay khi đặt lịch thì icon nút gọi video phải hiện rồi") until the visit
+ * is over or its call has happened — `isUpcoming` covers both, since a call
+ * that happened marks the visit 'completed'. It only CALLS while the room is
+ * open; before that a tap says when it opens (`opensAt`).
+ *
+ * Reads the same cached `my_appointments` list as the visits screen (no
+ * extra request while it is fresh) and re-reads the clock every 30 s, only
+ * while a visit is still ahead, so the button opens and goes on time without
+ * asking the server anything.
+ *
+ * App Review bypasses every gate, so a review account always has a working
+ * button; `start_call` lets it through without a visit.
+ */
+export function useLiveVisit(userId: string | undefined, isReviewAccount: boolean): {
+  visible: boolean;
+  open: boolean;
+  /** When the call opens, for a visit not open yet; null otherwise. */
+  opensAt: string | null;
+} {
+  const { data } = useMyAppointments(userId);
+  const [now, setNow] = useState(() => Date.now());
+  const next = (data ?? [])
+    .filter((a) => isUpcoming(a, now))
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
+  const nextId = next?.id;
+  useEffect(() => {
+    if (!nextId) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, [nextId]);
+  if (isReviewAccount) return { visible: true, open: true, opensAt: null };
+  if (!next) return { visible: false, open: false, opensAt: null };
+  const open = roomIsOpen(next, now);
+  return { visible: true, open, opensAt: open ? null : callOpensAt(next) };
+}
+
+/** The moment the visit's call (and Meet room) opens. */
+export function callOpensAt(appointment: Appointment): string {
+  return new Date(new Date(appointment.startsAt).getTime() - ROOM_OPENS_BEFORE_MS).toISOString();
 }
 
 /** Booked and not yet over — what "Sắp tới" lists. */

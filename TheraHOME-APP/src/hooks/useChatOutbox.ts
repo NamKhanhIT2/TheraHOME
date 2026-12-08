@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { create } from 'zustand';
-import { requestAIReply, sendChatMessageRequest, type ChatKind, type ChatMessageRow, type SendChatMessageInput } from '@/hooks/useChat';
+import { requestAIReply, sendChatMessageRequest, type AIReply, type ChatKind, type ChatMessageRow, type SendChatMessageInput } from '@/hooks/useChat';
 import { useChatConnected } from '@/lib/chatConnection';
 
 /**
@@ -27,6 +27,21 @@ export interface ChatOutboxEntry {
   /** Automatic retries spent on reconnect. Capped so a message failing for a
    * reason the network cannot fix does not retry forever in the background. */
   autoAttempts: number;
+  /** AI thread: the question was spoken, so its answer is read aloud. */
+  viaVoice?: boolean;
+}
+
+/** AI thread only: what the screen does with an answer beyond showing it. */
+export interface ChatOutboxAIOptions {
+  /** Sent as `client.actions` — the in-app actions this build can run. */
+  actionsVersion?: number;
+  /**
+   * Called once per answer. `screenGone` is true when the screen that asked
+   * has unmounted in the meantime (the outbox outlives it on purpose), so the
+   * handler can still write down what was asked without speaking or
+   * navigating under a customer who has moved on.
+   */
+  onReply?: (reply: AIReply, info: { viaVoice: boolean; screenGone: boolean }) => void;
 }
 
 const MAX_AUTO_ATTEMPTS = 2;
@@ -74,8 +89,41 @@ export function useChatOutbox(
   userId: string | undefined,
   kind: ChatKind,
   senderType: 'user' | 'specialist' = 'user',
+  ai?: ChatOutboxAIOptions,
 ) {
   const queryClient = useQueryClient();
+  // A ref, so a new handler each render does not rebuild `run` — and so a
+  // send still in flight when the screen unmounts reports to the last one.
+  const aiOptions = useRef(ai);
+  aiOptions.current = ai;
+  const screenGone = useRef(false);
+  useEffect(() => {
+    screenGone.current = false;
+    return () => {
+      screenGone.current = true;
+    };
+  }, []);
+
+  const askAI = useCallback(
+    async (viaVoice: boolean) => {
+      if (!threadId) return;
+      const options = aiOptions.current;
+      const client = options?.actionsVersion || viaVoice ? { actions: options?.actionsVersion ?? 0, voice: viaVoice } : undefined;
+      const reply = await requestAIReply(threadId, client);
+      await queryClient.invalidateQueries({ queryKey: ['chat_messages', threadId] });
+      // A `chat-ai-reply` deployed before 2026-12-04 does not send the text
+      // back. The list has just been refetched and is newest-first, so the
+      // answer is its first assistant row — enough to read it aloud.
+      if (reply.reply === null) {
+        const cached = queryClient.getQueryData<{ pages: { messages: ChatMessageRow[] }[] }>(['chat_messages', threadId]);
+        const newest = cached?.pages[0]?.messages.find((message) => !message.deletedAt);
+        if (newest?.senderType === 'ai' && newest.body) reply.reply = newest.body;
+      }
+      aiOptions.current?.onReply?.(reply, { viaVoice, screenGone: screenGone.current });
+    },
+    [threadId, queryClient],
+  );
+
   const entries = useChatOutboxStore((state) => state.entries);
   const add = useChatOutboxStore((state) => state.add);
   const patch = useChatOutboxStore((state) => state.patch);
@@ -111,8 +159,7 @@ export function useChatOutbox(
       setAiFailed(false);
       setAiReplying(true);
       try {
-        await requestAIReply(threadId);
-        await queryClient.invalidateQueries({ queryKey: ['chat_messages', threadId] });
+        await askAI(entry.viaVoice === true);
       } catch {
         // The question is saved either way — this only means no answer came
         // back, which is its own retry, not a resend.
@@ -121,7 +168,7 @@ export function useChatOutbox(
         setAiReplying(false);
       }
     },
-    [threadId, userId, kind, senderType, patch, remove, queryClient],
+    [threadId, userId, kind, senderType, patch, remove, queryClient, askAI],
   );
 
   const retryAIReply = useCallback(async () => {
@@ -129,17 +176,18 @@ export function useChatOutbox(
     setAiFailed(false);
     setAiReplying(true);
     try {
-      await requestAIReply(threadId);
-      await queryClient.invalidateQueries({ queryKey: ['chat_messages', threadId] });
+      // A retry is a tap, whatever the first attempt was: nothing is read
+      // aloud that the customer did not just ask for by voice.
+      await askAI(false);
     } catch {
       setAiFailed(true);
     } finally {
       setAiReplying(false);
     }
-  }, [threadId, queryClient]);
+  }, [threadId, askAI]);
 
   const send = useCallback(
-    (input: SendChatMessageInput) => {
+    (input: SendChatMessageInput, options?: { viaVoice?: boolean }) => {
       if (!threadId || !userId) return;
       sequence += 1;
       const entry: ChatOutboxEntry = {
@@ -150,6 +198,7 @@ export function useChatOutbox(
         status: 'sending',
         createdAt: new Date().toISOString(),
         autoAttempts: 0,
+        ...(options?.viaVoice ? { viaVoice: true } : {}),
       };
       add(entry);
       void run(entry);

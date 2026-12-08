@@ -16,7 +16,7 @@ import { useMarket } from '@/hooks/useMarket';
 import { useSession } from '@/hooks/useSession';
 import { useProfile } from '@/hooks/useProfile';
 import { logEvent } from '@/lib/appEvents';
-import { formatStorePrice, storePrice } from '@/lib/storePricing';
+import { formatStorePrice, itemPrice } from '@/lib/storePricing';
 
 /** The device this funnel sells: the market's TheraNECK+ item, or failing
  * that the first item of the main category. */
@@ -44,7 +44,7 @@ export function TrialOffer({ from, compact }: { from: string; compact?: boolean 
   const [ordering, setOrdering] = useState<StoreItemRow | null>(null);
 
   if (!device) return null;
-  const price = storePrice(device.priceText, market, device.discountPercent);
+  const price = itemPrice(device, market);
 
   return (
     <View

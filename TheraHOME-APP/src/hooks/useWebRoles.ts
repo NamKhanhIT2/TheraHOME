@@ -20,6 +20,14 @@ export function useWebRoles(userId: string | undefined) {
   });
 }
 
+/** One of the two accounts that take customers' video calls — the admin
+ * `web_access_contacts` rows (owner, 2026-12-06). Mirrors the server's
+ * `call_answerer_ids`, which is what actually decides; a CSKH-only account
+ * is staff for chat but never rings for a call. */
+export function useIsCallAnswerer(userId: string | undefined): boolean {
+  return (useWebRoles(userId).data ?? []).includes('admin');
+}
+
 export function useIsStaff(userId: string | undefined): boolean {
   const roles = useWebRoles(userId).data ?? [];
   return roles.includes('admin') || roles.includes('cskh');

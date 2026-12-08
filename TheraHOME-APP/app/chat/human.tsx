@@ -18,8 +18,9 @@ import { ReactionAsset } from '@/components/ReactionAsset';
 import { ChatMessageBubble } from '@/components/chat/ChatMessageBubble';
 import { ChatComposer, type ChatComposerHandle } from '@/components/chat/ChatComposer';
 import { ChatOfflineBanner } from '@/components/chat/ChatOfflineBanner';
-import { CUSTOMER_CALLS_ENABLED } from '@/lib/features';
 import { CallButton } from '@/components/chat/CallButton';
+import { useLiveVisit } from '@/hooks/useAppointments';
+import { useProfile } from '@/hooks/useProfile';
 import { resetChatChannelStatus } from '@/lib/chatConnection';
 import { hapticConfirm, hapticPressHold } from '@/lib/haptics';
 import { CHAT_FOLLOW_NEW_MESSAGES } from '@/lib/chatListProps';
@@ -53,6 +54,12 @@ function HumanChatScreen() {
   const { t } = useI18n();
   const userId = useSession().session?.user.id;
   const specialistOnline = useSpecialistPresence();
+  // The video button is there from the moment a visit is booked (owner,
+  // 2026-12-06) and goes once the visit is over or its call has happened.
+  // Before the visit opens a tap says when it does. The calendar button next
+  // to it is always there.
+  const isReviewAccount = useProfile(userId).data?.accountType === 'review';
+  const liveVisit = useLiveVisit(userId, isReviewAccount);
   const threadQuery = useChatThread('human', userId);
   const threadId = threadQuery.data;
   const messagesQuery = useChatMessages(threadId);
@@ -250,7 +257,7 @@ function HumanChatScreen() {
   return (
     <ScreenContainer tone="glass">
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
-        <View style={[styles.header, { borderBottomColor: homeGlassColors.hairline }]}><Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12} style={({ pressed }) => [styles.backBtn, pressed ? { opacity: 0.55 } : null]}><Icon name="chevron-left" size={23} color={homeGlassColors.text} strokeWidth={2.2} /></Pressable><Image source={SPECIALIST_IMAGE} style={styles.avatar} resizeMode="cover" /><View style={styles.flex}><Text style={[theme.type.bodyStrong, { color: homeGlassColors.text }]}>{t('supportTeamName')}</Text><OnlineIndicator online={specialistOnline} /></View>{CUSTOMER_CALLS_ENABLED ? <CallButton threadId={threadId} /> : null}{/* Booking a Google Meet visit (app/appointments). Shown whether or not in-app calling is on: it is a different thing, and it needs no infrastructure of ours. */}<Pressable accessibilityRole="button" accessibilityLabel={t('apptBookA11y')} onPress={() => router.push('/appointments')} hitSlop={10} style={({ pressed }) => [styles.bookBtn, { backgroundColor: homeGlassColors.surfaceRaised }, pressed ? { opacity: 0.55 } : null]}><Icon name="calendar" size={20} color={homeGlassColors.text} strokeWidth={2} /></Pressable></View>
+        <View style={[styles.header, { borderBottomColor: homeGlassColors.hairline }]}><Pressable accessibilityRole="button" onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))} hitSlop={12} style={({ pressed }) => [styles.backBtn, pressed ? { opacity: 0.55 } : null]}><Icon name="chevron-left" size={23} color={homeGlassColors.text} strokeWidth={2.2} /></Pressable><Image source={SPECIALIST_IMAGE} style={styles.avatar} resizeMode="cover" /><View style={styles.flex}><Text style={[theme.type.bodyStrong, { color: homeGlassColors.text }]}>{t('supportTeamName')}</Text><OnlineIndicator online={specialistOnline} /></View>{liveVisit.visible ? <CallButton threadId={threadId} opensAt={liveVisit.opensAt} /> : null}{/* Booking a visit with a specialist (app/appointments). Always shown: it is how a customer gets the video button above in the first place. */}<Pressable accessibilityRole="button" accessibilityLabel={t('apptBookA11y')} onPress={() => router.push('/appointments')} hitSlop={10} style={({ pressed }) => [styles.bookBtn, { backgroundColor: homeGlassColors.surfaceRaised }, pressed ? { opacity: 0.55 } : null]}><Icon name="calendar" size={20} color={homeGlassColors.text} strokeWidth={2} /></Pressable></View>
         <ChatOfflineBanner />
         {threadQuery.isPending || messagesQuery.isPending ? <View style={styles.loading}><ActivityIndicator color={homeGlassColors.tick} /></View> : <FlatList ref={listRef} inverted data={items} keyExtractor={(item) => item.id} renderItem={renderMessage} contentContainerStyle={styles.body} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" maintainVisibleContentPosition={CHAT_FOLLOW_NEW_MESSAGES} onTouchStart={() => composerRef.current?.closeEmojis()} onScrollBeginDrag={() => composerRef.current?.closeEmojis()} onEndReached={() => { if (messagesQuery.hasNextPage && !messagesQuery.isFetchingNextPage) void messagesQuery.fetchNextPage(); }} onEndReachedThreshold={0.2} ListHeaderComponent={<View style={styles.listBottomSpacer} />} ListFooterComponent={messagesQuery.isFetchingNextPage ? <ActivityIndicator color={homeGlassColors.tick} /> : null} ListEmptyComponent={<Text style={{ color: homeGlassColors.textFaint, textAlign: 'center' }}>{t('chatEmptyHint')}</Text>} />}
         <ChatComposer

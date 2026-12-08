@@ -3,7 +3,18 @@
     "name": "TheraHOME",
     "slug": "therahome-mobile-app",
     "scheme": "therahome",
-    "version": "1.0.5",
+    "version": "1.0.7",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/cfa99e0f-0190-4b68-8079-a9644a70403c",
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      },
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -11,7 +22,7 @@
       "supportsTablet": true,
       "requireFullScreen": true,
       "bundleIdentifier": "ai.therahome",
-      "buildNumber": "56",
+      "buildNumber": "58",
       "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
@@ -20,11 +31,11 @@
           "en",
           "ms"
         ],
-        "NSMicrophoneUsageDescription": "TheraHOME cần quyền micro để bạn gọi thoại cho nhân viên chăm sóc khách hàng.",
+        "NSMicrophoneUsageDescription": "TheraHOME cần quyền micro để bạn gọi video với chuyên viên TheraHOME trong buổi hẹn và để nói câu hỏi với Trợ lý AI.",
         "UIBackgroundModes": [
           "audio"
         ],
-        "NSCameraUsageDescription": "TheraHOME cần quyền camera để bạn gọi video với nhân viên chăm sóc khách hàng, và để chấm động tác tập của bạn ngay trên máy — hình ảnh không được tải lên hay lưu lại."
+        "NSCameraUsageDescription": "TheraHOME cần quyền camera để bạn gọi video với chuyên viên TheraHOME trong buổi hẹn, và để chấm động tác tập của bạn ngay trên máy — hình ảnh không được tải lên hay lưu lại."
       },
       "config": {
         "usesNonExemptEncryption": false
@@ -67,8 +78,8 @@
         "expo-image-picker",
         {
           "photosPermission": "TheraHOME cần quyền truy cập thư viện ảnh để bạn thêm ảnh vào bài viết.",
-          "cameraPermission": "TheraHOME cần quyền camera để bạn gọi video với nhân viên chăm sóc khách hàng, và để chấm động tác tập của bạn ngay trên máy — hình ảnh không được tải lên hay lưu lại.",
-          "microphonePermission": "TheraHOME cần quyền micro để bạn gọi thoại cho nhân viên chăm sóc khách hàng."
+          "cameraPermission": "TheraHOME cần quyền camera để bạn gọi video với chuyên viên TheraHOME trong buổi hẹn, và để chấm động tác tập của bạn ngay trên máy — hình ảnh không được tải lên hay lưu lại.",
+          "microphonePermission": "TheraHOME cần quyền micro để bạn gọi video với chuyên viên TheraHOME trong buổi hẹn và để nói câu hỏi với Trợ lý AI."
         }
       ],
       [
@@ -122,7 +133,18 @@
           "background": false
         }
       ],
-      "./plugins/withIosDevelopmentTeam"
+      "./plugins/withIosDevelopmentTeam",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "TheraHOME cần quyền micro để bạn gọi video với chuyên viên TheraHOME trong buổi hẹn và để nói câu hỏi với Trợ lý AI.",
+          "speechRecognitionPermission": "TheraHOME dùng nhận dạng giọng nói để chuyển lời bạn nói thành chữ gửi cho Trợ lý AI. Âm thanh được Apple xử lý và có thể được gửi tới máy chủ của Apple.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.tts"
+          ]
+        }
+      ]
     ],
     "extra": {
       "router": {},

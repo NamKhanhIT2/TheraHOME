@@ -33,6 +33,7 @@ import { PhaseFooter } from '@/components/roadmap/PhaseFooter';
 import { RoadmapCalendar } from '@/components/roadmap/RoadmapCalendar';
 import { TodayCard } from '@/components/roadmap/TodayCard';
 import { SurveyPromptModal } from '@/components/roadmap/SurveyPromptModal';
+import { CampaignOfferOnce } from '@/components/store/CampaignOfferOnce';
 import { Icon } from '@/components/icons/Icon';
 import { Button } from '@/components/ui/Button';
 import { IAP_ENABLED } from '@/lib/features';
@@ -668,6 +669,12 @@ export default function RoadmapScreen() {
           submitting={requestDayGate.isSubmitting}
         />
       ) : null}
+      {/* Quà Tết, once, from roadmap Day 3 — never over the two prompts
+          above, which are the roadmap's own business. */}
+      <CampaignOfferOnce
+        day={Math.max(0, ...activatedPrograms.map((p) => p.currentDay))}
+        blocked={requestDayGate.pendingDay !== null || showSurveyPrompt}
+      />
       {showSurveyPrompt && dueSurveyPhase ? (
         <SurveyPromptModal
           phaseName={dueSurveyPhase.name}

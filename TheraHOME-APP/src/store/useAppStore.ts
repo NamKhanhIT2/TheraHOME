@@ -80,6 +80,7 @@ interface AppState {
   // simply no longer read.
   aiConsentV2Accepted: boolean;
   acceptAiConsent: () => void;
+
   /** The customer ticked "Không hiển thị lại" on the upgrade prompt. */
   upgradePromptMuted: boolean;
   muteUpgradePrompt: () => void;
@@ -90,12 +91,19 @@ interface AppState {
   updateNagDismissedAt: string | null;
   dismissUpdateNag: (version: string) => void;
   /** When this install first opened the signed-in app (ISO), and whether the
-   * "Mời bạn bè" introduction popup has been shown. Shown ONCE, a day after
-   * install (src/components/ReferralIntroPopup.tsx), then never again. */
+   * "Mời bạn bè" introduction popup has been shown. Shown ONCE, 24 h after
+   * this install first opened and past roadmap Day 1
+   * (src/components/ReferralIntroPopup.tsx), then never again. */
   firstOpenedAt: string | null;
   markFirstOpened: () => void;
   referralIntroSeen: boolean;
   markReferralIntroSeen: () => void;
+  /** `<user id>:<store_campaigns.id>` for every campaign popup the Roadmap
+   * tab has already shown to that account on this phone. That one is shown
+   * ONCE per account per campaign (owner, 2026-12-08); the Store tab's copy
+   * of it is not limited. */
+  campaignPopupsSeen: string[];
+  markCampaignPopupSeen: (key: string) => void;
   // True from confirming a password-reset code until the new password is
   // saved. verifyOtp('recovery') creates a live session, which would
   // otherwise drop the user straight into the app — this keeps the
@@ -203,6 +211,9 @@ export const useAppStore = create<AppState>()(
       markFirstOpened: () => set((s) => (s.firstOpenedAt ? {} : { firstOpenedAt: new Date().toISOString() })),
       referralIntroSeen: false,
       markReferralIntroSeen: () => set({ referralIntroSeen: true }),
+      campaignPopupsSeen: [],
+      markCampaignPopupSeen: (key) =>
+        set((s) => (s.campaignPopupsSeen.includes(key) ? {} : { campaignPopupsSeen: [...s.campaignPopupsSeen, key] })),
       recoveringPassword: false,
       setRecoveringPassword: (value) => set({ recoveringPassword: value }),
     }),
@@ -226,6 +237,7 @@ export const useAppStore = create<AppState>()(
         updateNagDismissedAt: s.updateNagDismissedAt,
         firstOpenedAt: s.firstOpenedAt,
         referralIntroSeen: s.referralIntroSeen,
+        campaignPopupsSeen: s.campaignPopupsSeen,
       }),
       // Re-checks the device locale against the *persisted* state once
       // rehydration actually completes (not at module-load time, before

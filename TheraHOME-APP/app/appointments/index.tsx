@@ -1,10 +1,11 @@
 // Lịch hẹn với chuyên viên — the customer's visits, upcoming first.
 //
-// An upcoming visit carries the two things that matter on the day: "Vào
-// phòng", live from ten minutes before (it opens the specialist's Google
-// Meet room), and "Huỷ lịch" until two hours before. Everything else is
-// history. See src/hooks/useAppointments.ts for why the room is a Meet link
-// and not a call inside the app.
+// An upcoming visit carries what matters on the day: "Gọi video với chuyên
+// viên", live from ten minutes before (a video call inside the app), a small
+// "Vào bằng Google Meet" fallback under it for when the call will not
+// connect, and "Huỷ lịch" until two hours before. Once the visit's call has
+// happened the server marks it 'completed' and it drops into history, so
+// both ways in disappear together. See src/hooks/useAppointments.ts.
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
@@ -29,6 +30,7 @@ import {
   useMyAppointments,
   type Appointment,
 } from '@/hooks/useAppointments';
+import { useVisitCall } from '@/hooks/useVisitCall';
 
 const STATUS_KEY: Record<Appointment['status'], TranslationKey> = {
   booked: 'apptStatusBooked',
@@ -43,7 +45,7 @@ export default function AppointmentsScreen() {
   const userId = useSession().session?.user.id;
   const query = useMyAppointments(userId);
   useAppointmentReminders(query.data);
-  // The clock the "Vào phòng" button is judged by. It ticks every 20 s while
+  // The clock the "Gọi video" button is judged by. It ticks every 20 s while
   // this screen is in front, because the 15-minute reminder lands the
   // customer here before the room opens and they wait on this screen for the
   // button to light up. A local timer only — it asks the server nothing.
@@ -122,18 +124,21 @@ function UpcomingCard({ appointment, now, userId }: { appointment: Appointment; 
   const theme = useTheme();
   const { t, language } = useI18n();
   const cancel = useCancelAppointment(userId);
+  const visitCall = useVisitCall();
   const [joining, setJoining] = useState(false);
   const open = roomIsOpen(appointment, now);
   const opensAt = new Date(new Date(appointment.startsAt).getTime() - ROOM_OPENS_BEFORE_MS).toISOString();
   const minutes = Math.round((new Date(appointment.endsAt).getTime() - new Date(appointment.startsAt).getTime()) / 60_000);
 
-  async function join() {
+  /** The Google Meet fallback — or the only way in, on a build without the
+   * native call modules. */
+  async function joinMeet() {
     setJoining(true);
     try {
       const url = await fetchJoinUrl(appointment.id);
       await Linking.openURL(url);
     } catch (error) {
-      Alert.alert(t('apptJoin'), t(appointmentErrorKey(error)));
+      Alert.alert(t('apptMeetTitle'), t(appointmentErrorKey(error)));
     } finally {
       setJoining(false);
     }
@@ -175,13 +180,25 @@ function UpcomingCard({ appointment, now, userId }: { appointment: Appointment; 
       <Button
         tone="glass"
         style={{ marginTop: 14 }}
-        disabled={!open || joining}
-        loading={joining}
+        disabled={!open || joining || visitCall.pending}
+        loading={visitCall.supported ? visitCall.pending : joining}
         icon={<Icon name="video" size={18} color={homeGlassColors.text} />}
-        onPress={() => void join()}
+        onPress={visitCall.supported ? visitCall.call : () => void joinMeet()}
       >
-        {open ? t('apptJoin') : t('apptJoinOpensAt', { time: `${formatDay(opensAt, language)} ${formatClock(opensAt)}` })}
+        {open
+          ? (visitCall.supported ? t('apptCallVideo') : t('apptJoinMeet'))
+          : t('apptJoinOpensAt', { time: `${formatDay(opensAt, language)} ${formatClock(opensAt)}` })}
       </Button>
+
+      {/* The fallback, only while the room is open: before then there is
+          nothing to fall back from. */}
+      {open && visitCall.supported ? (
+        <Pressable accessibilityRole="button" onPress={() => void joinMeet()} disabled={joining} hitSlop={8} style={({ pressed }) => [styles.meetLink, pressed || joining ? { opacity: 0.55 } : null]}>
+          <Text style={[theme.type.caption, { color: homeGlassColors.link, fontFamily: theme.fontFamily.semiBold, textAlign: 'center' }]}>
+            {joining ? '…' : t('apptMeetFallback')}
+          </Text>
+        </Pressable>
+      ) : null}
 
       <Pressable accessibilityRole="button" onPress={confirmCancel} disabled={cancel.isPending} hitSlop={8} style={({ pressed }) => [styles.cancelLink, pressed ? { opacity: 0.55 } : null]}>
         <Text style={[theme.type.caption, { color: homeGlassColors.textMuted, fontFamily: theme.fontFamily.semiBold }]}>
@@ -230,5 +247,6 @@ const styles = StyleSheet.create({
   whenRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   dateChip: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
   cancelLink: { alignSelf: 'center', marginTop: 12, paddingVertical: 4 },
+  meetLink: { alignSelf: 'center', marginTop: 12, paddingVertical: 4 },
   pastRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
 });

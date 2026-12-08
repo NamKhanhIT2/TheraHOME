@@ -93,11 +93,16 @@ EDGES = [
     ("kneeR", "ankleR"),
 ]
 
-# The same white, the same proportions and the same confidence rule as the
-# app's PoseSkeleton (src/components/pose/PoseSkeleton.tsx and the
-# POSE_STYLE constants in src/lib/pose.ts). The QC render is what a human
-# approves a track on, so it must look like what the customer will see —
-# a prettier or a cruder drawing here would be reviewing the wrong thing.
+# The same bones and the same confidence rule as the app's PoseSkeleton
+# (src/components/pose/PoseSkeleton.tsx). The QC render is what a human
+# approves a track on, so it scores and hides exactly what the app does.
+#
+# The DRAWING is deliberately no longer the app's (2026-12-07). The app now
+# draws 7pt coloured joints on the customer's camera picture and nothing at
+# all on the specialist's clip; this render exists to check the track
+# AGAINST that clip, and a fat joint here would hide the very shoulder being
+# checked. So DOT_RATIO / LINE_RATIO below stay at the thin pair the app
+# used before, and POSE_STYLE in src/lib/pose.ts has moved on without them.
 WHITE = (255, 255, 255)
 HALO = (0, 0, 0)
 WEAK = (178, 164, 154)     # #9AA4B2 in BGR

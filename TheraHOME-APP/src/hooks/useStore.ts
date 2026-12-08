@@ -24,6 +24,58 @@ export interface StoreItemRow {
   externalLink: string | null;
   previewVideoUrl: string | null;
   imageUrl: string | null;
+  /** The `store_items` row this is sold as. The row's own id for every
+   * catalog item; for a campaign's item (below) the catalog item it is a
+   * campaign version of — what place-app-order is sent. */
+  baseItemId: string;
+  /** Set only on a campaign's own item: the campaign that prices it. */
+  campaignId: string | null;
+  /** That campaign's price, in whole units of the market's currency, or
+   * null. Display only — see `itemPrice` in storePricing. */
+  salePrice: number | null;
+  /** That campaign's name ("Quà Tết"). */
+  saleLabel: string | null;
+}
+
+/** The id a campaign's own item goes by in the store, the cart and the
+ * popup — never a `store_items` id, so it cannot be confused with the
+ * catalog item it is made from. */
+export function campaignProductId(campaignId: string, itemId: string): string {
+  return `${campaignId}:${itemId}`;
+}
+
+export interface StoreCampaignItem {
+  itemId: string;
+  price: number;
+  /** The short name the popup uses ("Combo máy + gối"). */
+  label: string;
+  /** A ribbon on the popup's tile for this item ("Quà trọn bộ"), or null. */
+  tag: string | null;
+}
+
+/** A fixed price on chosen products for a fixed window, and the popup that
+ * announces it — `store_campaigns` (202612081300). The window is applied in
+ * the query, so a campaign is only ever returned while it is live. */
+export interface StoreCampaign {
+  id: string;
+  priceLabel: string;
+  items: StoreCampaignItem[];
+  eyebrow: string | null;
+  title: string;
+  body: string | null;
+  note: string | null;
+  cta: string;
+  /** Null means the picture bundled with the app. */
+  imageUrl: string | null;
+  /** The campaign's items as products of their own, at the campaign's
+   * price — what the popup's "Đặt hàng" orders. NOT in the store's pager:
+   * see `campaignProducts`. */
+  products: StoreItemRow[];
+}
+
+interface StoreCatalog {
+  categories: StoreCategoryRow[];
+  campaign: StoreCampaign | null;
 }
 
 export interface StoreCategoryRow {
@@ -35,7 +87,97 @@ export interface StoreCategoryRow {
 }
 
 function storeCategoriesQueryKey(market: StoreMarket) {
-  return ['store_categories', market] as const;
+  return ['store_catalog', market] as const;
+}
+
+function campaignItems(raw: unknown): StoreCampaignItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const row = entry as Record<string, unknown>;
+    const itemId = typeof row.item_id === 'string' ? row.item_id : null;
+    const price = typeof row.price === 'number' ? row.price : Number(row.price);
+    if (!itemId || !Number.isFinite(price) || price <= 0) return [];
+    return [{
+      itemId,
+      price,
+      label: typeof row.label === 'string' ? row.label : '',
+      tag: typeof row.tag === 'string' && row.tag.trim() ? row.tag : null,
+    }];
+  });
+}
+
+/** The live campaign for a market, or null. A failure here — the table not
+ * there yet, a bad row — is "no campaign", never a broken store. */
+async function fetchStoreCampaign(market: StoreMarket): Promise<StoreCampaign | null> {
+  const now = new Date().toISOString();
+  const { data, error } = await supabase
+    .from('store_campaigns')
+    .select('id, price_label, items, popup_eyebrow, popup_title, popup_body, popup_note, popup_cta, popup_image_url')
+    .eq('market', market)
+    .lte('starts_at', now)
+    .gt('ends_at', now)
+    .order('starts_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) return null;
+  const items = campaignItems(data.items);
+  if (items.length === 0) return null;
+  return {
+    id: data.id,
+    priceLabel: data.price_label,
+    items,
+    eyebrow: data.popup_eyebrow,
+    title: data.popup_title,
+    body: data.popup_body,
+    note: data.popup_note,
+    cta: data.popup_cta,
+    imageUrl: data.popup_image_url,
+    products: [],
+  };
+}
+
+/**
+ * A campaign's items as products of their OWN: "Quà Tết · Máy TheraNECK+" at
+ * the campaign's price, built from the catalog item it is a version of (same
+ * picture, same description), so a campaign row only has to name an item and
+ * a price. An entry naming an item the catalog does not have is dropped.
+ *
+ * Kept OUT of the store's pager (owner, 2026-12-08, third pass): the pager
+ * shows the catalog as it always was, at the member price, with a "Quà Tết"
+ * tag beside the "−50%" on the items the campaign covers. These products are
+ * reached only through the campaign popup, whose "Đặt hàng" orders one —
+ * which is what sends the campaign's id with the order and makes the server
+ * charge the campaign price. "Mua ngay" on the page orders the catalog item
+ * at the member price.
+ */
+function campaignProducts(categories: StoreCategoryRow[], campaign: StoreCampaign): StoreItemRow[] {
+  const byId = new Map(categories.flatMap((category) => category.items).map((item) => [item.id, item]));
+  return campaign.items.flatMap((entry) => {
+    const base = byId.get(entry.itemId);
+    if (!base) return [];
+    return [{
+      ...base,
+      id: campaignProductId(campaign.id, base.id),
+      baseItemId: base.id,
+      campaignId: campaign.id,
+      name: `${campaign.priceLabel} · ${entry.label || base.name}`,
+      salePrice: entry.price,
+      saleLabel: campaign.priceLabel,
+    }];
+  });
+}
+
+/** Catalog and campaign in one fetch, under one key: the store, the cart,
+ * the order form and the trial offer all read prices from the same answer,
+ * so none of them can show a campaign price the others do not. */
+async function fetchStoreCatalog(market: StoreMarket): Promise<StoreCatalog> {
+  const [categories, live] = await Promise.all([fetchStoreCategories(market), fetchStoreCampaign(market)]);
+  const products = live ? campaignProducts(categories, live) : [];
+  // A campaign none of whose items the catalog has is no campaign at all:
+  // there would be nothing for its popup to offer.
+  const campaign = live && products.length > 0 ? { ...live, products } : null;
+  return { categories, campaign };
 }
 
 async function fetchStoreCategories(market: StoreMarket): Promise<StoreCategoryRow[]> {
@@ -68,6 +210,10 @@ async function fetchStoreCategories(market: StoreMarket): Promise<StoreCategoryR
           externalLink: i.external_link,
           previewVideoUrl: i.preview_url,
           imageUrl: i.image_url,
+          baseItemId: i.id,
+          campaignId: null,
+          salePrice: null,
+          saleLabel: null,
         })),
     }));
   }
@@ -101,6 +247,10 @@ async function fetchStoreCategories(market: StoreMarket): Promise<StoreCategoryR
         externalLink: i.external_link,
         previewVideoUrl: i.preview_url,
         imageUrl: null,
+        baseItemId: i.id,
+        campaignId: null,
+        salePrice: null,
+        saleLabel: null,
       })),
   }));
 }
@@ -113,15 +263,35 @@ export function useStoreCategories() {
   const market = useMarket();
   return useQuery({
     queryKey: storeCategoriesQueryKey(market),
-    queryFn: () => fetchStoreCategories(market),
+    queryFn: () => fetchStoreCatalog(market),
+    select: selectCategories,
     staleTime: 5 * 60 * 1000,
     // Catalog changes infrequently; avoid a duplicate request immediately
     // after launch/prefetch while still refreshing during a long session.
   });
 }
 
+const selectCategories = (catalog: StoreCatalog) => catalog.categories;
+const selectCampaign = (catalog: StoreCatalog) => catalog.campaign;
+
+/** The live campaign for this customer's market, from the same fetch as the
+ * catalog — no request of its own. Null while loading and when none is on. */
+export function useStoreCampaign(): StoreCampaign | null {
+  const market = useMarket();
+  const { data } = useQuery({
+    queryKey: storeCategoriesQueryKey(market),
+    queryFn: () => fetchStoreCatalog(market),
+    select: selectCampaign,
+    staleTime: 5 * 60 * 1000,
+  });
+  return data ?? null;
+}
+
 export interface PlaceStoreOrderInput {
   storeItemId: string;
+  /** Sent only for a campaign's own item; the server then charges the
+   * campaign's price, or refuses the order if the campaign has ended. */
+  campaignId?: string;
   customerName: string;
   phone: string;
   address: string;
@@ -182,9 +352,9 @@ export function usePlaceStoreOrder() {
  * `prefetchQuery` is a no-op for fresh data and react-query dedupes
  * concurrent fetches for the same key. */
 export async function prefetchStoreCategories(queryClient: QueryClient, market: StoreMarket): Promise<void> {
-  const categories = await queryClient.fetchQuery({
+  const { categories } = await queryClient.fetchQuery({
     queryKey: storeCategoriesQueryKey(market),
-    queryFn: () => fetchStoreCategories(market),
+    queryFn: () => fetchStoreCatalog(market),
   });
   const urls = categories.flatMap((category) => category.items.map((item) => item.imageUrl).filter((url): url is string => !!url));
   // Warm the same disk cache used by RemoteImage. Downloads run together so

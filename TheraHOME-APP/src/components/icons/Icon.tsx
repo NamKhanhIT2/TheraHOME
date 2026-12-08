@@ -36,6 +36,7 @@ import {
   Flame,
   Film,
   Funnel,
+  Gift,
   Globe,
   Headphones,
   Heart,
@@ -60,6 +61,7 @@ import {
   Moon,
   Pause,
   Pencil,
+  PersonStanding,
   Phone,
   PhoneOff,
   Plus,
@@ -168,6 +170,7 @@ const ICONS: Record<string, LucideIcon> = {
   'clipboard-check': ClipboardCheck,
   copy: Copy,
   crown: Crown,
+  gift: Gift,
   'rotate-ccw': RotateCcw,
   'refresh-cw': RefreshCw,
   'wifi-off': WifiOff,
@@ -207,6 +210,10 @@ const ICONS: Record<string, LucideIcon> = {
   'volume-x': VolumeX,
   zap: Zap,
   flame: Flame,
+  // The setup diagram on "Tập cùng chuyên viên": somebody standing where
+  // the camera can see them. `accessibility` was the first pick and is a
+  // wheelchair user, which says something else entirely.
+  'person-standing': PersonStanding,
 };
 
 export interface IconProps {

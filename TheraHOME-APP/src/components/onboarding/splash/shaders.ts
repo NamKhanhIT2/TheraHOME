@@ -34,7 +34,7 @@
  * without tearing — is how that library and React Bits' `Orb` draw their rims.
  */
 
-const NOISE = `
+export const NOISE = `
 float3 hash33(float3 p3) {
   p3 = fract(p3 * float3(0.1031, 0.11369, 0.13787));
   p3 += dot(p3, p3.yxz + 19.19);

@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, KeyboardAvoidingView, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { homeGlassColors, useTheme } from '@/theme';
 import { useSession } from '@/hooks/useSession';
-import { useChatThread, useChatMessages, useAISuggestedReplies, type ChatMessageRow } from '@/hooks/useChat';
+import { requestAIVoiceTurn, useChatThread, useChatMessages, useAISuggestedReplies, type ChatMessageRow } from '@/hooks/useChat';
 import { useChatOutbox } from '@/hooks/useChatOutbox';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { Icon } from '@/components/icons/Icon';
@@ -17,6 +18,10 @@ import { useAppStore } from '@/store/useAppStore';
 import { useI18n } from '@/lib/i18n';
 import { CHAT_FOLLOW_NEW_MESSAGES } from '@/lib/chatListProps';
 import { ChatMediaViewer } from '@/components/ChatMediaViewer';
+import { AI_ACTIONS_VERSION, parseAiActions, quickScreenCommand } from '@/lib/aiActions';
+import { VoiceStage } from '@/components/chat/VoiceStage';
+import { useAiActions } from '@/hooks/useAiActions';
+import { useVoiceInput, type VoiceInputProblem } from '@/lib/voice';
 
 // Localized at render — see t('aiGreeting').
 const AI_ASSISTANT_IMAGE = require('../../assets/ai-assistant.png');
@@ -36,7 +41,14 @@ export default function AIChatScreen() {
   const threadId = threadQuery.data;
   const messagesQuery = useChatMessages(threadId);
   const messages = useMemo(() => messagesQuery.data?.pages.flatMap((page) => page.messages) ?? [], [messagesQuery.data]);
-  const outbox = useChatOutbox(threadId, userId, 'ai');
+  const language = useAppStore((state) => state.language);
+  const runActions = useAiActions(userId);
+  const outbox = useChatOutbox(threadId, userId, 'ai', 'user', {
+    actionsVersion: AI_ACTIONS_VERSION,
+    onReply: (reply, info) => {
+      void runActions(parseAiActions(reply.actions), { navigate: !info.screenGone });
+    },
+  });
   const items = useMemo(() => [...outbox.rows, ...messages], [outbox.rows, messages]);
   const suggestions = useAISuggestedReplies().data ?? [];
 
@@ -51,9 +63,94 @@ export default function AIChatScreen() {
 
   useEffect(() => resetChatChannelStatus, []);
 
+  // "Chưa nghe rõ" in the header's second line for a few seconds. Not an
+  // alert: saying nothing after tapping the mic is not an error worth a
+  // dialog.
+  const [voiceHint, setVoiceHint] = useState<'voiceNotHeard' | 'voiceTurnFailed' | null>(null);
+  useEffect(() => {
+    if (!voiceHint) return;
+    const timer = setTimeout(() => setVoiceHint(null), 4000);
+    return () => clearTimeout(timer);
+  }, [voiceHint]);
+
+  function onVoiceProblem(problem: VoiceInputProblem) {
+    if (problem === 'no-speech') return setVoiceHint('voiceNotHeard');
+    if (problem === 'permission') {
+      return Alert.alert(t('voicePermissionTitle'), t('voicePermissionBody'), [
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('openSettings'), onPress: () => void Linking.openSettings() },
+      ]);
+    }
+    Alert.alert(t('voiceUnavailableTitle'), t(problem === 'unavailable' ? 'voiceUnavailable' : 'voiceFailed'));
+  }
+
+  const queryClient = useQueryClient();
+  // What was just said, while the assistant works out what to do with it
+  // (VoiceStage's second phase). Null the rest of the time.
+  const [thinking, setThinking] = useState<string | null>(null);
+  // Bumped by every spoken turn and by the stage's X, so an answer that
+  // arrives for a turn the customer has walked away from is recognised.
+  const voiceRun = useRef(0);
+  const screenGone = useRef(false);
+  useEffect(() => {
+    screenGone.current = false;
+    return () => {
+      screenGone.current = true;
+    };
+  }, []);
+
+  /**
+   * A spoken turn. Acted on as it was heard — making the customer review a
+   * transcript and press send would put the keyboard's two steps back into
+   * the one thing that is supposed to need neither.
+   *
+   * A COMMAND leaves nothing in the chat (owner, 2026-12-04): a plain "mở
+   * cộng đồng" is recognised here and opens at once; anything else goes to
+   * the assistant unstored, and the function stores it only if it turns out
+   * to be a question (see `requestAIVoiceTurn`).
+   */
+  async function onHeard(heard: string) {
+    const quick = quickScreenCommand(heard);
+    if (quick) return void runActions([quick], { navigate: true, immediate: true });
+    // The thread is still loading: keep the words rather than drop them.
+    if (!threadId) {
+      setText(heard);
+      return setVoiceHint('voiceTurnFailed');
+    }
+    const run = ++voiceRun.current;
+    setThinking(heard);
+    try {
+      const reply = await requestAIVoiceTurn(threadId, heard, AI_ACTIONS_VERSION);
+      // A question is in the thread now, whoever is still watching.
+      if (reply.stored) await queryClient.invalidateQueries({ queryKey: ['chat_messages', threadId] });
+      // The X while it was thinking withdraws the turn: nothing is carried
+      // out. Nothing is read aloud either way — a command is answered by
+      // being done, a question by its answer in the thread (owner,
+      // 2026-12-04: no reply voice). A command the app could not carry out
+      // still gets `runActions`' own alert.
+      if (run !== voiceRun.current) return;
+      void runActions(parseAiActions(reply.actions), { navigate: !screenGone.current, immediate: !reply.stored });
+    } catch {
+      if (run !== voiceRun.current || screenGone.current) return;
+      // Nothing was stored, so nothing is lost: the words go to the composer,
+      // one tap from being sent the ordinary way.
+      setText(heard);
+      setVoiceHint('voiceTurnFailed');
+    } finally {
+      if (run === voiceRun.current) setThinking(null);
+    }
+  }
+
+  const voice = useVoiceInput({
+    language,
+    onHeard: (heard) => void onHeard(heard),
+    onProblem: onVoiceProblem,
+  });
+  const voiceEnabled = voice.available && aiConsentAccepted;
+
   /** Queues and returns. The assistant may still be composing an answer to
    * the previous question — that is no reason to refuse this one. */
-  function send(value?: string) {
+  function send(value?: string, options?: { viaVoice?: boolean }) {
     const body = (value ?? text).trim();
     // A suggestion chip sends its own text and never the picked photo.
     const selected = value === undefined ? attachment : null;
@@ -64,19 +161,23 @@ export default function AIChatScreen() {
     }
     composerRef.current?.closeEmojis();
     requestAnimationFrame(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }));
-    outbox.send({
-      body,
-      ...(selected
-        ? {
-            attachmentLocalUri: selected.uri,
-            attachmentKind: 'image' as const,
-            attachmentMimeType: selected.mimeType,
-            attachmentWidth: selected.width,
-            attachmentHeight: selected.height,
-          }
-        : {}),
-    });
+    outbox.send(
+      {
+        body,
+        ...(selected
+          ? {
+              attachmentLocalUri: selected.uri,
+              attachmentKind: 'image' as const,
+              attachmentMimeType: selected.mimeType,
+              attachmentWidth: selected.width,
+              attachmentHeight: selected.height,
+            }
+          : {}),
+      },
+      { viaVoice: options?.viaVoice },
+    );
   }
+
 
   async function pickPhoto() {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -120,19 +221,26 @@ export default function AIChatScreen() {
               looked different and answered nothing when pressed. */}
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.back()}
+            onPress={() => {
+              // Opened from a link while the app was closed, the chat is the
+              // only screen in the stack and `router.back()` does nothing —
+              // the back button looked dead (owner, 2026-12-04; same trap as
+              // the day screen).
+              if (router.canGoBack()) router.back();
+              else router.replace('/home');
+            }}
             hitSlop={12}
             style={({ pressed }) => [styles.backBtn, pressed ? { opacity: 0.55 } : null]}
           >
             <Icon name="chevron-left" size={23} color={homeGlassColors.text} strokeWidth={2.2} />
           </Pressable>
           <Image source={AI_ASSISTANT_IMAGE} style={styles.avatar} resizeMode="cover" />
-          <View>
+          <View style={styles.headerText}>
             <Text style={[theme.type.bodyStrong, { color: homeGlassColors.text, fontFamily: theme.fontFamily.bold }]}>
               {t('aiAssistant')}
             </Text>
-            <Text style={[theme.type.captionSm, { color: homeGlassColors.textFaint }]}>
-              {outbox.aiReplying ? t('aiTyping') : t('aiInstantNoDoctor')}
+            <Text numberOfLines={1} style={[theme.type.captionSm, { color: homeGlassColors.textFaint }]}>
+              {voice.listening ? t('voiceListening') : outbox.aiReplying ? t('aiTyping') : voiceHint ? t(voiceHint) : t('aiInstantNoDoctor')}
             </Text>
           </View>
         </View>
@@ -235,6 +343,7 @@ export default function AIChatScreen() {
               value={text}
               onChangeValue={setText}
               onSend={() => send()}
+              voice={voiceEnabled ? { listening: voice.listening, onStart: () => void voice.start(), onStop: voice.stop } : undefined}
               placeholder={t('aiInputPlaceholder')}
               attachment={attachment ? { uri: attachment.uri, kind: 'image' } : null}
               onPickMedia={() => void pickPhoto()}
@@ -244,6 +353,19 @@ export default function AIChatScreen() {
         ) : null}
         {viewer ? <ChatMediaViewer uri={viewer} kind="image" onClose={() => setViewer(null)} /> : null}
       </KeyboardAvoidingView>
+      {voice.listening || thinking !== null ? (
+        <VoiceStage
+          phase={voice.listening ? 'listening' : 'thinking'}
+          transcript={voice.listening ? voice.transcript : thinking ?? ''}
+          level={voice.level}
+          onDone={voice.stop}
+          onCancel={() => {
+            if (voice.listening) return voice.cancel();
+            voiceRun.current += 1;
+            setThinking(null);
+          }}
+        />
+      ) : null}
     </ScreenContainer>
   );
 }
@@ -288,6 +410,10 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
+  },
+  headerText: {
+    flex: 1,
+    minWidth: 0,
   },
   loadingBox: {
     flex: 1,

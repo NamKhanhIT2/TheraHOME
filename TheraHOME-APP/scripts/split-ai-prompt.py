@@ -100,7 +100,7 @@ rules = find("# QUY TẮC CHÍNH XÁC").replace(
 assert rules != find("# QUY TẮC CHÍNH XÁC")
 
 core = "\n\n".join([
-    find("Bạn là Trợ lý AI"),
+    find("Bạn là TheraAI"),
     find("# CÁCH TRẢ LỜI"),
     find("# GIỌNG VĂN MẪU"),
     rules,

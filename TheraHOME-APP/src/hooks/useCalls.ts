@@ -121,7 +121,7 @@ export function useCall(callId: string | undefined) {
     onSync: () => queryClient.invalidateQueries({ queryKey: key }),
   });
 
-  return useQuery({
+  const query = useQuery({
     queryKey: key,
     queryFn: async (): Promise<CallRow | null> => {
       const { data, error } = await supabase.from('calls').select('*').eq('id', callId!).maybeSingle();
@@ -136,6 +136,17 @@ export function useCall(callId: string | undefined) {
     // connects, a couple of seconds late, instead of ringing forever.
     refetchInterval: (query) => (query.state.data && CALL_IS_OVER.includes(query.state.data.status) ? false : 3000),
   });
+
+  // A visit's call that ended after a real conversation marks the visit
+  // 'completed' on the server, in the same transaction. Drop the cached visit
+  // list so the video button on Home and in the chat header goes with it,
+  // instead of lingering for the list's minute of staleness.
+  const over = !!query.data && CALL_IS_OVER.includes(query.data.status);
+  useEffect(() => {
+    if (over) void queryClient.invalidateQueries({ queryKey: ['appointments'] });
+  }, [over, queryClient]);
+
+  return query;
 }
 
 /** The customer taps "Gọi". Resolves to the created row — which may come back
@@ -161,7 +172,7 @@ export function useStartCall() {
       const { data, error } = await supabase.rpc('start_call', {
         p_thread_id: input.threadId ?? undefined,
         p_callee_id: input.calleeId ?? undefined,
-        p_media: input.media ?? 'audio',
+        p_media: input.media ?? 'video',
       });
       if (error) throw error;
       const call = toCallRow(data);
@@ -409,6 +420,12 @@ export function useIncomingCall({ enabled, userId, isStaff }: {
         .neq('caller_id', userId!)
         .gte('created_at', since);
       query = isStaff ? query.or(`callee_id.is.null,callee_id.eq.${userId!}`) : query.eq('callee_id', userId!);
+      // A visit call this admin already declined keeps ringing for the OTHER
+      // admin (`end_call` only records the decline in `declined_by` while
+      // someone can still pick up — 202612061200). Without this filter the
+      // same admin's second phone, or this one after a restart, would ring
+      // again for a call they turned down.
+      if (isStaff) query = query.not('declined_by', 'cs', `{${userId!}}`);
       const { data, error } = await query
         .order('created_at', { ascending: false })
         .limit(1)
@@ -424,8 +441,7 @@ export function useIncomingCall({ enabled, userId, isStaff }: {
     enabled: armed,
     // No polling. This hook is mounted in the root layout for every signed-in
     // customer, on every screen, so a 5-second refetch was 17,280 requests a
-    // day per phone for a feature the owner has not released yet
-    // (CUSTOMER_CALLS_ENABLED is false; only a specialist can start a call).
+    // day per phone, back when only a specialist could start a call.
     // It was the second-largest source of traffic in the project, behind the
     // realtime reconnect loop that fed it — see useRealtimeSync, fixed the
     // same day. The `calls` channel above is what rings the phone, and with

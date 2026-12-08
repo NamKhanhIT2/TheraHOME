@@ -215,6 +215,27 @@ export async function sendChatMessageRequest({
   return inserted.id;
 }
 
+/** What this build can do with an answer, sent along with the request so
+ * the Edge Function only offers what the app can carry out. Omitted by every
+ * caller except the AI chat screen. */
+export interface AIReplyClient {
+  /** Action version understood (`AI_ACTIONS_VERSION`); 0 or absent = none. */
+  actions?: number;
+  /** The question was spoken, so the answer will be read aloud. */
+  voice?: boolean;
+}
+
+/** The function's response. The reply itself is also a `chat_messages` row
+ * by now; it is repeated here so it can be read aloud without waiting for
+ * the list to refetch. */
+export interface AIReply {
+  reply: string | null;
+  /** False for the fixed "limit reached" / "connection trouble" messages. */
+  answered: boolean;
+  /** Unchecked — pass through `parseAiActions`. */
+  actions: unknown;
+}
+
 /**
  * Asks the assistant to answer what is already in the thread.
  *
@@ -225,9 +246,44 @@ export async function sendChatMessageRequest({
  * thinking, and retrying a failed answer would have posted the question
  * twice.
  */
-export async function requestAIReply(threadId: string): Promise<void> {
-  const { error } = await supabase.functions.invoke('chat-ai-reply', { body: { thread_id: threadId } });
+export async function requestAIReply(threadId: string, client?: AIReplyClient): Promise<AIReply> {
+  const { data, error } = await supabase.functions.invoke<{ reply?: unknown; answered?: unknown; actions?: unknown }>('chat-ai-reply', {
+    body: { thread_id: threadId, ...(client ? { client } : {}) },
+  });
   if (error) throw error;
+  return {
+    reply: typeof data?.reply === 'string' ? data.reply : null,
+    answered: data?.answered === true,
+    actions: data?.actions ?? null,
+  };
+}
+
+/**
+ * A SPOKEN turn on the AI thread: the words go to the function, which decides
+ * what they were. A command ("mở cộng đồng", "ghi mức đau 4") comes back as
+ * actions and leaves nothing in the chat (owner, 2026-12-04); a question is
+ * stored — the customer's words and the answer — like any typed exchange.
+ * `stored` says which happened, so the caller knows whether to refetch.
+ *
+ * Unlike a typed message this is not written to the thread first, so a
+ * failure here loses nothing that was already shown: the caller hands the
+ * words back to the composer.
+ */
+export async function requestAIVoiceTurn(threadId: string, text: string, actionsVersion: number): Promise<AIReply & { stored: boolean }> {
+  const { data, error } = await supabase.functions.invoke<{ reply?: unknown; answered?: unknown; actions?: unknown; stored?: unknown }>('chat-ai-reply', {
+    body: { thread_id: threadId, text, client: { actions: actionsVersion, voice: true } },
+  });
+  if (error) throw error;
+  // A `chat-ai-reply` from before `text` (≤ v49) ignores the words and
+  // answers the old history instead; it is also the only one that sends no
+  // `stored`. Treated as a failure, so the screen hands the words back.
+  if (typeof data?.stored !== 'boolean') throw new Error('chat-ai-reply does not take spoken turns');
+  return {
+    reply: typeof data?.reply === 'string' ? data.reply : null,
+    answered: data?.answered === true,
+    actions: data?.actions ?? null,
+    stored: data.stored,
+  };
 }
 
 /** `senderType` defaults to 'user' for the existing AI/patient-side callers;

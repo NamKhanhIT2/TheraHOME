@@ -118,6 +118,43 @@ export const poseColors = {
   /** Drawn under every bone and joint, wider, so a white skeleton survives
    * a white wall and a green one survives a green mat. */
   halo: 'rgba(0, 0, 0, 0.38)',
+  /** The ring round a round thing that has no level of its own (the knob on
+   * the session arc). Heavier than `halo`: what keeps a small disc readable
+   * on a bright wall is a hard dark edge, not a soft one. */
+  ring: 'rgba(4, 10, 16, 0.78)',
+  /** The rim of a joint: its own colour, several shades down. A black rim
+   * made every joint a hard black-edged button — "rất cứng" (owner,
+   * 2026-12-07); the reference he sent rims a green joint in dark green,
+   * and it sits on a body instead of on top of it. */
+  rim: {
+    reference: 'rgba(4, 10, 16, 0.62)',
+    ok: '#0F6E2D',
+    warn: '#8F4D0E',
+    bad: '#931C20',
+    weak: 'rgba(4, 10, 16, 0.5)',
+  },
+} as const;
+
+// "Tập cùng chuyên viên" (2026-12-07 redesign) — the chrome that floats on
+// the two pictures. Not `homeGlassColors`: those are tuned for one dark
+// photograph under a scrim, and these sit on a living room nobody chose —
+// a white wall, a window, a wooden floor — so every one of them is either
+// opaque enough to carry its own text or is a shadow under it.
+export const trainColors = {
+  /** Behind the status bar, and whatever shows before either picture does. */
+  ground: '#000000',
+  /** Round buttons and pills laid on the clip and on the camera. */
+  chip: 'rgba(8, 14, 20, 0.62)',
+  chipBorder: 'rgba(255, 255, 255, 0.16)',
+  /** The bottom of the camera pane fades to this under the score. */
+  scrim: '#03080D',
+  /** Under type that sits straight on the camera picture. */
+  textShadow: 'rgba(0, 0, 0, 0.6)',
+  /** The session arc: what is left, and the two ends of what is done. */
+  arcTrack: 'rgba(255, 255, 255, 0.26)',
+  arcFrom: '#2F8FFF',
+  arcTo: '#DDF0FF',
+  knob: '#FFFFFF',
 } as const;
 
 export function painColor(value: number): string {
@@ -342,6 +379,16 @@ export const storeColors = {
   panelTrack: '#1B2630',
   panelAction: '#2F8FFF',
   panelAccent: '#5FB8F5',
+
+  /** A store campaign (Quà Tết 2027): its popup and the tag on the products
+   * it prices. The red and gold are the gift box and its ribbon in the
+   * campaign photograph, and are only ever accents on the store's own dark
+   * panel, never a surface. */
+  campaignRed: '#C62A3A',
+  campaignGold: '#F1D08A',
+  campaignScrim: 'rgba(4,8,12,0.74)',
+  /** Round chrome floating on the campaign photograph. */
+  campaignChip: 'rgba(12,19,26,0.58)',
 } as const;
 
 // Cold-launch splash ("TheraHOME Splash Screen v4" in the Claude Design

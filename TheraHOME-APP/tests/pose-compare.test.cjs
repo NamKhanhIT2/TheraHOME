@@ -172,6 +172,25 @@ test('a joint the camera cannot see is greyed, never blamed', () => {
   assert.equal(verdict.tracking, 'partial');
 });
 
+test("a joint the specialist's own clip cannot see is not the customer's to fix", () => {
+  // Every published clip is filmed from the side, so the specialist's far
+  // arm is hidden for most of it. That gap is in the TRACK. A customer who
+  // is fully in shot must not be told to step back because of it.
+  const sample = Object.fromEntries(
+    Object.entries(pose()).map(([k, [x, y]]) => [k, [x, y, k === 'wristL' || k === 'elbowL' ? 0.1 : 0.95]]),
+  );
+  const reference = { ...track(pose()), samples: Array.from({ length: 20 }, (_, i) => ({ t: i * 66, p: sample })) };
+
+  const comparator = compare.createComparator(reference, { view: 'front' });
+  let verdict;
+  for (let i = 0; i < 5; i += 1) verdict = comparator.push(points(pose()), 1920 / 1080, 200);
+
+  assert.equal(verdict.tracking, 'ok');
+  assert.equal(verdict.score, 100);
+  assert.ok(!verdict.measures.some((m) => m.id === 'elbowL'), 'an angle the clip lacks is still not scored');
+  assert.equal(verdict.edges['elbowL-wristL'], 'weak');
+});
+
 test('nobody in frame is reported as lost, not as bad form', () => {
   const comparator = compare.createComparator(track(pose()), { view: 'front' });
   const verdict = comparator.push([], 1920 / 1080, 200);

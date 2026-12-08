@@ -16,15 +16,16 @@ import { Icon } from '@/components/icons/Icon';
 import { ExpandableText } from '@/components/community/ExpandableText';
 import { OrderFormModal } from '@/components/store/OrderFormModal';
 import { StoreCartModal } from '@/components/store/StoreCartModal';
+import { StoreCampaignPopup } from '@/components/store/StoreCampaignPopup';
 import { ScalePressable } from '@/components/motion/ScalePressable';
 import { RemoteImage } from '@/components/ui/RemoteImage';
 import { useI18n } from '@/lib/i18n';
 import { useTabFocusFade } from '@/hooks/useTabFocusFade';
-import { useStoreCategories, type StoreItemRow } from '@/hooks/useStore';
+import { useStoreCampaign, useStoreCategories, type StoreItemRow } from '@/hooks/useStore';
 import { useMarket } from '@/hooks/useMarket';
 import { useSession } from '@/hooks/useSession';
 import { useProfile } from '@/hooks/useProfile';
-import { formatStorePrice, storePrice } from '@/lib/storePricing';
+import { formatStorePrice, itemPrice } from '@/lib/storePricing';
 import { useStoreCart } from '@/store/useStoreCart';
 
 const COMBO_IMAGE = require('../../assets/store/combo-theraneck.jpg');
@@ -120,6 +121,17 @@ export default function StoreScreen() {
 
   const storeQuery = useStoreCategories();
   const { data: categories, isPending } = storeQuery;
+  const campaign = useStoreCampaign();
+  // The campaign popup opens on EVERY entry to this tab while a campaign is
+  // live, and whenever a product's "Quà Tết" tag is tapped (owner,
+  // 2026-12-08). `visit` counts entries; the effect below opens the popup
+  // once per entry, including an entry that happened before the catalog —
+  // and with it the campaign — had arrived. `campaignFocus` is the catalog
+  // item whose tag opened it, so its gift is the one selected.
+  const [visit, setVisit] = useState(0);
+  const [campaignOpen, setCampaignOpen] = useState(false);
+  const [campaignFocus, setCampaignFocus] = useState<string | null>(null);
+  const shownOnVisit = useRef(0);
 
   const products = useMemo<PageProduct[]>(
     () => (categories ?? []).flatMap((category) => category.items.map((item) => ({ item, categoryTitle: category.title }))),
@@ -170,6 +182,7 @@ export default function StoreScreen() {
   });
 
   useFocusEffect(useCallback(() => {
+    setVisit((value) => value + 1);
     const frame = requestAnimationFrame(() => {
       listRef.current?.scrollToOffset({ offset: 0, animated: false });
       copyRef.current?.scrollTo({ y: 0, animated: false });
@@ -180,6 +193,21 @@ export default function StoreScreen() {
     return () => cancelAnimationFrame(frame);
   }, [scrollX, settledPage]));
 
+  useEffect(() => {
+    if (!campaign || visit === 0 || shownOnVisit.current === visit) return;
+    shownOnVisit.current = visit;
+    setCampaignFocus(null);
+    setCampaignOpen(true);
+  }, [campaign, visit]);
+
+  // "Đặt hàng" in the popup: the ONLY way to order at the campaign's price.
+  // The order form gets the campaign's own product, which the cart never
+  // holds — it lists the pager's products, all at the member price.
+  const orderFromPopup = useCallback((gift: StoreItemRow) => {
+    setCampaignOpen(false);
+    setOrderProduct(gift);
+  }, []);
+
   // Swiping to another product swaps the words inside the same scroller, so
   // a long product left scrolled would hand the next one its offset.
   useEffect(() => {
@@ -188,8 +216,8 @@ export default function StoreScreen() {
 
   const current = products[index] ?? null;
   const activeItem = current?.item ?? null;
-  const price = activeItem ? storePrice(activeItem.priceText, market, activeItem.discountPercent) : null;
-  const memberPrice = price ? formatStorePrice(price.discounted, market) : activeItem?.priceText ?? '';
+  const price = activeItem ? itemPrice(activeItem, market) : null;
+  const shownPrice = price ? formatStorePrice(price.discounted, market) : activeItem?.priceText ?? '';
   const saving = price && price.saving > 0 ? formatStorePrice(price.saving, market) : '';
 
   return (
@@ -205,11 +233,35 @@ export default function StoreScreen() {
                   crowded. The discount changes with the copy, not with the
                   product photo. */}
               <Reanimated.View style={copyStyle}>
-                {activeItem && activeItem.discountPercent > 0 ? (
-                  <View style={[styles.discountTag, { backgroundColor: storeColors.panel }]}>
-                    <Text style={[styles.discountTagText, { color: storeColors.actionText }]}>−{activeItem.discountPercent}%</Text>
-                  </View>
-                ) : null}
+                {/* The member percentage as always — the price this page
+                    sells at, and what "Mua ngay" orders — and beside it, on a
+                    product the campaign covers, its "Quà Tết" tag. The tag is
+                    a button: it opens the campaign popup on this product's
+                    gift, and that popup's "Đặt hàng" is the only way to the
+                    Quà Tết price (owner, 2026-12-08). */}
+                <View style={styles.tagRow}>
+                  {activeItem && activeItem.discountPercent > 0 ? (
+                    <View style={[styles.discountTag, { backgroundColor: storeColors.panel }]}>
+                      <Text style={[styles.discountTagText, { color: storeColors.actionText }]}>−{activeItem.discountPercent}%</Text>
+                    </View>
+                  ) : null}
+                  {campaign && activeItem && campaign.items.some((entry) => entry.itemId === activeItem.id) ? (
+                    <ScalePressable
+                      accessibilityRole="button"
+                      accessibilityLabel={campaign.title}
+                      hitSlop={8}
+                      onPress={() => {
+                        setCampaignFocus(activeItem.id);
+                        setCampaignOpen(true);
+                      }}
+                      style={[styles.discountTag, styles.campaignTag, { backgroundColor: storeColors.campaignRed }]}
+                    >
+                      <Icon name="gift" size={13} color={storeColors.actionText} strokeWidth={2.4} />
+                      <Text style={[styles.discountTagText, { color: storeColors.actionText }]}>{campaign.priceLabel}</Text>
+                      <Icon name="chevron-right" size={13} color={storeColors.actionText} strokeWidth={2.6} />
+                    </ScalePressable>
+                  ) : null}
+                </View>
               </Reanimated.View>
             </View>
             <ScalePressable
@@ -294,7 +346,7 @@ export default function StoreScreen() {
                     {current?.categoryTitle ?? ''}
                   </Text>
                   <View style={styles.priceRow}>
-                    <Text style={[styles.price, heroFont('700'), { color: storeColors.panelText }]}>{memberPrice}</Text>
+                    <Text style={[styles.price, heroFont('700'), { color: storeColors.panelText }]}>{shownPrice}</Text>
                     {saving ? (
                       <Text style={[styles.strike, { color: storeColors.panelFaint }]}>{activeItem?.priceText}</Text>
                     ) : null}
@@ -331,6 +383,7 @@ export default function StoreScreen() {
                       </View>
                     </View>
                   ) : null}
+
                 </Reanimated.View>
                 </ScrollView>
 
@@ -365,6 +418,17 @@ export default function StoreScreen() {
           setOrderProduct(item);
         }}
       />
+
+      {campaign ? (
+        <StoreCampaignPopup
+          campaign={campaign}
+          market={market}
+          visible={campaignOpen && !orderProduct && !cartVisible}
+          focusItemId={campaignFocus}
+          onClose={() => setCampaignOpen(false)}
+          onOrder={orderFromPopup}
+        />
+      ) : null}
 
       <OrderFormModal
         product={orderProduct}
@@ -467,6 +531,8 @@ const styles = StyleSheet.create({
 
   discountTag: { paddingHorizontal: 10, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   discountTagText: { fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  tagRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  campaignTag: { flexDirection: 'row', gap: 4 },
 
   copyScroll: { flexShrink: 1 },
   // The buy button's `marginTop: 'auto'` collapses to nothing on a product

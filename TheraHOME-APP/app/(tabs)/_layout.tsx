@@ -9,6 +9,7 @@ import { ReminderPopup } from '@/components/ReminderPopup';
 import { useAppointmentRemindersOnResume } from '@/hooks/useAppointments';
 import { reportReferralOnSignin } from '@/lib/referralSignin';
 import { ReferralIntroPopup, useReferralIntroDue } from '@/components/ReferralIntroPopup';
+import { useActivatedPrograms } from '@/hooks/usePrograms';
 
 /**
  * Every tab paints its own floating glass bar now — Home, Lộ trình, Cửa hàng
@@ -65,13 +66,17 @@ export default function TabsLayout() {
 
   const accountCreatedAt = session?.user.created_at ?? null;
 
-  // "Mời bạn bè" introduction: once per install, a day after install, never
-  // over another popup (src/components/ReferralIntroPopup.tsx).
+  // "Mời bạn bè" introduction: once per install, a day after this install's
+  // first open AND past roadmap Day 1, never over another popup
+  // (src/components/ReferralIntroPopup.tsx). The programs query is the one
+  // the root layout already ran — read from cache, no extra request.
   const markFirstOpened = useAppStore((s) => s.markFirstOpened);
   useEffect(() => {
     if (userId) markFirstOpened();
   }, [userId, markFirstOpened]);
-  const referralIntroDue = useReferralIntroDue(accountCreatedAt, !userId || showReminderPrompt);
+  const { data: activatedPrograms } = useActivatedPrograms(userId);
+  const roadmapDay = Math.max(0, ...(activatedPrograms ?? []).map((p) => p.currentDay));
+  const referralIntroDue = useReferralIntroDue(roadmapDay, !userId || showReminderPrompt);
   const [referralIntroClosed, setReferralIntroClosed] = useState(false);
 
   useEffect(() => {

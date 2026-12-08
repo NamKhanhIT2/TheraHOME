@@ -1222,6 +1222,69 @@ export type Database = {
           },
         ]
       }
+      day_video_watch: {
+        Row: {
+          buckets: number[]
+          duration_sec: number
+          first_watched_at: string
+          last_position_sec: number
+          last_watched_at: string
+          max_position_sec: number
+          playback_id: string
+          program_day_id: string
+          sessions: number
+          user_id: string
+          user_program_id: string
+          watched_pct: number
+          watched_sec: number
+        }
+        Insert: {
+          buckets?: number[]
+          duration_sec?: number
+          first_watched_at?: string
+          last_position_sec?: number
+          last_watched_at?: string
+          max_position_sec?: number
+          playback_id: string
+          program_day_id: string
+          sessions?: number
+          user_id: string
+          user_program_id: string
+          watched_pct?: number
+          watched_sec?: number
+        }
+        Update: {
+          buckets?: number[]
+          duration_sec?: number
+          first_watched_at?: string
+          last_position_sec?: number
+          last_watched_at?: string
+          max_position_sec?: number
+          playback_id?: string
+          program_day_id?: string
+          sessions?: number
+          user_id?: string
+          user_program_id?: string
+          watched_pct?: number
+          watched_sec?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "day_video_watch_program_day_id_fkey"
+            columns: ["program_day_id"]
+            isOneToOne: false
+            referencedRelation: "program_days"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "day_video_watch_user_program_id_fkey"
+            columns: ["user_program_id"]
+            isOneToOne: false
+            referencedRelation: "user_programs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       exercise_references: {
         Row: {
           clip_path: string | null
@@ -2232,6 +2295,9 @@ export type Database = {
           day_number: number
           day_type: string
           id: string
+          mux_playback_id_malay: string | null
+          mux_playback_id_us: string | null
+          mux_playback_id_vn: string | null
           phase_id: string
           product_id: string
           support_tools_label_malay: string | null
@@ -2248,6 +2314,9 @@ export type Database = {
           day_number: number
           day_type: string
           id?: string
+          mux_playback_id_malay?: string | null
+          mux_playback_id_us?: string | null
+          mux_playback_id_vn?: string | null
           phase_id: string
           product_id: string
           support_tools_label_malay?: string | null
@@ -2264,6 +2333,9 @@ export type Database = {
           day_number?: number
           day_type?: string
           id?: string
+          mux_playback_id_malay?: string | null
+          mux_playback_id_us?: string | null
+          mux_playback_id_vn?: string | null
           phase_id?: string
           product_id?: string
           support_tools_label_malay?: string | null
@@ -2517,6 +2589,57 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      store_campaigns: {
+        Row: {
+          created_at: string
+          ends_at: string
+          id: string
+          items: Json
+          market: string
+          popup_body: string | null
+          popup_cta: string
+          popup_eyebrow: string | null
+          popup_image_url: string | null
+          popup_note: string | null
+          popup_title: string
+          price_label: string
+          starts_at: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          ends_at: string
+          id: string
+          items?: Json
+          market: string
+          popup_body?: string | null
+          popup_cta: string
+          popup_eyebrow?: string | null
+          popup_image_url?: string | null
+          popup_note?: string | null
+          popup_title: string
+          price_label: string
+          starts_at: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          ends_at?: string
+          id?: string
+          items?: Json
+          market?: string
+          popup_body?: string | null
+          popup_cta?: string
+          popup_eyebrow?: string | null
+          popup_image_url?: string | null
+          popup_note?: string | null
+          popup_title?: string
+          price_label?: string
+          starts_at?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       store_categories: {
         Row: {
@@ -3759,6 +3882,18 @@ export type Database = {
           p_title: string
         }
         Returns: undefined
+      }
+      record_day_video_watch: {
+        Args: {
+          p_buckets: number[]
+          p_duration_sec: number
+          p_new_session?: boolean
+          p_playback_id: string
+          p_position_sec: number
+          p_program_day_id: string
+          p_user_program_id: string
+        }
+        Returns: Json
       }
       record_local_reminder_notification: {
         Args: { p_body: string; p_destination?: string; p_title: string }

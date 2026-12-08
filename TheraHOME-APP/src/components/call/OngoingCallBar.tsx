@@ -50,9 +50,16 @@ import {
   useCallerProfile,
 } from '@/hooks/useCalls';
 
-export function OngoingCallBar({ enabled, userId }: {
-  /** Whether a signed-in user is inside the app at all. */
+export function OngoingCallBar({ enabled, signedIn, userId }: {
+  /** Whether a signed-in user is inside the app at all — decides whether the
+   * bar is DRAWN. */
   enabled: boolean;
+  /** Whether there is a session at all — decides whether the call is TORN
+   * DOWN. Not `enabled`: on a cold start from a call answered on the lock
+   * screen, `enabled` is false until the profile has loaded, and tearing the
+   * call down in that gap dropped a call the user had just picked up, with
+   * the other side left waiting (audit, 2026-12-06). */
+  signedIn: boolean;
   userId: string | undefined;
 }) {
   const session = useCallSession();
@@ -60,16 +67,15 @@ export function OngoingCallBar({ enabled, userId }: {
   // On the call screen itself there is nothing to minimise back TO.
   const onCallScreen = pathname?.startsWith('/call/') ?? false;
 
-  // Signing out, or being thrown back to onboarding, has to take the call
-  // with it. The room is attached to a LiveKit identity minted for an
-  // account; leaving it connected after that account has gone would keep
-  // billing for a call nobody can see or end.
+  // Signing out has to take the call with it. The room is attached to a
+  // LiveKit identity minted for an account; leaving it connected after that
+  // account has gone would keep billing for a call nobody can see or end.
   useEffect(() => {
-    if (!enabled && session) {
+    if (!signedIn && session) {
       dismissCall(session.callId);
       void closeCallSession();
     }
-  }, [enabled, session]);
+  }, [signedIn, session]);
 
   if (!session || !enabled) return null;
   return (
@@ -242,7 +248,7 @@ function ActiveCall({ callId, userId, session, hidden }: {
   }, [inWindow, over, ending, callId]);
 
   const name = peerIsSupport
-    ? 'TheraHOME CSKH'
+    ? t('callSpecialistName')
     : (peer.data?.fullName ?? t('callLabel'));
   const status = ending ? t('callEnding')
     : call?.status === 'ringing' ? t('callRinging')

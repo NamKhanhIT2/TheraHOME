@@ -100,13 +100,8 @@ export const SUBSCRIPTIONS_ENABLED = true;
  */
 export const MOTION_TRACKING_ENABLED = true;
 
-/**
- * 1-1 voice/video calls with the support team.
- *
- * The plumbing is all here and working — CallKit, PushKit, LiveKit, the
- * `calls` table — but the owner is not releasing the feature yet
- * (2026-10-27), so the customer has no way to start one. This hides the
- * entrance in `app/chat/human.tsx` only; a specialist can still call out
- * from the staff console, which is how a soft launch is run.
- */
-export const CUSTOMER_CALLS_ENABLED = false;
+// 1-1 calls with the support team are no longer a build switch. Since
+// 2026-12-06 the customer's video button exists only while one of their
+// booked visits is open (useLiveVisit in src/hooks/useAppointments.ts), and
+// `start_call` refuses a customer outside that window. The old
+// CUSTOMER_CALLS_ENABLED flag (off since 2026-10-27) is gone with it.

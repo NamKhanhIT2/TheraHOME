@@ -1,5 +1,6 @@
 // One call lifecycle shared by the call screen, the minimised bar and CallKit.
 import { useSyncExternalStore } from 'react';
+import { AppState, Platform } from 'react-native';
 import {
   connectCall,
   disconnectCall,
@@ -41,6 +42,11 @@ let generation = 0;
 let connection: AbortController | null = null;
 let deadline: ReturnType<typeof setTimeout> | undefined;
 let unsubscribeRoom: (() => void) | undefined;
+/** Whether the user wants their camera on — separate from whether it IS on,
+ * because the OS can take the camera away (background, lock screen) and the
+ * call must give it back without the user asking. Set at join, and by the
+ * camera button only. */
+let cameraWanted = false;
 const listeners = new Set<() => void>();
 
 function emit(): void { for (const listener of listeners) listener(); }
@@ -115,6 +121,7 @@ export async function openCallSession(callId: string, media: 'audio' | 'video'):
       return;
     }
     clearDeadline();
+    cameraWanted = media === 'video';
     patch(callId, { room, state: 'live', cameraOn, cameraEpoch: 1,
       remoteJoined: room.remoteParticipants.size > 0 });
 
@@ -233,6 +240,7 @@ export function setSessionMicOn(on: boolean): void {
     'Không thể đổi trạng thái micro. Vui lòng thử lại.');
 }
 export function toggleSessionCamera(): void {
+  if (session) cameraWanted = !session.cameraOn;
   void control('cameraPending', async (open) => {
     const cameraOn = await setCallCamera(open.room, !open.cameraOn);
     return { cameraOn, cameraEpoch: open.cameraEpoch + 1 };
@@ -252,3 +260,36 @@ export function flipSessionCamera(): void {
     return { facing, cameraEpoch: open.cameraEpoch + 1 };
   }, 'Không thể đổi camera. Vui lòng thử lại.');
 }
+
+// ── The camera and the app's state ────────────────────────────────────────
+//
+// A video call answered from the LOCK SCREEN joins while the app is in the
+// background, and iOS refuses camera capture there: the join turned the
+// camera on, it failed, and nothing ever tried again, so the customer saw a
+// black square until the specialist pressed the camera button by hand
+// (audit, 2026-12-06). Messenger turns the camera on the moment the call is
+// brought to the front; so does this.
+//
+// The other direction on iOS: leaving the app mid-call suspends capture and
+// the far end froze on the last frame with no explanation. The track is now
+// turned off on the way out, so the far end shows "Camera đang tắt", and
+// back on when the app returns. Android is left alone on the way out: its
+// picture-in-picture window keeps the call visible, and the camera with it.
+let appState = AppState.currentState;
+AppState.addEventListener('change', (next) => {
+  const previous = appState;
+  appState = next;
+  const open = session;
+  if (!open?.room || open.media !== 'video' || !['live', 'reconnecting'].includes(open.state)) return;
+  if (next === 'active' && previous !== 'active' && cameraWanted && !open.cameraOn) {
+    void control('cameraPending', async (live) => {
+      const cameraOn = await setCallCamera(live.room, true);
+      return { cameraOn, cameraEpoch: live.cameraEpoch + 1 };
+    }, 'Không thể bật camera. Bấm nút camera để thử lại.');
+  } else if (next === 'background' && Platform.OS === 'ios' && open.cameraOn) {
+    void control('cameraPending', async (live) => {
+      const cameraOn = await setCallCamera(live.room, false);
+      return { cameraOn, cameraEpoch: live.cameraEpoch + 1 };
+    }, 'Không thể tắt camera.');
+  }
+});

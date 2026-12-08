@@ -17,10 +17,18 @@ function fixture(overrides = {}) {
     switchCallCamera: async () => { calls.flip++; }, setCallSpeaker: async () => {},
     ...overrides,
   };
+  // AppState is captured so a test can move the app to the background and
+  // back, which is when the camera is given back after a lock-screen answer.
+  const appState = { listeners: [], platform: overrides.platform ?? 'ios' };
+  const reactNative = {
+    AppState: { currentState: 'active', addEventListener: (_, fn) => { appState.listeners.push(fn); return { remove() {} }; } },
+    Platform: { get OS() { return appState.platform; } },
+  };
   const api = loadModule('src/lib/callSession.ts', {
-    react: { useSyncExternalStore: (_, get) => get() }, '@/lib/livekit': media,
+    react: { useSyncExternalStore: (_, get) => get() }, 'react-native': reactNative, '@/lib/livekit': media,
   }, clock);
-  return { api, calls, connected, clock, media };
+  const setAppState = (state) => { for (const fn of appState.listeners) fn(state); };
+  return { api, calls, connected, clock, media, setAppState };
 }
 
 test('ringing survives navigation and repeated open events establish one room', async () => {
@@ -153,4 +161,34 @@ test('late mute completion cannot mutate the next call', async () => {
   await api.closeCallSession('a'); await api.openCallSession('b', 'audio');
   mute.resolve(false); await flush();
   assert.equal(api.getCallSession().micOn, true);
+});
+
+test('a video call answered with the camera blocked turns it on once the app is in front', async () => {
+  const { api, calls, setAppState } = fixture({
+    // The join happens on the lock screen, where iOS refuses the camera.
+    connectCall: async () => ({ room: { state: 'connected', remoteParticipants: new Map([['x', {}]]), on() {}, off() {} }, cameraOn: false }),
+  });
+  await api.openCallSession('a', 'video');
+  assert.equal(api.getCallSession().cameraOn, false);
+  setAppState('background');
+  setAppState('active');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.camera, 1);
+  assert.equal(api.getCallSession().cameraOn, true);
+});
+
+test('a camera the user turned off stays off when the app comes back', async () => {
+  const { api, calls, setAppState } = fixture({
+    connectCall: async () => ({ room: { state: 'connected', remoteParticipants: new Map([['x', {}]]), on() {}, off() {} }, cameraOn: true }),
+  });
+  await api.openCallSession('a', 'video');
+  api.toggleSessionCamera();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(api.getCallSession().cameraOn, false);
+  const before = calls.camera;
+  setAppState('background');
+  setAppState('active');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.camera, before);
+  assert.equal(api.getCallSession().cameraOn, false);
 });

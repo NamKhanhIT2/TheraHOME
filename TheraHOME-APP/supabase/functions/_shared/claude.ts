@@ -38,6 +38,8 @@ export interface AskClaude {
   effort?: "low" | "medium" | "high";
   /** JSON Schema the answer must match. The caller still parses it. */
   schema?: Record<string, unknown>;
+  /** Model for this call; CLAUDE_MODEL when absent. */
+  model?: string;
   /** Re-run a declined request on Anthropic's recommended fallback model.
    * Used by the chat, where a refusal would otherwise leave the customer
    * with no answer at all. */
@@ -51,7 +53,7 @@ export async function askClaude(options: AskClaude): Promise<string | null> {
   if (!anthropic) return null;
   try {
     const params = {
-      model: CLAUDE_MODEL,
+      model: options.model ?? CLAUDE_MODEL,
       max_tokens: options.maxTokens,
       system: options.system,
       messages: options.messages,
@@ -149,7 +151,7 @@ export async function askClaudeWithTools(options: AskClaude & { tools: ClaudeToo
     for (let round = 0; round <= maxRounds; round++) {
       const lastRound = round === maxRounds;
       const params = {
-        model: CLAUDE_MODEL,
+        model: options.model ?? CLAUDE_MODEL,
         max_tokens: options.maxTokens,
         system: options.system,
         messages,

@@ -30,6 +30,46 @@ export function storePrice(priceText: string, market: StoreMarket, discountPerce
   };
 }
 
+/** What one store item costs. */
+export interface ItemPrice extends StorePrice {
+  /** Whole percent off the list price. */
+  percent: number;
+  /** The campaign that prices this item ("Quà Tết"), or null for a catalog
+   * item at its member price. */
+  campaignLabel: string | null;
+}
+
+/**
+ * The price of one store item. A catalog item costs its list price less the
+ * member discount. A campaign's own item (see `withCampaign` in useStore)
+ * costs the campaign's price — its OWN price, not a further reduction on the
+ * member price: the two are different products at two different prices
+ * (owner, 2026-12-08).
+ *
+ * A campaign price that is missing, zero, or not below the list price is
+ * ignored rather than shown, and the server refuses such an order — a typo
+ * in the campaign row must never be what a customer is charged.
+ */
+export function itemPrice(
+  item: { priceText: string; discountPercent: number; salePrice?: number | null; saleLabel?: string | null },
+  market: StoreMarket,
+): ItemPrice | null {
+  const member = storePrice(item.priceText, market, item.discountPercent);
+  if (!member) return null;
+  const sale = item.salePrice;
+  if (sale != null && Number.isFinite(sale) && sale > 0 && sale < member.original) {
+    const saving = member.original - sale;
+    return {
+      ...member,
+      discounted: sale,
+      saving,
+      percent: Math.round((saving / member.original) * 100),
+      campaignLabel: item.saleLabel ?? '',
+    };
+  }
+  return { ...member, percent: Math.min(100, Math.max(0, Math.round(item.discountPercent))), campaignLabel: null };
+}
+
 export function formatStorePrice(amount: number, market: StoreMarket): string {
   if (market === 'VN') return `${Math.round(amount).toLocaleString('vi-VN')}đ`;
   if (market === 'MALAY') return `RM ${amount.toLocaleString('ms-MY', { maximumFractionDigits: 2 })}`;

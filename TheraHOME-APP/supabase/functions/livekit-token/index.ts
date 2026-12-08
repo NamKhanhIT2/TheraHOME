@@ -10,7 +10,8 @@
 //   - the row must be a real call that is currently 'accepted' (a room is
 //     joined only after someone picks up — see the migration's note on
 //     LiveKit billing every connected minute),
-//   - the requester must be that call's customer, or hold admin/cskh.
+//   - the requester must be one end of that call: the caller, the callee,
+//     or — on a call to the support line — the admin who answered it.
 // Anything else gets a 403 and no token, so a leaked call id is worthless.
 //
 // The grant allows microphone AND camera on every call. It used to be built
@@ -168,7 +169,7 @@ Deno.serve(async (request: Request) => {
   // refusal is decided, so a rejected request is no slower than it was.
   const [callResult, rolesResult, profileResult] = await Promise.all([
     admin.from("calls")
-      .select("id, room_name, status, caller_id, callee_id, media")
+      .select("id, room_name, status, caller_id, callee_id, answered_by, media")
       .eq("id", callId)
       .maybeSingle(),
     callerClient.rpc("current_web_roles"),
@@ -186,12 +187,13 @@ Deno.serve(async (request: Request) => {
 
   const roles = rolesResult.data;
   const isStaff = Array.isArray(roles) && (roles.includes("admin") || roles.includes("cskh"));
-  // Who may join: either end of the call, plus any staff when the call is
-  // addressed to the support line. Staff are NOT admitted to a call between
-  // two other named people.
+  // Who may join: either end of the call. On a call to the support line the
+  // far end is whoever ANSWERED it — not any staff account. It used to be
+  // any staff, so the admin who did not pick up (or a CSKH account) could
+  // walk into a customer's visit call by id (audit, 2026-12-06).
   const isParticipant = call.caller_id === user.id
     || call.callee_id === user.id
-    || (call.callee_id === null && isStaff);
+    || (call.callee_id === null && call.answered_by === user.id);
   if (!isParticipant) return json({ error: "not_a_participant" }, 403);
 
   // Identity doubles as the role marker the other side renders from, so the
@@ -201,7 +203,7 @@ Deno.serve(async (request: Request) => {
   const identity = `${isStaff ? "cskh" : "user"}_${user.id}`;
   const profile = profileResult.data;
   const name = isStaff
-    ? "TheraHOME CSKH"
+    ? "Chuyên viên TheraHOME"
     : (profile?.full_name?.trim() || "Khách hàng");
 
   const token = await mintAccessToken({

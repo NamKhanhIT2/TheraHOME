@@ -16,7 +16,7 @@ import {
 import { PatrickHand_400Regular } from '@expo-google-fonts/patrick-hand';
 import { ThemeProvider, homeGlassColors, useTheme } from '@/theme';
 import { useSession } from '@/hooks/useSession';
-import { useIsStaff } from '@/hooks/useWebRoles';
+import { useIsCallAnswerer } from '@/hooks/useWebRoles';
 import { IncomingCallSheet } from '@/components/call/IncomingCallSheet';
 import { OngoingCallBar } from '@/components/call/OngoingCallBar';
 import { UpdateGate } from '@/components/UpdateGate';
@@ -76,7 +76,9 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const userId = session?.user.id;
   // Which calls ring here: the support line for staff, or calls addressed
   // to this person for everyone else.
-  const isStaffUser = useIsStaff(userId);
+  // Only the two admin accounts take customers' calls (2026-12-06); a CSKH-only
+  // account must not see a ringing sheet it cannot answer.
+  const isCallAnswerer = useIsCallAnswerer(userId);
   const profileQuery = useProfile(userId);
   const profile = profileQuery.data;
   const profileLoading = !!userId && profileQuery.isPending;
@@ -216,7 +218,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   //
   // A blocked account still gets no bridge: it must not be able to take
   // calls at all.
-  useCallKeepBridge(!!session && !blockedReason, inApp);
+  useCallKeepBridge(!!session && !blockedReason, inApp, isCallAnswerer);
 
   // Also doubles as the "last active" heartbeat the win-back notification
   // job reads (profiles.last_login_at) — a persisted session means most
@@ -647,12 +649,12 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
           nothing, and only appeared once they backed out. Reported from the
           device, 2026-10-11. As a sibling of the Stack it is above every
           route, including the chat screens, the day detail and the profile. */}
-      <IncomingCallSheet enabled={inApp} userId={userId} isStaff={isStaffUser} />
+      <IncomingCallSheet enabled={inApp} userId={userId} isStaff={isCallAnswerer} />
       {/* The minimised call, mounted here for the same reason as the sheet
           above: it has to float over every route, including the chat screens
           a user minimises a call in order to read. It renders nothing unless
           a call is actually running. */}
-      <OngoingCallBar enabled={inApp} userId={userId} />
+      <OngoingCallBar enabled={inApp} signedIn={!!session && !blockedReason} userId={userId} />
       {/* A root-level transition layer: unlike a glow nested in the day card,
           this survives the native push and can settle over the training
           screen instead of being clipped by the ScrollView. */}

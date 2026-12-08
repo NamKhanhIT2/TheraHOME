@@ -18,8 +18,11 @@ still waiting on their phase:
   were deleted), `program_phases` (2 rows), `program_days` (14 rows — the
   14-day template; `products.total_days` is the number the app counts to),
   `store_categories` (3) + `store_items` (8, real, read by
-  `useStoreCategories` — see `app/(tabs)/store.tsx`), `articles` (5, not
-  wired to a screen yet).
+  `useStoreCategories` — see `app/(tabs)/store.tsx`), `store_campaigns`
+  (202612081300: a fixed price on chosen items for a window plus the Store
+  tab's popup copy; read by signed-in users, written only by the service
+  role; `place-app-order` charges the live campaign's price — see
+  feature-notes 2026-12-08), `articles` (5, not wired to a screen yet).
 - **Account** (real, Phase 6): `profiles` (auto-created by a trigger on
   `auth.users` insert from the Google profile's name/avatar). Read/written by
   `src/hooks/useProfile.ts`: `app/profile/edit.tsx` (name, phone,
@@ -105,6 +108,14 @@ still waiting on their phase:
   from `src/lib/localDate.ts` — never `toISOString()`). `useRequestDay` still
   gates opening any un-logged day behind the pain-scale modal, which inserts
   that day's `pain_logs` row.
+
+  **How MUCH of a lesson was watched** (2026-12-04) is a separate record:
+  `day_video_watch` (PK `user_program_id, program_day_id`; `buckets` of
+  10-second slices, `watched_sec`, `watched_pct`, `last_position_sec`,
+  `sessions`), written only by `record_day_video_watch(...)` from
+  `src/components/day/MuxLessonPlayer.tsx`, for days whose
+  `program_days.mux_playback_id_vn/_us/_malay` is set. Own-row read for the
+  customer, read-all for admin/cskh. It does not affect `status`.
 
   `complete_day(p_user_program_id, p_program_day_id, p_pain_score)` and
   `activate_order(p_order_id)` **still exist in the database** and
@@ -481,6 +492,20 @@ verification.
 
 `chat-ai-reply` is the other one.
 
+**Voice and in-app actions (2026-12-04).** The AI chat screen sends
+`client: { actions: 1, voice: boolean }` beside `thread_id`. With `actions`
+the function adds five tools from `_shared/appActions.ts` (`open_screen`,
+`open_day`, `log_discomfort`, `set_reminder`, `log_water`) and the
+`APP_ACTIONS_RULE` prompt block; with `voice` it adds `VOICE_RULE` (short,
+speakable answers). The tools write nothing: they collect the request and
+the response carries it as `actions`, next to `reply` (the answer's text) and
+`answered` (false for the limit/fallback copy). The app re-validates and
+carries them out under the customer's own session
+(`src/lib/aiActions.ts`, `src/hooks/useAiActions.ts`). A caller that sends
+no `client` gets exactly the old behaviour. `tests/ai-actions.test.cjs` fails
+if the two sides disagree on the screen list or the version. See
+`docs/feature-notes.md` (2026-12-04). Deployed as v50 on 2026-12-04 (v49 earlier the same day). Since v50 a request may carry `text` — a SPOKEN turn the app has not stored: an answer that queued actions stores nothing and is counted in `ai_voice_commands` (migration 202612042100, counted by `ai_chat_used_today`), any other answer stores the words and the reply; the response says which in `stored`.
+
 What it does: the client (`useSendChatMessage` in `src/hooks/useChat.ts`)
 calls `supabase.functions.invoke('chat-ai-reply', { body: { thread_id } })`
 right after inserting the user's own message. The function verifies the
@@ -517,6 +542,8 @@ tables, migration `202608192000_ai_assistant_admin.sql`) — previously
 `AIPromptsView.tsx` in WEB was pure local `useState` with toast-only fake
 saves (see WEB's CLAUDE.md history). `ai_prompts` is a one-row singleton
 (`id boolean primary key check(id)` trick) holding the system prompt that
+**2026-12-05 (v54):** the customer chat runs on `claude-haiku-5-5` (`CHAT_MODEL` in the function; other Claude callers stay on `CLAUDE_MODEL` = Sonnet). A reply is stored as up to three `chat_messages` rows, one per paragraph, with increasing `created_at`. The form of address (anh/chị) is inferred from the thread and enforced per turn. The console's AI tab reads `ai_chat_thread_overview` (same columns as `chat_thread_overview` plus `user_message_count`, `kind='ai'`, security_invoker).
+
 `chat-ai-reply` reads live on every request — editing it from Admin takes
 effect immediately, no redeploy. `ai_suggested_replies` backs the AI chat's
 empty-state suggestion chips (`useAISuggestedReplies()` in `useChat.ts`),

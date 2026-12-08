@@ -151,14 +151,34 @@ export const POSE_EDGES: [PoseKey, PoseKey][] = [
  *
  * Proportional to the frame's width rather than fixed points: the same
  * skeleton is drawn over a 390pt phone pane and a 1920px QC render, and a
- * 3px line that reads as delicate on one is invisible on the other. */
+ * 3px line that reads as delicate on one is invisible on the other.
+ *
+ * Heavier since 2026-12-07. At 0.0065 / 0.0026 a phone pane got 3pt dots on
+ * 1.5pt lines — correct, and from the two metres this screen is watched
+ * from, close to invisible ("tracking motion chưa đẹp", owner, with Hinge
+ * Health's on-camera skeleton as the reference). These give a 414pt pane a
+ * 7pt joint and bones made of 3.6pt beads, which is what that reference
+ * draws.
+ * `scripts/pose-track.py` keeps the old, thinner pair for its QC render: it
+ * draws over the specialist's clip, where a fat joint would hide the very
+ * shoulder somebody is checking the track against. */
 export const POSE_STYLE = {
   /** Joint radius as a fraction of the drawing's width. */
-  dotRatio: 0.0065,
-  /** Bone thickness as a fraction of the drawing's width. */
-  lineRatio: 0.0026,
-  minDot: 3,
-  minLine: 1.5,
+  dotRatio: 0.017,
+  /** Diameter of the beads a bone is drawn in, as a fraction of the
+   * drawing's width. A bone is a row of beads, not a stroke — see
+   * PoseSkeleton. */
+  lineRatio: 0.0088,
+  minDot: 5.5,
+  minLine: 2.8,
+  /** The rim round a joint, as a fraction of its radius. */
+  ringRatio: 0.3,
+  /** Distance between beads, in bead diameters. */
+  beadGap: 2.9,
+  /** Left and right joints closer together than this many joint radii are
+   * drawn as ONE joint; further apart than `mergeFar` they are fully two. */
+  mergeNear: 1.6,
+  mergeFar: 4.2,
 } as const;
 
 /** Below this a joint is a guess, not a measurement, and is drawn faint. */

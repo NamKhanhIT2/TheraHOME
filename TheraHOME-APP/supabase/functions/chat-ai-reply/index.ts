@@ -3,6 +3,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import type Anthropic from "npm:@anthropic-ai/sdk@1.16.0";
 import { askClaudeWithTools } from "../_shared/claude.ts";
 import { knowledgeTools } from "../_shared/knowledge.ts";
+import { APP_ACTIONS_RULE, APP_ACTIONS_VERSION, VOICE_RULE, appActionTools, isConfirmationOnly, type AppAction } from "../_shared/appActions.ts";
 
 // Auto-injected by Supabase into every Edge Function — no manual setup needed.
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -25,6 +26,10 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
  * the few hours before that. Names, emails and phone numbers are never sent. */
 const SEND_PROGRESS_CONTEXT = true;
 
+/** The customer chat runs on Haiku; the other Claude callers stay on
+ * CLAUDE_MODEL (Sonnet). */
+const CHAT_MODEL = "claude-haiku-5-5";
+
 /** Pictures older than this many image messages back are left out: each one
  * costs as much as a page of text, and a question is about the latest. */
 const MAX_IMAGES = 3;
@@ -33,7 +38,7 @@ const IMAGE_EXTENSIONS: Record<string, string> = { jpg: "image/jpeg", jpeg: "ima
 /** Appended to every prompt. Kept in one language on purpose: LANGUAGE_RULE
  * decides the reply language, and one text means one cache entry. */
 const IMAGE_AND_PACE_RULE =
-  "ẢNH: khách có thể gửi ảnh (máy, màn hình ứng dụng, vị trí dán miếng, hộp sản phẩm). Hãy nói ngắn gọn bạn thấy gì liên quan tới câu hỏi rồi hướng dẫn tiếp. Không chẩn đoán bệnh qua ảnh cơ thể; nếu ảnh cho thấy sưng, đỏ, vết thương hay điều gì bất thường, khuyên khách hỏi bác sĩ và chat với đội ngũ TheraHOME. Nếu ảnh mờ hoặc không liên quan, nói thẳng và hỏi lại.\n\nTRẢ LỜI NGAY: khách đang chờ trên điện thoại, viết câu trả lời luôn, ngắn gọn (thường 2–5 câu).";
+  "ẢNH: khách có thể gửi ảnh (máy, màn hình ứng dụng, vị trí dán miếng, hộp sản phẩm). Hãy nói ngắn gọn bạn thấy gì liên quan tới câu hỏi rồi hướng dẫn tiếp. Không chẩn đoán bệnh qua ảnh cơ thể; nếu ảnh cho thấy sưng, đỏ, vết thương hay điều gì bất thường, khuyên khách hỏi bác sĩ và chat với đội ngũ TheraHOME. Nếu ảnh mờ hoặc không liên quan, nói thẳng và hỏi lại.\n\nTRẢ LỜI NGAY: khách đang chờ trên điện thoại, viết câu trả lời luôn, ngắn gọn như một tin nhắn (thường 1–3 câu).";
 
 type Lang = "vi" | "en" | "ms";
 
@@ -42,7 +47,7 @@ type Lang = "vi" | "en" | "ms";
 // working even in that edge case rather than erroring. Language-neutral on
 // purpose: the LANGUAGE_RULE below is what decides the reply language.
 const DEFAULT_SYSTEM_PROMPT =
-  'Bạn là Trợ lý AI của TheraHOME, một ứng dụng đồng hành cho các thiết bị hỗ trợ tập luyện TheraNECK/TheraBACK. Trả lời ngắn gọn, thân thiện. KHÔNG chẩn đoán bệnh lý hay thay thế tư vấn y tế chuyên môn — khuyên người dùng nhấn "Chat với Chuyên gia TheraHOME" nếu triệu chứng nghiêm trọng.';
+  'Bạn là TheraAI, trợ lý của TheraHOME, một ứng dụng đồng hành cho các thiết bị hỗ trợ tập luyện TheraNECK/TheraBACK. Xưng "em", gọi khách là "anh" hoặc "chị". Trả lời ngắn gọn, thân thiện. KHÔNG chẩn đoán bệnh lý hay thay thế tư vấn y tế chuyên môn — khuyên người dùng nhấn "Chat với Chuyên gia TheraHOME" nếu triệu chứng nghiêm trọng.';
 
 // Reply language follows the customer's APP language (profiles.language),
 // which itself defaults to the device language until the user picks one —
@@ -65,7 +70,7 @@ const LANGUAGE_RULE: Record<Lang, string> = {
 // place to stop it is here. Appended after the admin-curated prompt for the
 // same reason LANGUAGE_RULE is.
 const PLAIN_TEXT_RULE: Record<Lang, string> = {
-  vi: "ĐỊNH DẠNG: viết văn xuôi thuần như một tin nhắn. Không dùng Markdown — không ##, không ```, không gạch đầu dòng bằng * hoặc -. Nếu cần nhấn mạnh, dùng **chữ** (dạng duy nhất ứng dụng hiển thị được).",
+  vi: "ĐỊNH DẠNG: viết văn xuôi thuần như tin nhắn điện thoại, mỗi tin 1–3 câu ngắn. Có hai ý tách biệt thì cách nhau MỘT dòng trống — ứng dụng gửi mỗi đoạn thành một tin riêng (tối đa 3 tin), nên đừng chia nhỏ khi không cần. Không dùng Markdown — không ##, không ```, không gạch đầu dòng bằng * hoặc -. Nếu cần nhấn mạnh, dùng **chữ** (dạng duy nhất ứng dụng hiển thị được). XƯNG HÔ (ưu tiên hơn mọi chỗ khác): xưng \"em\", gọi khách là \"anh\" hoặc \"chị\", không bao giờ viết \"anh/chị\", không xưng \"mình\"/\"tôi\", không gọi \"bạn\".",
   en: "FORMATTING: write plain prose, like a chat message. No Markdown — no ##, no ```, no * or - bullets. If you must emphasise something, use **bold**, the only form the app can render.",
   ms: "FORMAT: tulis prosa biasa seperti mesej sembang. Jangan guna Markdown — tiada ##, tiada ```, tiada senarai * atau -. Jika perlu penegasan, guna **tebal**, satu-satunya bentuk yang boleh dipaparkan aplikasi.",
 };
@@ -78,13 +83,13 @@ const PLAIN_TEXT_RULE: Record<Lang, string> = {
 // for a limit. A message in the conversation explains itself, and does so
 // even on a build that knows nothing about quotas.
 const LIMIT_MESSAGE: Record<Lang, string> = {
-  vi: 'Hôm nay bạn đã dùng hết {n} lượt chat với trợ lý AI. Lượt mới sẽ có từ 0h. Nếu cần hỗ trợ ngay, bạn bấm "Cần hỗ trợ trực tiếp? Chat với đội ngũ TheraHOME" ở cuối khung chat nhé.',
+  vi: 'Dạ hôm nay đã hết {n} lượt hỏi TheraAI rồi ạ, từ 0h em trả lời tiếp được. Nếu cần gấp, bấm "Cần hỗ trợ trực tiếp? Chat với đội ngũ TheraHOME" ở cuối khung chat để đội ngũ hỗ trợ ngay nhé.',
   en: 'You have used all {n} AI assistant messages for today. More become available at midnight. If you need help right away, tap "Need direct support? Chat with the TheraHOME team" at the bottom of this chat.',
   ms: 'Anda telah menggunakan kesemua {n} mesej pembantu AI untuk hari ini. Mesej baharu tersedia pada tengah malam. Jika perlukan bantuan segera, tekan "Perlukan sokongan terus? Sembang dengan pasukan TheraHOME" di bawah sembang ini.',
 };
 
 const FALLBACK_MESSAGE: Record<Lang, string> = {
-  vi: 'Xin lỗi, trợ lý AI đang gặp sự cố kết nối. Bạn có thể thử lại sau ít phút, hoặc bấm "Cần hỗ trợ trực tiếp? Chat với đội ngũ TheraHOME" ở cuối khung chat để được hỗ trợ.',
+  vi: 'Dạ em đang bị lỗi kết nối nên chưa trả lời được ạ. Thử lại sau ít phút giúp em, hoặc bấm "Cần hỗ trợ trực tiếp? Chat với đội ngũ TheraHOME" ở cuối khung chat nhé.',
   en: 'Sorry, the AI assistant is having connection trouble. Please try again in a few minutes, or tap "Need direct support? Chat with the TheraHOME team" at the bottom of this chat.',
   ms: 'Maaf, pembantu AI menghadapi masalah sambungan. Sila cuba lagi dalam beberapa minit, atau tekan "Perlukan sokongan terus? Sembang dengan pasukan TheraHOME" di bawah sembang ini.',
 };
@@ -110,9 +115,30 @@ Deno.serve(async (req: Request) => {
   }
 
   let threadId: string | undefined;
+  // What the calling app can do with the answer (2026-12-04). A build from
+  // before voice and in-app actions sends neither field and is answered
+  // exactly as it always was: no action tools, no spoken-reply wording.
+  //   client.actions  the action version the app can carry out (see
+  //                   `_shared/appActions.ts`); 0 = none
+  //   client.voice    the question was spoken and the reply is read aloud
+  //
+  // `text` (2026-12-04, later the same day): what the customer just SAID,
+  // sent here instead of being written to the thread first. A spoken command
+  // ("mở cộng đồng") is carried out and leaves nothing in the chat (owner),
+  // and only the model can tell a command from a question — so this function
+  // decides what is stored: an answer that queued actions stores nothing, any
+  // other answer stores the customer's words and the reply as usual. Without
+  // `text` nothing changes: the app has already stored the message.
+  let canRunActions = false;
+  let spoken = false;
+  let spokenText = "";
   try {
     const body = await req.json();
     threadId = body?.thread_id;
+    canRunActions = Number(body?.client?.actions ?? 0) >= APP_ACTIONS_VERSION;
+    spoken = body?.client?.voice === true;
+    // Same ceiling as the composer's input.
+    if (typeof body?.text === "string") spokenText = body.text.trim().slice(0, 2000);
   } catch {
     // fall through to the missing-thread_id response below
   }
@@ -157,6 +183,10 @@ Deno.serve(async (req: Request) => {
   }
 
   const history = (recentHistory ?? []).slice().reverse();
+  const unstored = spokenText.length > 0;
+  /** Writes what the customer said into the thread, as the app would have. */
+  const storeSpokenText = () =>
+    userClient.from("chat_messages").insert({ thread_id: thread.id, sender_type: "user", sender_id: thread.user_id, body: spokenText });
 
   // Service-role client: reads the admin-curated system prompt (RLS on
   // ai_prompts only lets admin/cskh web roles read it directly), the
@@ -188,15 +218,23 @@ Deno.serve(async (req: Request) => {
     const allowance = allowanceResult.data as number | null;
     const used = Number(usedResult.data ?? 0);
     // null = unlimited (review and staff accounts).
-    if (allowance !== null && used > allowance) {
+    // Words that came in `text` are not in the thread yet, so they are not
+    // in `used` either: for them the allowance is spent AT the limit.
+    if (allowance !== null && (unstored ? used >= allowance : used > allowance)) {
+      const notice = LIMIT_MESSAGE[lang].replace("{n}", String(allowance));
+      // The notice answers something, so that something goes in first.
+      if (unstored) {
+        const { error: storeError } = await storeSpokenText();
+        if (storeError) return new Response(JSON.stringify({ error: storeError.message }), { status: 500 });
+      }
       const { error: noticeError } = await adminClient
         .from("chat_messages")
-        .insert({ thread_id: threadId, sender_type: "ai", body: LIMIT_MESSAGE[lang].replace("{n}", String(allowance)) });
+        .insert({ thread_id: threadId, sender_type: "ai", body: notice });
       if (noticeError) {
         console.error("could not post the limit notice:", noticeError);
         return new Response(JSON.stringify({ error: noticeError.message }), { status: 500 });
       }
-      return new Response(JSON.stringify({ ok: true, limited: true, allowance, used, lang }), {
+      return new Response(JSON.stringify({ ok: true, limited: true, allowance, used, lang, reply: notice, answered: false, actions: [], stored: true }), {
         headers: { "Content-Type": "application/json" },
       });
     }
@@ -209,18 +247,73 @@ Deno.serve(async (req: Request) => {
   // The admin-curated prompt and the rules are the same for every customer
   // of a language, so they go first and are cached; the per-customer facts
   // come after the cache breakpoint.
-  const stablePrompt = [systemPrompt.trim(), LANGUAGE_RULE[lang], PLAIN_TEXT_RULE[lang], IMAGE_AND_PACE_RULE].join("\n\n");
-  const replyText = await getClaudeReply(adminClient, threadId, stablePrompt, userContext, history as HistoryRow[], lang);
+  // APP_ACTIONS_RULE sits in the cached part: it is the same for every app
+  // that can run actions, so there are two cached prompts per language (with
+  // and without it) rather than one per customer.
+  const stablePrompt = [systemPrompt.trim(), LANGUAGE_RULE[lang], PLAIN_TEXT_RULE[lang], IMAGE_AND_PACE_RULE, ...(canRunActions ? [APP_ACTIONS_RULE] : [])].join("\n\n");
+  const actions: AppAction[] = [];
+  const turnHistory = unstored
+    ? [...(history as HistoryRow[]), { sender_type: "user", body: spokenText, attachment_path: null }]
+    : (history as HistoryRow[]);
+  // How to address this customer, read from the conversation so far. Haiku
+  // follows the prompt's xưng hô rules loosely — on 2026-12-05 it answered a
+  // customer who wrote "tôi" with "Bạn đừng dùng máy nữa" — so the form is
+  // spelled out on every turn, and a stray "bạn" is corrected when the form
+  // is known.
+  const address = lang === "vi" ? addressForm(turnHistory) : null;
+  const rawReply = await getClaudeReply(adminClient, threadId, stablePrompt, userContext, turnHistory, {
+    actions: canRunActions ? actions : null,
+    spoken,
+    addressRule: lang === "vi" ? addressRule(address) : null,
+  });
+  const reply = rawReply !== null && address ? fixAddress(rawReply, address) : rawReply;
+  // No answer means the model never confirmed anything to the customer, so
+  // nothing it queued on the way is carried out either.
+  const replyText = reply ?? FALLBACK_MESSAGE[lang];
+  if (reply === null) actions.length = 0;
 
+  if (unstored) {
+    // A command: the app carries it out, silently, and nothing goes into the
+    // thread — but it is counted, or commands would be a way round the day's
+    // allowance (see the 202612042100 migration). Only a bare confirmation
+    // counts as a command: a reply that also explains or advises ("làm sao
+    // đặt nhắc nhở?" answered AND the settings opened; a discomfort score
+    // logged with a word about seeing a doctor) is kept, or nobody would
+    // ever read it.
+    if (actions.length > 0 && reply !== null && isConfirmationOnly(reply)) {
+      const { error: countError } = await adminClient.rpc("record_ai_voice_command", { p_user_id: thread.user_id });
+      if (countError) console.error("could not count the voice command (carrying it out anyway):", countError);
+      return new Response(JSON.stringify({ ok: true, lang, reply: replyText, answered: true, actions, stored: false }), {
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    // A question after all: it becomes an ordinary exchange in the thread.
+    const { error: storeError } = await storeSpokenText();
+    if (storeError) return new Response(JSON.stringify({ error: storeError.message }), { status: 500 });
+  }
+
+  // A person texting sends two thoughts as two messages, not one block with
+  // a blank line in it (owner, 2026-12-05: "trả lời cứ từng khối … nhìn là
+  // biết ai"). So each paragraph of the reply is its own bubble, at most
+  // three; a numbered list stays whole because its lines are single-spaced.
+  // Explicit, increasing timestamps keep the bubbles in order — rows written
+  // in one statement would share `now()`.
+  const bubbles = splitIntoBubbles(replyText);
+  const base = Date.now();
   const { error: insertError } = await adminClient
     .from("chat_messages")
-    .insert({ thread_id: threadId, sender_type: "ai", body: replyText });
+    .insert(bubbles.map((body, index) => ({ thread_id: threadId, sender_type: "ai", body, created_at: new Date(base + index * 5).toISOString() })));
 
   if (insertError) {
     return new Response(JSON.stringify({ error: insertError.message }), { status: 500 });
   }
 
-  return new Response(JSON.stringify({ ok: true, lang }), {
+  // `reply` lets the app read the answer aloud without waiting for the
+  // message list to refetch; `actions` is what it should now do. Both are
+  // extra fields an older build never looks at.
+  // `stored` says whether the exchange is in the thread (always, unless it
+  // was a spoken command — see `text` above).
+  return new Response(JSON.stringify({ ok: true, lang, reply: replyText, answered: reply !== null, actions, stored: true }), {
     headers: { "Content-Type": "application/json" },
   });
 });
@@ -299,8 +392,17 @@ async function getUserLanguage(adminClient: any, userId: string): Promise<Lang> 
   return asLang(data?.language);
 }
 
-// deno-lint-ignore no-explicit-any
-async function getClaudeReply(adminClient: any, threadId: string, stablePrompt: string, userContext: string, history: HistoryRow[], lang: Lang): Promise<string> {
+/** The answer, or null when there is none to give (no usable history, no API
+ * key, a failed or declined request) — the caller posts FALLBACK_MESSAGE. */
+async function getClaudeReply(
+  // deno-lint-ignore no-explicit-any
+  adminClient: any,
+  threadId: string,
+  stablePrompt: string,
+  userContext: string,
+  history: HistoryRow[],
+  mode: { actions: AppAction[] | null; spoken: boolean; addressRule: string | null },
+): Promise<string | null> {
   const usable = history.filter((m) => (m.sender_type === "user" || m.sender_type === "ai") && (m.body?.trim() || m.attachment_path));
 
   // Signed links for the newest few pictures the customer sent. The bucket
@@ -339,24 +441,76 @@ async function getClaudeReply(adminClient: any, threadId: string, stablePrompt: 
 
   if (messages.length === 0 || messages[messages.length - 1].role !== "user") {
     console.error("No usable history for the Claude call");
-    return FALLBACK_MESSAGE[lang];
+    return null;
   }
 
   const system: Anthropic.Beta.BetaTextBlockParam[] = [
     { type: "text", text: stablePrompt, cache_control: { type: "ephemeral" } },
   ];
   if (userContext) system.push({ type: "text", text: userContext });
+  // After the cache breakpoint: it changes from one message to the next.
+  if (mode.spoken) system.push({ type: "text", text: VOICE_RULE });
+  // Last, so it is the freshest instruction the model reads.
+  if (mode.addressRule) system.push({ type: "text", text: mode.addressRule });
 
-  const reply = await askClaudeWithTools({
+  return await askClaudeWithTools({
     label: "chat",
+    // Haiku for the customer chat (owner, 2026-12-05: "dùng model haiku cho
+    // rẻ") — about a twentieth of Sonnet 5.5 per token. Haiku has no
+    // server-side refusal fallback, so none is asked for; a declined reply
+    // gets FALLBACK_MESSAGE, as before.
+    model: CHAT_MODEL,
     system,
     messages,
     maxTokens: 4096,
     effort: "low",
-    fallback: true,
-    tools: knowledgeTools(adminClient, { threadId, record: true }),
+    tools: [...knowledgeTools(adminClient, { threadId, record: true }), ...(mode.actions ? appActionTools(mode.actions) : [])],
   });
-  return reply ?? FALLBACK_MESSAGE[lang];
+}
+
+type Address = "anh" | "chị";
+
+// "chị"/"anh" as whole words. \b does not work next to Vietnamese letters,
+// so the edges are spelled out with \p{L}.
+const ADDRESS_WORD = /(?<![\p{L}\p{M}])(chị|anh)(?![\p{L}\p{M}])/giu;
+
+/** "anh" or "chị", from the newest messages that use either word — the
+ * customer calling themself so, or an earlier reply that already settled
+ * it. null when nothing says. */
+export function addressForm(history: Array<{ sender_type: string; body: string | null }>): Address | null {
+  for (let index = history.length - 1; index >= 0; index--) {
+    const body = (history[index].body ?? "").normalize("NFC");
+    const found = [...body.matchAll(ADDRESS_WORD)].map((match) => match[1].toLowerCase());
+    if (found.length === 0) continue;
+    const chi = found.filter((word) => word === "chị").length;
+    const anh = found.length - chi;
+    if (chi !== anh) return chi > anh ? "chị" : "anh";
+  }
+  return null;
+}
+
+function addressRule(address: Address | null): string {
+  return address
+    ? `XƯNG HÔ LƯỢT NÀY: khách là "${address}". Gọi khách là "${address}", xưng "em". Không dùng "bạn", "mình", "anh/chị".`
+    : `XƯNG HÔ LƯỢT NÀY: chưa biết khách là anh hay chị. Viết câu không cần gọi khách; không dùng "bạn", "mình", "anh/chị". Nếu đây là lần đầu trả lời khách, có thể hỏi ở cuối: "Cho em hỏi em nên gọi là anh hay chị ạ?"`;
+}
+
+/** Puts the known form back where the model wrote "bạn" to the customer.
+ * Only when the form is known, and never in "bạn bè" (friends). */
+export function fixAddress(text: string, address: Address): string {
+  const capital = address === "chị" ? "Chị" : "Anh";
+  return text
+    .normalize("NFC")
+    .replace(/(?<![\p{L}\p{M}])Bạn(?![\p{L}\p{M}])(?!\s+bè)/gu, capital)
+    .replace(/(?<![\p{L}\p{M}])bạn(?![\p{L}\p{M}])(?!\s+bè)/gu, address)
+    .replace(/anh\/chị/gi, (match) => (match[0] === "A" ? capital : address));
+}
+
+/** A reply cut at its blank lines into at most three chat bubbles. */
+function splitIntoBubbles(text: string): string[] {
+  const parts = text.split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean);
+  if (parts.length <= 3) return parts.length ? parts : [text];
+  return [...parts.slice(0, 2), parts.slice(2).join("\n")];
 }
 
 function extensionOf(path: string): string {

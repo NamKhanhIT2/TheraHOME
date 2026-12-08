@@ -19,6 +19,7 @@ import { router, usePathname } from 'expo-router';
 import { homeGlassColors, useTheme } from '@/theme';
 import { AvatarImg } from '@/components/AvatarImg';
 import { Icon } from '@/components/icons/Icon';
+import { SpecialistAvatar } from '@/components/call/SpecialistAvatar';
 import { hapticConfirm } from '@/lib/haptics';
 import { useRingtone } from '@/hooks/useRingtone';
 import { dismissCall, isCallDismissed, isSystemRinging, subscribeSystemRinging, wasAnsweredHere } from '@/lib/callkeep';
@@ -85,7 +86,7 @@ export function IncomingCallSheet({ enabled, userId, isStaff }: {
   // there should only ever be one of them.
   if (systemHasIt || pathname === `/call/${call.id}` || wasAnsweredHere(call.id) || isCallDismissed(call.id)) return null;
 
-  const name = isStaff ? (caller.data?.fullName ?? t('callCustomer')) : 'TheraHOME CSKH';
+  const name = isStaff ? (caller.data?.fullName ?? t('callCustomer')) : t('callSpecialistName');
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={() => { /* answer or decline */ }}>
@@ -98,9 +99,7 @@ export function IncomingCallSheet({ enabled, userId, isStaff }: {
           {isStaff ? (
             <AvatarImg size={76} uri={caller.data?.avatarUrl} />
           ) : (
-            <View style={[styles.brandAvatar, { backgroundColor: homeGlassColors.surfaceRaised }]}>
-              <Icon name="headphones" size={34} color={homeGlassColors.accent} />
-            </View>
+            <SpecialistAvatar size={76} />
           )}
 
           <Text style={[theme.type.h2, { color: homeGlassColors.text, textAlign: 'center' }]}>{name}</Text>
@@ -112,7 +111,7 @@ export function IncomingCallSheet({ enabled, userId, isStaff }: {
             <Action
               color={homeGlassColors.dotMissed}
               icon="phone-off"
-              label="Từ chối"
+              label={t('callDecline')}
               disabled={answerCall.isPending || declining === call.id}
               onPress={() => {
                 hapticConfirm();
@@ -123,7 +122,7 @@ export function IncomingCallSheet({ enabled, userId, isStaff }: {
             <Action
               color={homeGlassColors.tick}
               icon={isVideo ? 'video' : 'phone'}
-              label="Trả lời"
+              label={t('callAnswer')}
               disabled={answerCall.isPending || declining === call.id}
               onPress={() => {
                 hapticConfirm();

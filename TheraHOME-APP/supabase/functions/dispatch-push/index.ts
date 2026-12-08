@@ -111,6 +111,21 @@ async function staffRecipientIds(admin: any): Promise<string[]> {
     .filter((id: unknown): id is string => typeof id === "string" && id.length > 0);
 }
 
+/**
+ * Who a customer's CALL rings: the two admin accounts only (owner,
+ * 2026-12-06), not every staff account. See
+ * 202612061100_only_the_two_admins_take_visit_calls.sql. Support-chat pushes
+ * still go to `staffRecipientIds`.
+ */
+// deno-lint-ignore no-explicit-any
+async function callAnswererIds(admin: any): Promise<string[]> {
+  const { data, error } = await admin.rpc("call_answerer_ids");
+  if (error) throw error;
+  return (data ?? [])
+    .map((row: unknown) => (typeof row === "string" ? row : (row as { call_answerer_ids?: string })?.call_answerer_ids))
+    .filter((id: unknown): id is string => typeof id === "string" && id.length > 0);
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   try {
@@ -262,7 +277,7 @@ Deno.serve(async (request) => {
         type: 'call',
         callId: call.id,
         media: call.media,
-        callerName: call.callee_id ? 'TheraHOME CSKH' : callerDisplayName,
+        callerName: call.callee_id ? 'Chuyên viên TheraHOME' : callerDisplayName,
       };
 
       // The copy below is NOT what the recipient sees any more — a call push
@@ -276,20 +291,24 @@ Deno.serve(async (request) => {
         // the whole team and never reach the person actually being called.
         recipientIds = [call.callee_id as string];
         compose = (r) => ({
-          title: isVideo ? 'TheraHOME đang gọi video' : 'TheraHOME đang gọi cho bạn',
-          body: r.lang === 'en'
-            ? 'TheraHOME support is calling you'
+          title: r.lang === 'en'
+            ? 'Your TheraHOME specialist is calling'
             : r.lang === 'ms'
-              ? 'Sokongan TheraHOME sedang menghubungi anda'
-              : 'Nhân viên chăm sóc khách hàng đang gọi, mở ứng dụng để trả lời',
+              ? 'Pakar TheraHOME sedang menghubungi anda'
+              : isVideo ? 'Chuyên viên TheraHOME đang gọi video' : 'Chuyên viên TheraHOME đang gọi cho bạn',
+          body: r.lang === 'en'
+            ? 'Open TheraHOME to answer the video call'
+            : r.lang === 'ms'
+              ? 'Buka TheraHOME untuk menjawab panggilan video'
+              : 'Mở ứng dụng để trả lời cuộc gọi video',
         });
       } else {
-        // A customer ringing the support line: every staff phone.
-        recipientIds = await staffRecipientIds(admin);
+        // A customer ringing for their visit: the two admins' phones.
+        recipientIds = await callAnswererIds(admin);
         // Staff read Vietnamese, same as the support-message push below.
         compose = () => ({
           title: isVideo ? 'Cuộc gọi video đến' : 'Cuộc gọi đến',
-          body: `${callerDisplayName} đang gọi cho CSKH`,
+          body: `${callerDisplayName} đang gọi video cho chuyên viên`,
         });
       }
     } else {

@@ -83,7 +83,7 @@ Chúng tôi có thể cập nhật Điều khoản này theo thời gian. Việc
     title: 'Chính sách quyền riêng tư',
     text: `CHÍNH SÁCH QUYỀN RIÊNG TƯ
 Ứng dụng TheraHOME
-Cập nhật lần cuối: 03/12/2026
+Cập nhật lần cuối: 04/12/2026
 1. Giới thiệu
 Chính sách này áp dụng cho ứng dụng TheraHOME (sau đây gọi là "Ứng dụng") do Công ty H-COMMERCE GLOBAL COMPANY LIMITED (sau đây gọi là "chúng tôi") phát triển và vận hành, nhằm giải thích chúng tôi thu thập, sử dụng, chia sẻ và bảo vệ dữ liệu cá nhân của bạn như thế nào khi bạn sử dụng Ứng dụng. Khi tạo tài khoản hoặc sử dụng Ứng dụng, bạn đồng ý với các nội dung trong Chính sách này.
 TheraHOME là ứng dụng thể dục và chăm sóc sức khoẻ (fitness & wellness) tại nhà, không phải ứng dụng y tế. Vì Ứng dụng xử lý một số dữ liệu bạn tự cung cấp về cảm nhận cơ thể (mức độ khó chịu, tiến độ tập luyện), chúng tôi áp dụng các biện pháp bảo vệ chặt chẽ hơn mức thông thường cho các dữ liệu này, được mô tả xuyên suốt Chính sách.
@@ -100,6 +100,8 @@ TheraHOME là ứng dụng thể dục và chăm sóc sức khoẻ (fitness & we
 Nếu bạn đăng nhập bằng tài khoản Apple/Google, chúng tôi nhận một số thông tin cơ bản (tên, email) theo phạm vi bạn cho phép tại thời điểm đăng nhập.
 2.4 Camera khi dùng tính năng "Tập cùng chuyên viên"
 Khi bạn bật tính năng chấm động tác trực tiếp, Ứng dụng dùng camera trước của thiết bị để nhận diện vị trí các khớp trên cơ thể (vai, khuỷu tay, cổ tay, hông, gối, cổ chân) và so sánh với bài mẫu của chuyên viên. Toàn bộ việc này diễn ra ngay trên thiết bị của bạn: chúng tôi KHÔNG tải lên, KHÔNG lưu trữ và KHÔNG chia sẻ hình ảnh hoặc video từ camera, kể cả với đội ngũ hỗ trợ. Thứ duy nhất được lưu là kết quả dạng số của buổi tập (ví dụ tỷ lệ phần trăm thời gian đúng động tác). Camera được tắt ngay khi bạn rời màn hình tập, và bạn có thể từ chối quyền camera mà vẫn dùng được mọi phần khác của Ứng dụng.
+2.5 Dữ liệu xem video bài tập
+Khi bạn xem video bài tập trong lộ trình, Ứng dụng ghi lại những đoạn 10 giây nào của video đã được phát, vị trí bạn dừng lại, độ dài video và số lần bạn mở bài. Dữ liệu này dùng để: tính ngày tập là hoàn thành khi bạn đã xem đủ thời gian quy định, cho bạn xem tiếp từ chỗ đã dừng, và giúp đội ngũ chuyên viên TheraHOME theo dõi mức độ tập luyện để hỗ trợ bạn kịp thời. Dữ liệu này không chứa hình ảnh, âm thanh hay bất kỳ thông tin nào từ camera của bạn.
 3. Mục đích sử dụng dữ liệu
 \t• Tạo và quản lý tài khoản, xác thực đăng nhập.
 \t• Xây dựng và cá nhân hoá lộ trình tập luyện, biểu đồ theo dõi mức độ khó chịu và tiến độ.
@@ -115,12 +117,14 @@ Theo Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân, việc
 Chúng tôi không bán dữ liệu cá nhân của bạn. Chúng tôi chỉ chia sẻ dữ liệu trong các trường hợp sau, với phạm vi tối thiểu cần thiết:
 \t• Đối tác thanh toán, đơn vị vận chuyển: để xử lý đơn hàng bạn đặt trong Cửa hàng.
 \t• Nhà cung cấp hạ tầng lưu trữ đám mây, dịch vụ phân tích: để vận hành và cải thiện Ứng dụng, theo thoả thuận bảo mật dữ liệu.
+\t• Nhà cung cấp hạ tầng phát video (Mux) và cập nhật ứng dụng (Expo): xem chi tiết tại Mục 5.2 bên dưới.
 \t• Nhà cung cấp mô hình AI của Trợ lý AI: xem chi tiết tại Mục 5.1 bên dưới.
 \t• Đội ngũ hỗ trợ khách hàng của chúng tôi: khi bạn chủ động nhắn tin hoặc yêu cầu hỗ trợ.
 \t• Cơ quan nhà nước có thẩm quyền: khi có yêu cầu hợp pháp theo quy định pháp luật.
 5.1 Tính năng AI — dịch vụ AI của bên thứ ba
 Một số tính năng của Ứng dụng dùng mô hình ngôn ngữ Claude của Anthropic, PBC (máy chủ đặt tại Hoa Kỳ) để viết câu chữ cho bạn. Cụ thể:
 \t• Trợ lý AI: khi bạn nhắn tin, chúng tôi gửi nội dung tin nhắn và ảnh bạn gửi trong cuộc trò chuyện (kèm ngữ cảnh hội thoại gần nhất), cùng tiến độ tập của bạn (ngày thứ mấy của lộ trình, số buổi hoặc bài dùng thử đã tập, các điểm khó chịu bạn tự ghi gần đây) để câu trả lời đúng với tình trạng của bạn. Chỉ gửi khi bạn chủ động nhắn tin, và chỉ sau khi bạn đã đồng ý với thông báo hiển thị ở lần đầu mở tính năng.
+\t• Nói với Trợ lý AI và các việc trợ lý làm hộ: khi bạn bấm nút micro, lời bạn nói được bộ nhận dạng giọng nói của điện thoại (Apple trên iPhone và iPad, Google trên phần lớn máy Android) chuyển thành chữ; âm thanh có thể được gửi tới máy chủ của họ để xử lý theo chính sách của họ. Chúng tôi không ghi âm, không lưu và không nhận âm thanh; chúng tôi và Anthropic chỉ nhận phần chữ, như một tin nhắn bạn tự gõ. Khi bạn nhờ Trợ lý AI làm một việc trong Ứng dụng (mở một màn hình hoặc bài tập, ghi mức khó chịu, ghi số cốc nước, bật, tắt hay đổi giờ nhắc nhở), Ứng dụng thực hiện ngay bằng chính tài khoản của bạn, không hỏi lại.
 \t• Báo cáo tuần và lời nhắc tập: để viết báo cáo tuần và lời nhắc quay lại tập dành riêng cho bạn, chúng tôi gửi số liệu tập luyện (số buổi đã tập, chuỗi ngày, ngày đang tập của lộ trình hoặc bài dùng thử, điểm khó chịu trung bình) và ngôn ngữ bạn dùng.
 \t• Kiểm tra cổ 2 phút: để viết nhận xét dưới kết quả, chúng tôi gửi các câu trả lời và chỉ số của bài kiểm tra.
 \t• Cải thiện câu trả lời của Trợ lý AI: mỗi tuần, nội dung các cuộc trò chuyện giữa bạn và đội ngũ hỗ trợ được gửi để soạn bản nháp câu hỏi thường gặp dùng chung cho mọi khách. Trước khi gửi, số điện thoại, email và các dãy số dài được che đi; bản nháp không chứa thông tin cá nhân và chỉ được dùng sau khi nhân viên TheraHOME đọc và duyệt.
@@ -128,6 +132,10 @@ Một số tính năng của Ứng dụng dùng mô hình ngôn ngữ Claude c�
 \t• Mục đích: duy nhất để tạo nội dung cho bạn; không dùng cho quảng cáo; không bán cho bên thứ ba. Anthropic xử lý dữ liệu thay mặt chúng tôi và không dùng dữ liệu này để huấn luyện mô hình.
 \t• Khuyến cáo: không chia sẻ thông tin nhạy cảm (giấy tờ tuỳ thân, tài chính, tình trạng bệnh lý chi tiết) trong cuộc trò chuyện. Nội dung do AI viết chỉ mang tính tham khảo về tập luyện, không phải tư vấn y tế.
 Ngoài các trường hợp trên, dữ liệu tập luyện và cảm nhận cơ thể của bạn không được chia sẻ cho bất kỳ bên thứ ba nào ngoài mục đích cung cấp dịch vụ cho chính bạn, trừ khi bạn đồng ý rõ ràng cho mục đích khác.
+5.2 Phát video và cập nhật ứng dụng — nhà cung cấp hạ tầng
+\t• Mux, Inc. (Hoa Kỳ) lưu trữ và phát video bài tập. Khi bạn xem video, thiết bị của bạn kết nối trực tiếp tới máy chủ của Mux; như mọi dịch vụ phát video, Mux nhận địa chỉ IP, loại thiết bị và trình phát, cùng mã của video đang phát để truyền video tới bạn. Chúng tôi không gửi cho Mux họ tên, email, số điện thoại hay tiến độ tập của bạn.
+\t• Expo (650 Industries, Inc., Hoa Kỳ) cung cấp bản cập nhật cho Ứng dụng. Khi mở, Ứng dụng có thể kiểm tra bản cập nhật mới; yêu cầu này gửi tới Expo các thông tin kỹ thuật gồm nền tảng (iOS/Android), phiên bản Ứng dụng, một mã ngẫu nhiên định danh lần cài đặt và thông tin lỗi khi một bản cập nhật không chạy được. Expo không nhận thông tin tài khoản hay dữ liệu tập luyện của bạn.
+\t• Hai nhà cung cấp này chỉ xử lý dữ liệu để cung cấp đúng dịch vụ nêu trên, không dùng cho quảng cáo và không bán cho bên thứ ba.
 6. Nội dung công khai trong mục Cộng đồng
 Bài viết, bình luận, huy hiệu thành tích bạn chia sẻ trong mục Cộng đồng có thể hiển thị công khai với người dùng khác trong Ứng dụng. Vui lòng cân nhắc trước khi chia sẻ thông tin nhạy cảm. Bạn có thể xoá nội dung mình đã đăng bất kỳ lúc nào.
 7. Thời gian lưu trữ dữ liệu
@@ -289,7 +297,7 @@ We may update these Terms from time to time. Continuing to use the App after cha
     title: 'Privacy Policy',
     text: `PRIVACY POLICY
 TheraHOME App
-Last updated: 03/12/2026
+Last updated: 04/12/2026
 1. Introduction
 This Policy applies to the TheraHOME application ("the App"), developed and operated by H-COMMERCE GLOBAL COMPANY LIMITED ("we", "us"), and explains how we collect, use, share and protect your personal data when you use the App. By creating an account or using the App, you agree to the contents of this Policy.
 TheraHOME is a home fitness & wellness app, not a medical app. Because the App processes some data you provide yourself about how your body feels (discomfort levels, training progress), we apply stronger-than-usual safeguards to this data, as described throughout this Policy.
@@ -304,6 +312,8 @@ TheraHOME is a home fitness & wellness app, not a medical app. Because the App p
 \t• Device data and technical logs: device type, operating system, app version, device identifiers, and error logs used for troubleshooting.
 2.3 Data from third parties
 If you sign in with an Apple/Google account, we receive some basic information (name, email) within the scope you allow at the time of sign-in.
+2.5 Lesson video viewing data
+When you watch a lesson video in your program, the App records which 10-second parts of the video were played, where you stopped, the video's length and how many times you opened the lesson. We use this to count a training day as completed once you have watched the required amount, to let you continue where you left off, and to help TheraHOME's specialists follow how your training is going so they can support you in time. This data contains no images, sound or any information from your camera.
 3. How we use your data
 \t• To create and manage your account and authenticate sign-in.
 \t• To build and personalize your training roadmap and the charts tracking discomfort levels and progress.
@@ -319,12 +329,14 @@ Under Vietnam's Decree 13/2023/ND-CP on personal data protection, the processing
 We do not sell your personal data. We only share data in the following cases, to the minimum extent necessary:
 \t• Payment partners and shipping providers: to process orders you place in the Store.
 \t• Cloud hosting and analytics providers: to operate and improve the App, under data-protection agreements.
+\t• The video-streaming (Mux) and app-update (Expo) infrastructure providers: see Section 5.2 below.
 \t• The AI-model provider behind the AI Assistant: see Section 5.1 below.
 \t• Our customer-support team: when you actively message us or request support.
 \t• Competent state authorities: upon lawful requests under applicable law.
 5.1 AI features — third-party AI service
 Some features of the App use the Claude language model by Anthropic, PBC (servers located in the United States) to write text for you. Specifically:
 \t• AI Assistant: when you send a message, we send the message content and any photo you attach in the conversation (with the most recent conversation context), together with your training progress (which day of your programme you are on, how many sessions or trial exercises you have done, and the discomfort scores you recently logged) so the answer fits your situation. This is only sent when you actively send a message, and only after you have agreed to the notice shown the first time you open the feature.
+\t• Talking to the AI Assistant, and things it does for you: when you tap the microphone, what you say is turned into text by your phone's own speech recogniser (Apple on iPhone and iPad, Google on most Android phones); the audio may be sent to their servers and processed under their policies. We do not record, store or receive the audio; we and Anthropic receive only the text, exactly like a message you typed. When you ask the AI Assistant to do something in the App (open a screen or a lesson, log a discomfort score, log cups of water, turn a reminder on or off or change its time), the App does it at once under your own account, without asking again.
 \t• Weekly report and training reminders: to write a weekly report and reminders to come back that are specific to you, we send training figures (sessions done, streak, the day of your programme or trial you are on, average discomfort score) and the language you use.
 \t• 2-minute neck check: to write the note under your result, we send the check's answers and score.
 \t• Improving the AI Assistant's answers: once a week, the content of your conversations with the support team is sent to draft frequently asked questions that apply to all customers. Phone numbers, emails and long digit sequences are masked before sending; the drafts contain no personal information and are only used after a TheraHOME staff member has read and approved them.
@@ -332,6 +344,10 @@ Some features of the App use the Claude language model by Anthropic, PBC (server
 \t• Purpose: solely to generate content for you; not used for advertising; not sold to third parties. Anthropic processes this data on our behalf and does not use it to train its models.
 \t• Recommendation: do not share sensitive information (identity documents, financial details, detailed medical conditions) in the conversation. AI-written content is for training reference only, not medical advice.
 Beyond the cases above, your training data and body-feeling data are not shared with any third party beyond providing the service to you, unless you explicitly consent to another purpose.
+5.2 Video playback and app updates — infrastructure providers
+\t• Mux, Inc. (United States) stores and streams the lesson videos. When you watch a video your device connects directly to Mux's servers; like any video-streaming service, Mux receives your IP address, your device and player type, and the ID of the video being played, in order to deliver it to you. We do not send Mux your name, email, phone number or training progress.
+\t• Expo (650 Industries, Inc., United States) delivers updates to the App. When opened, the App may check for a new update; that request sends Expo technical information: platform (iOS/Android), App version, a random identifier for this installation, and error information when an update fails to run. Expo receives no account information or training data.
+\t• These two providers process data only to provide the services above; it is not used for advertising and not sold to third parties.
 6. Public content in the Community section
 Posts, comments and achievement badges you share in the Community section may be publicly visible to other users in the App. Please consider carefully before sharing sensitive information. You can delete content you have posted at any time.
 7. Data retention
@@ -493,7 +509,7 @@ Kami mungkin mengemas kini Terma ini dari semasa ke semasa. Penggunaan Aplikasi 
     title: 'Dasar Privasi',
     text: `DASAR PRIVASI
 Aplikasi TheraHOME
-Kemas kini terakhir: 03/12/2026
+Kemas kini terakhir: 04/12/2026
 1. Pengenalan
 Dasar ini terpakai kepada aplikasi TheraHOME ("Aplikasi") yang dibangunkan dan dikendalikan oleh H-COMMERCE GLOBAL COMPANY LIMITED ("kami"), dan menerangkan cara kami mengumpul, menggunakan, berkongsi dan melindungi data peribadi anda apabila anda menggunakan Aplikasi. Dengan mencipta akaun atau menggunakan Aplikasi, anda bersetuju dengan kandungan Dasar ini.
 TheraHOME ialah aplikasi kecergasan dan kesejahteraan (fitness & wellness) di rumah, bukan aplikasi perubatan. Oleh kerana Aplikasi memproses sebahagian data yang anda berikan sendiri tentang keadaan badan anda (tahap ketidakselesaan, kemajuan latihan), kami mengenakan langkah perlindungan yang lebih ketat daripada biasa untuk data ini, seperti yang diterangkan di sepanjang Dasar ini.
@@ -508,6 +524,8 @@ TheraHOME ialah aplikasi kecergasan dan kesejahteraan (fitness & wellness) di ru
 \t• Data peranti dan log teknikal: jenis peranti, sistem pengendalian, versi aplikasi, pengecam peranti, dan log ralat untuk penyelesaian masalah.
 2.3 Data daripada pihak ketiga
 Jika anda log masuk dengan akaun Apple/Google, kami menerima beberapa maklumat asas (nama, e-mel) mengikut skop yang anda benarkan semasa log masuk.
+2.5 Data tontonan video latihan
+Apabila anda menonton video latihan dalam program anda, Aplikasi merekodkan bahagian 10 saat video yang telah dimainkan, kedudukan anda berhenti, panjang video dan berapa kali anda membuka latihan itu. Kami menggunakannya untuk mengira hari latihan sebagai selesai apabila anda telah menonton tempoh yang ditetapkan, membolehkan anda menyambung dari tempat anda berhenti, dan membantu pakar TheraHOME memantau latihan anda supaya dapat menyokong anda tepat pada masanya. Data ini tidak mengandungi imej, bunyi atau sebarang maklumat daripada kamera anda.
 3. Tujuan penggunaan data
 \t• Mencipta dan mengurus akaun serta mengesahkan log masuk.
 \t• Membina dan memperibadikan pelan latihan anda serta carta penjejakan tahap ketidakselesaan dan kemajuan.
@@ -523,12 +541,14 @@ Menurut Dekri 13/2023/ND-CP Vietnam mengenai perlindungan data peribadi, pempros
 Kami tidak menjual data peribadi anda. Kami hanya berkongsi data dalam keadaan berikut, dengan skop minimum yang diperlukan:
 \t• Rakan pembayaran dan penyedia penghantaran: untuk memproses pesanan yang anda buat di Kedai.
 \t• Penyedia infrastruktur storan awan dan perkhidmatan analitik: untuk mengendalikan dan menambah baik Aplikasi, di bawah perjanjian perlindungan data.
+\t• Penyedia infrastruktur penstriman video (Mux) dan kemas kini aplikasi (Expo): lihat butiran dalam Seksyen 5.2 di bawah.
 \t• Penyedia model AI bagi Pembantu AI: lihat butiran dalam Seksyen 5.1 di bawah.
 \t• Pasukan sokongan pelanggan kami: apabila anda menghubungi kami atau meminta bantuan.
 \t• Pihak berkuasa negara yang berwibawa: apabila terdapat permintaan sah menurut undang-undang.
 5.1 Ciri AI — perkhidmatan AI pihak ketiga
 Sesetengah ciri Aplikasi menggunakan model bahasa Claude oleh Anthropic, PBC (pelayan di Amerika Syarikat) untuk menulis teks bagi anda. Secara khusus:
 \t• Pembantu AI: apabila anda menghantar mesej, kami menghantar kandungan mesej dan foto yang anda lampirkan dalam perbualan (bersama konteks perbualan terkini), serta kemajuan latihan anda (hari ke berapa program anda, bilangan sesi atau senaman percubaan yang telah dibuat, dan skor ketidakselesaan yang anda catat baru-baru ini) supaya jawapan sesuai dengan keadaan anda. Ia hanya dihantar apabila anda sendiri menghantar mesej, dan hanya selepas anda bersetuju dengan notis yang dipaparkan pada kali pertama anda membuka ciri ini.
+\t• Bercakap dengan Pembantu AI, dan perkara yang dilakukannya untuk anda: apabila anda mengetik mikrofon, pertuturan anda ditukar kepada teks oleh pengecam pertuturan telefon anda sendiri (Apple pada iPhone dan iPad, Google pada kebanyakan telefon Android); audio mungkin dihantar ke pelayan mereka dan diproses mengikut dasar mereka. Kami tidak merakam, menyimpan atau menerima audio tersebut; kami dan Anthropic hanya menerima teks, sama seperti mesej yang anda taip. Apabila anda meminta Pembantu AI melakukan sesuatu dalam Aplikasi (membuka skrin atau pelajaran, mencatat skor ketidakselesaan, mencatat cawan air, menghidupkan, mematikan atau menukar masa peringatan), Aplikasi melakukannya serta-merta di bawah akaun anda sendiri, tanpa bertanya lagi.
 \t• Laporan mingguan dan peringatan latihan: untuk menulis laporan mingguan dan peringatan untuk kembali berlatih yang khusus untuk anda, kami menghantar angka latihan (sesi yang dibuat, rentetan, hari program atau percubaan yang sedang dibuat, purata skor ketidakselesaan) dan bahasa yang anda gunakan.
 \t• Semakan leher 2 minit: untuk menulis nota di bawah keputusan anda, kami menghantar jawapan dan skor semakan.
 \t• Menambah baik jawapan Pembantu AI: setiap minggu, kandungan perbualan anda dengan pasukan sokongan dihantar untuk mendraf soalan lazim yang terpakai kepada semua pelanggan. Nombor telefon, e-mel dan jujukan nombor panjang disembunyikan sebelum dihantar; draf tidak mengandungi maklumat peribadi dan hanya digunakan selepas kakitangan TheraHOME membaca dan meluluskannya.
@@ -536,6 +556,10 @@ Sesetengah ciri Aplikasi menggunakan model bahasa Claude oleh Anthropic, PBC (pe
 \t• Tujuan: semata-mata untuk menjana kandungan bagi anda; tidak digunakan untuk pengiklanan; tidak dijual kepada pihak ketiga. Anthropic memproses data ini bagi pihak kami dan tidak menggunakannya untuk melatih modelnya.
 \t• Nasihat: jangan berkongsi maklumat sensitif (dokumen pengenalan, maklumat kewangan, keadaan perubatan terperinci) dalam perbualan. Kandungan yang ditulis oleh AI hanyalah rujukan latihan, bukan nasihat perubatan.
 Selain kes di atas, data latihan dan data keadaan badan anda tidak dikongsi dengan mana-mana pihak ketiga selain untuk menyediakan perkhidmatan kepada anda, kecuali anda memberikan persetujuan yang jelas untuk tujuan lain.
+5.2 Main balik video dan kemas kini aplikasi — penyedia infrastruktur
+\t• Mux, Inc. (Amerika Syarikat) menyimpan dan menstrim video latihan. Apabila anda menonton video, peranti anda bersambung terus ke pelayan Mux; seperti mana-mana perkhidmatan penstriman video, Mux menerima alamat IP anda, jenis peranti dan pemain, serta ID video yang dimainkan untuk menghantarnya kepada anda. Kami tidak menghantar nama, e-mel, nombor telefon atau kemajuan latihan anda kepada Mux.
+\t• Expo (650 Industries, Inc., Amerika Syarikat) menyediakan kemas kini untuk Aplikasi. Apabila dibuka, Aplikasi mungkin menyemak kemas kini baharu; permintaan itu menghantar maklumat teknikal kepada Expo: platform (iOS/Android), versi Aplikasi, pengecam rawak bagi pemasangan ini, dan maklumat ralat apabila sesuatu kemas kini gagal dijalankan. Expo tidak menerima maklumat akaun atau data latihan anda.
+\t• Kedua-dua penyedia ini memproses data hanya untuk menyediakan perkhidmatan di atas; data tidak digunakan untuk pengiklanan dan tidak dijual kepada pihak ketiga.
 6. Kandungan awam dalam bahagian Komuniti
 Kiriman, komen dan lencana pencapaian yang anda kongsi dalam bahagian Komuniti mungkin dipaparkan secara terbuka kepada pengguna lain dalam Aplikasi. Sila pertimbangkan dengan teliti sebelum berkongsi maklumat sensitif. Anda boleh memadam kandungan yang telah anda siarkan pada bila-bila masa.
 7. Tempoh penyimpanan data

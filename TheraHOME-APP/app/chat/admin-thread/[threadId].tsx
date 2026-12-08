@@ -10,6 +10,7 @@ import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/theme';
 import { useSession } from '@/hooks/useSession';
+import { useIsCallAnswerer } from '@/hooks/useWebRoles';
 import { markUserMessagesRead, toggleChatReaction, useChatMessages, useChatThreadPatient, useSendChatMessage, type ChatMessageRow } from '@/hooks/useChat';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { Icon } from '@/components/icons/Icon';
@@ -32,6 +33,8 @@ export default function AdminChatThreadScreen() {
   const theme = useTheme();
   const { threadId } = useLocalSearchParams<{ threadId: string }>();
   const staffUserId = useSession().session?.user.id;
+  // Calling a customer is for the two admin accounts only (2026-12-06).
+  const isCallAnswerer = useIsCallAnswerer(staffUserId);
   const patientQuery = useChatThreadPatient(threadId);
   const messagesQuery = useChatMessages(threadId);
   const messages = useMemo(() => messagesQuery.data?.pages.flatMap((page) => page.messages) ?? [], [messagesQuery.data]);
@@ -201,7 +204,7 @@ export default function AdminChatThreadScreen() {
           <Text numberOfLines={1} style={[theme.type.bodyStrong, styles.headerName, { color: theme.colors.textPrimary }]}>{patientQuery.data?.fullName ?? '...'}</Text>
           {/* Calling OUT to this customer. `calleeId` is what makes it that
               direction rather than a call to the support line. */}
-          <CallButton threadId={threadId} calleeId={patientQuery.data?.userId} />
+          {isCallAnswerer ? <CallButton threadId={threadId} calleeId={patientQuery.data?.userId ?? null} /> : null}
         </View>
         {/* What this clip is of, and a way to say it has been dealt with. */}
         <FormReviewBanner threadId={threadId} enabled={!!staffUserId} />

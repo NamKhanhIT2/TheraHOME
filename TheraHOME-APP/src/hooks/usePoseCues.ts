@@ -19,6 +19,23 @@ const EXPO_AUDIO = requireOptionalNativeModule('ExpoAudio') ? require('expo-audi
 const GOOD = require('../../assets/sounds/pose-good.wav');
 const ADJUST = require('../../assets/sounds/pose-adjust.wav');
 
+// THE CUE MUST NOT END THE CLIP.
+//
+// expo-audio deactivates the app's audio session a tenth of a second after
+// one of its players finishes, unless that player was made with
+// `keepAudioSessionActive` (AudioModule.swift, `onPlaybackComplete` →
+// `deactivateSession`). The session is the APP's, not expo-audio's: the
+// specialist's clip is playing through it, in expo-video, and iOS answers a
+// deactivation by pausing whatever is still running. So the first "ting" of
+// a session stopped the demonstration dead about two seconds in, with the
+// score still counting against a frozen frame (seen on the iPhone,
+// 2026-12-07).
+//
+// It went unnoticed for a month because the cues almost never played: they
+// wait for `tracking === 'ok'`, and the comparator called nearly every frame
+// of a side-on clip 'partial' until that was fixed the same day.
+const PLAYER_OPTIONS = { keepAudioSessionActive: true };
+
 interface AudioPlayerLike {
   volume: number;
   play: () => void;
@@ -34,8 +51,8 @@ export function usePoseCues(active: boolean): (cue: Cue) => void {
   // EXPO_AUDIO is a module-level constant, so the hooks below are called the
   // same way on every render of a given build.
   /* eslint-disable react-hooks/rules-of-hooks */
-  const good: AudioPlayerLike | null = EXPO_AUDIO ? (EXPO_AUDIO.useAudioPlayer(GOOD) as AudioPlayerLike) : null;
-  const adjust: AudioPlayerLike | null = EXPO_AUDIO ? (EXPO_AUDIO.useAudioPlayer(ADJUST) as AudioPlayerLike) : null;
+  const good: AudioPlayerLike | null = EXPO_AUDIO ? (EXPO_AUDIO.useAudioPlayer(GOOD, PLAYER_OPTIONS) as AudioPlayerLike) : null;
+  const adjust: AudioPlayerLike | null = EXPO_AUDIO ? (EXPO_AUDIO.useAudioPlayer(ADJUST, PLAYER_OPTIONS) as AudioPlayerLike) : null;
   /* eslint-enable react-hooks/rules-of-hooks */
 
   useEffect(() => {

@@ -4,6 +4,7 @@ import { homeGlassColors, useTheme } from '@/theme';
 import { useI18n } from '@/lib/i18n';
 import { Icon } from '@/components/icons/Icon';
 import type { ChatMessageRow } from '@/hooks/useChat';
+import { VoiceOrb } from '@/components/chat/VoiceOrb';
 
 const COMPOSER_EMOJIS = ['😀', '😂', '🥰', '👍', '🙏', '❤️', '🎉', '💪'];
 
@@ -38,6 +39,13 @@ export interface ComposerAttachment {
  * inert — a muted thumbs-up on the specialist thread, where that sends a
  * quick like, and a plain disabled button on the AI thread, where an empty
  * message means nothing.
+ *
+ * With `voice` (the AI thread, on a build that has the speech modules) the
+ * empty composer's button is a microphone instead of a dead send button:
+ * one tap listens — the screen that owns the thread shows that (the AI thread
+ * covers itself with `VoiceStage`) — and what was heard goes out when the
+ * customer stops talking. Typing a single character brings the paper
+ * plane back, so the keyboard path is exactly what it was.
  */
 export const ChatComposer = forwardRef<ChatComposerHandle, {
   value: string;
@@ -52,6 +60,9 @@ export const ChatComposer = forwardRef<ChatComposerHandle, {
   replyingTo?: ChatMessageRow | null;
   onCancelReply?: () => void;
   enableEmojis?: boolean;
+  /** Press-to-talk. While `listening`, `value` is the words heard so far and
+   * the field is read-only; the screen owns both. */
+  voice?: { listening: boolean; onStart: () => void; onStop: () => void };
   /** 'glass' for the customer's threads. The staff console stays light. */
   tone?: 'app' | 'glass';
 }>(function ChatComposer(
@@ -67,6 +78,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, {
     replyingTo,
     onCancelReply,
     enableEmojis = true,
+    voice,
     tone = 'app',
   },
   ref,
@@ -93,6 +105,10 @@ export const ChatComposer = forwardRef<ChatComposerHandle, {
   }));
 
   const hasContent = !!value.trim() || !!attachment;
+  const listening = voice?.listening === true;
+  // The mic takes the place of a send button that would otherwise do
+  // nothing; it never competes with one that has something to send.
+  const showMic = !!voice && !listening && !hasContent && emptyAction.kind === 'disabled';
 
   function toggleEmojis() {
     setShowEmojis((open) => {
@@ -177,36 +193,69 @@ export const ChatComposer = forwardRef<ChatComposerHandle, {
           onFocus={() => setShowEmojis(false)}
           multiline
           maxLength={2000}
-          placeholder={placeholder}
+          editable={!listening}
+          placeholder={listening ? t('voiceListening') : placeholder}
           accessibilityLabel={t('a11yMessageInput')}
           placeholderTextColor={inkFaint}
           style={[styles.input, { borderColor: glass ? homeGlassColors.hairline : theme.colors.borderInput, color: ink, backgroundColor: raised }]}
         />
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !hasContent && emptyAction.kind === 'disabled' }}
-          accessibilityLabel={hasContent ? t('a11ySend') : emptyAction.kind === 'like' ? t('a11ySendLike') : t('a11ySend')}
-          disabled={!hasContent && emptyAction.kind === 'disabled'}
-          onPress={() => (hasContent ? onSend() : emptyAction.kind === 'like' ? emptyAction.onPress() : undefined)}
-          style={[
-            styles.send,
-            { backgroundColor: hasContent ? accent : raised },
-          ]}
-        >
-          <Icon
-            name={hasContent ? 'send' : emptyAction.kind === 'like' ? 'thumbs-up' : 'send'}
-            size={18}
-            color={hasContent ? '#fff' : inkFaint}
-          />
-        </Pressable>
+        {listening || showMic ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={listening ? t('a11yVoiceStop') : t('a11yVoiceStart')}
+            hitSlop={6}
+            onPress={() => {
+              if (listening) return voice?.onStop();
+              // The keyboard and the emoji row both sit where the customer
+              // is about to be looking for their own words.
+              Keyboard.dismiss();
+              setShowEmojis(false);
+              voice?.onStart();
+            }}
+            style={[styles.send, { backgroundColor: listening ? (glass ? homeGlassColors.dotMissed : theme.colors.error) : glass ? 'transparent' : accent }]}
+          >
+            {/* On the customer's thread the mic IS the assistant's orb,
+                turning slowly: the same thing that fills the screen once it
+                is listening (VoiceStage). */}
+            {glass && !listening ? (
+              <View pointerEvents="none" style={styles.micOrb}>
+                <VoiceOrb size={MIC_ORB} mode="idle" />
+              </View>
+            ) : null}
+            <Icon name={listening ? 'square' : 'mic'} size={listening ? 15 : glass ? 17 : 19} color="#fff" />
+          </Pressable>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !hasContent && emptyAction.kind === 'disabled' }}
+            accessibilityLabel={hasContent ? t('a11ySend') : emptyAction.kind === 'like' ? t('a11ySendLike') : t('a11ySend')}
+            disabled={!hasContent && emptyAction.kind === 'disabled'}
+            onPress={() => (hasContent ? onSend() : emptyAction.kind === 'like' ? emptyAction.onPress() : undefined)}
+            style={[
+              styles.send,
+              { backgroundColor: hasContent ? accent : raised },
+            ]}
+          >
+            <Icon
+              name={hasContent ? 'send' : emptyAction.kind === 'like' ? 'thumbs-up' : 'send'}
+              size={18}
+              color={hasContent ? '#fff' : inkFaint}
+            />
+          </Pressable>
+        )}
       </View>
     </>
   );
 });
 
+/** The mic's orb, a touch larger than the 38pt button it sits behind. */
+const MIC_ORB = 40;
+const MIC_ORB_CANVAS = MIC_ORB / 0.6;
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  micOrb: { position: 'absolute', left: (38 - MIC_ORB_CANVAS) / 2, top: (38 - MIC_ORB_CANVAS) / 2 },
   context: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 9, borderLeftWidth: 3 },
   contextTitle: { fontSize: 12, fontWeight: '700' },
   emojiBar: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth },

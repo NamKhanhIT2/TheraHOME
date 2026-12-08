@@ -15,6 +15,8 @@ interface OrderInput {
   address?: string;
   quantity?: number;
   note?: string;
+  /** Sent with a campaign's own item ("Quà Tết · Máy TheraNECK+"). */
+  campaignId?: string;
 }
 
 interface CatalogItem {
@@ -39,6 +41,47 @@ function amountFrom(priceText: string): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
+/**
+ * The price of a campaign's own item, or why there is none (store_campaigns,
+ * 202612081300 — Quà Tết 2027 first: máy 790.000đ, combo 1.190.000đ).
+ *
+ * A campaign's item is a product of its OWN, ordered by name — the app sends
+ * the campaign's id with it — and is priced by the campaign alone: not a
+ * further reduction on the member price, which belongs to the catalog item
+ * beside it (owner, 2026-12-08: "2 giá khác nhau"). An order WITHOUT a
+ * campaign id is a catalog order at the member price, whatever campaign is
+ * running.
+ *
+ * Refused, not quietly repriced, when the campaign has ended or does not
+ * cover the item: the customer chose a Quà Tết product at a Quà Tết price,
+ * and charging them the member price instead would be a different order
+ * from the one they placed. A price that is not below the list price is
+ * refused for the same reason — a typo in the row must never be charged.
+ */
+async function campaignPrice(
+  // deno-lint-ignore no-explicit-any
+  admin: any,
+  campaignId: string,
+  item: CatalogItem,
+  listPrice: number,
+): Promise<{ price: number; label: string } | null> {
+  const now = new Date().toISOString();
+  const { data, error } = await admin
+    .from('store_campaigns')
+    .select('price_label, items')
+    .eq('id', campaignId)
+    .eq('market', item.market)
+    .lte('starts_at', now)
+    .gt('ends_at', now)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data || !Array.isArray(data.items)) return null;
+  const entry = (data.items as Array<Record<string, unknown>>).find((row) => row?.item_id === item.id);
+  const price = Number(entry?.price);
+  if (!entry || !Number.isFinite(price) || price <= 0 || price >= listPrice) return null;
+  return { price, label: String(data.price_label) };
+}
+
 function formatPrice(amount: number, market: Market): string {
   if (market === 'VN') return `${Math.round(amount).toLocaleString('vi-VN')}đ`;
   if (market === 'MALAY') return `RM ${amount.toLocaleString('ms-MY', { maximumFractionDigits: 2 })}`;
@@ -48,10 +91,11 @@ function formatPrice(amount: number, market: Market): string {
 function orderMessage({
   language,
   reference,
-  item,
+  productName,
   originalPrice,
-  discountedPrice,
+  unitPrice,
   discountPercent,
+  campaignLabel,
   quantity,
   total,
   referralLine,
@@ -62,10 +106,14 @@ function orderMessage({
 }: {
   language: Language;
   reference: string;
-  item: CatalogItem;
+  /** "Quà Tết · Combo Phục hồi toàn diện" for a campaign's item. */
+  productName: string;
   originalPrice: string;
-  discountedPrice: string;
+  unitPrice: string;
   discountPercent: number;
+  /** "Quà Tết" for a campaign's item, whose price line then reads "Quà Tết:
+   * 790.000đ" instead of "Giá thành viên (-50%): 845.000đ". */
+  campaignLabel: string | null;
   quantity: number;
   total: string;
   /** "Ưu đãi giới thiệu: −50.000đ", or null when no referral discount. */
@@ -92,9 +140,9 @@ function orderMessage({
 
   return [
     `🛒 ${copy.title} · #${reference}`,
-    `${copy.product}: ${item.name}`,
+    `${copy.product}: ${productName}`,
     `${copy.price}: ${originalPrice}`,
-    `${copy.discount} (-${discountPercent}%): ${discountedPrice}`,
+    campaignLabel ? `${campaignLabel}: ${unitPrice}` : `${copy.discount} (-${discountPercent}%): ${unitPrice}`,
     `${copy.quantity}: ${quantity}`,
     ...(referralLine ? [referralLine] : []),
     `${copy.total}: ${total}`,
@@ -179,8 +227,17 @@ Deno.serve(async (request) => {
 
     const original = amountFrom(item.price_text);
     if (!original) return json({ error: 'invalid_catalog_price' }, 500);
-    const discountPercent = Math.min(100, Math.max(0, Number(item.discount_percent) || 0));
-    const discounted = Math.round(original * (1 - discountPercent / 100) * 100) / 100;
+    // A catalog item at its member price, or a campaign's own item at the
+    // campaign's price — two products, two prices, never both on one order.
+    const campaignId = typeof input.campaignId === 'string' && input.campaignId ? input.campaignId : null;
+    const campaign = campaignId ? await campaignPrice(admin, campaignId, item, original) : null;
+    if (campaignId && !campaign) return json({ error: 'campaign_not_active' }, 409);
+    const memberPercent = Math.min(100, Math.max(0, Number(item.discount_percent) || 0));
+    const discounted = campaign
+      ? campaign.price
+      : Math.round(original * (1 - memberPercent / 100) * 100) / 100;
+    const discountPercent = campaign ? Math.round(((original - discounted) / original) * 100) : memberPercent;
+    const productName = campaign ? `${campaign.label} · ${item.name}` : item.name;
     const totalAmount = discounted * quantity;
     const originalPrice = formatPrice(original, item.market);
     const discountedPrice = formatPrice(discounted, item.market);
@@ -222,7 +279,7 @@ Deno.serve(async (request) => {
         reference,
         user_id: user.id,
         store_item_id: item.id,
-        product_name: item.name,
+        product_name: productName,
         market: item.market,
         quantity,
         list_price: original,
@@ -268,10 +325,11 @@ Deno.serve(async (request) => {
     const body = orderMessage({
       language,
       reference,
-      item,
+      productName,
       originalPrice,
-      discountedPrice,
+      unitPrice: discountedPrice,
       discountPercent,
+      campaignLabel: campaign?.label ?? null,
       quantity,
       total,
       referralLine,
@@ -318,7 +376,7 @@ Deno.serve(async (request) => {
     // it; staff tick it off themselves. Still kind 'chat' with the thread,
     // so the console opens the conversation, and push_staff_alert_to_phones
     // skips it — the push below is the one phones get.
-    const alertTitle = `Đơn hàng mới · ${item.name}`;
+    const alertTitle = `Đơn hàng mới · ${productName}`;
     const alertSummary = `#${reference} · ${quantity} × ${discountedPrice} = ${total} · ${customerName} · ${phone}`;
 
     try {
@@ -373,7 +431,7 @@ Deno.serve(async (request) => {
     // own for the person who placed the order, so one used to leave no
     // trace anywhere the customer could see (owner, 2026-11-01).
     try {
-      const receipt = orderReceipt(language, reference, item.name, total);
+      const receipt = orderReceipt(language, reference, productName, total);
       const { error: notificationError } = await admin.from('notifications').insert({
         user_id: user.id,
         type: 'chat',
@@ -409,7 +467,7 @@ Deno.serve(async (request) => {
           threadId,
           senderType: 'user',
           alert: 'order',
-          preview: `🛒 ${item.name} · ${total}`,
+          preview: `🛒 ${productName} · ${total}`,
         }),
       });
       if (!pushResponse.ok) throw new Error(`dispatch-push ${pushResponse.status}`);
@@ -424,7 +482,7 @@ Deno.serve(async (request) => {
       reference,
       threadId,
       messageId: message.id,
-      productName: item.name,
+      productName,
       originalPrice,
       discountedPrice,
       total,

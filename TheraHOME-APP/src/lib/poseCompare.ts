@@ -477,6 +477,9 @@ export function createComparator(track: PoseTrack, config: CompareConfig): Compa
     let weighted = 0;
     let weightTotal = 0;
     let worstError = 0;
+    // Angles the CUSTOMER could not give us although the specialist's clip
+    // has them — the only kind of gap that is theirs to fix.
+    let unseen = 0;
 
     for (const id of measures) {
       const raw = measure(user, id);
@@ -485,6 +488,7 @@ export function createComparator(track: PoseTrack, config: CompareConfig): Compa
         // Not scored and not blamed: a limb out of shot is a thing to say,
         // not a thing to go red.
         for (const edge of MEASURE_EDGES[id]) edges[edge] = edges[edge] ?? 'weak';
+        if (target !== null) unseen += 1;
         continue;
       }
 
@@ -558,7 +562,16 @@ export function createComparator(track: PoseTrack, config: CompareConfig): Compa
       measures: results,
       edges,
       hint,
-      tracking: results.length < measures.length ? 'partial' : 'ok',
+      // 'partial' is "step back, we cannot see all of you", so it has to be
+      // about the customer. It used to be `results.length < measures.length`
+      // — any angle not scored, whoever's fault. All 28 clips are filmed
+      // from the side, where the specialist's own far arm and leg are
+      // hidden for most of the exercise; those angles are missing from the
+      // TRACK, so every customer was 'partial' nearly all the time: told to
+      // step back while fully in shot and scoring 100, with no verdict word
+      // and no chime (both wait for 'ok'). Found 2026-12-07 by feeding the
+      // screen the specialist's own track.
+      tracking: unseen > 0 ? 'partial' : 'ok',
       matchedMs,
       posture: postureOff ? 'off' : 'ok',
     };

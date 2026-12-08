@@ -95,7 +95,7 @@ export interface ConnectedCall {
   cameraOn: boolean;
 }
 
-export async function connectCall(callId: string, media: 'audio' | 'video' = 'audio', signal?: AbortSignal): Promise<ConnectedCall> {
+export async function connectCall(callId: string, media: 'audio' | 'video' = 'video', signal?: AbortSignal): Promise<ConnectedCall> {
   const { native: lk, client: lkClient } = loadLiveKit();
   const checkCancelled = () => {
     if (signal?.aborted) throw new Error('call_cancelled');

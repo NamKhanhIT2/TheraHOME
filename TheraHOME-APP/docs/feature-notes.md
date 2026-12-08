@@ -10778,3 +10778,908 @@ Theo yêu cầu chủ máy. Migration `202612021800_referral_reward_on_order.sql
 - **ai-knowledge-test** (staff only) backs the "Hỏi thử" box in Admin → AI; it saves nothing.
 - **Admin → AI** (web `AIKnowledgePanel`): test box, Đã duyệt / Chờ duyệt / Lưu trữ lists with edit/publish/archive, unanswered questions.
 - **Vector search (Voyage)** was deliberately deferred: add a vector column + embedding when the knowledge base grows to hundreds of entries or gaps show misses on existing entries. That also needs a privacy policy §5.1 line for the new processor.
+
+## 2026-12-04 — OTA updates installed; day lessons can play from Mux and record how much was watched
+
+**State when written: code done, NOT live.** The migration WAS applied later
+the same day (owner's go-ahead; RPC checked in a rolled-back transaction),
+no video is on Mux yet (needs the owner's Mux account + the original files),
+and none of it is in a build.
+
+- **ORDER MATTERS.** `usePrograms.ts` now selects `mux_playback_id_*` from
+  `program_days`. A build made from this code against a database WITHOUT the
+  migration fails that query and the Roadmap shows its error state. Apply
+  `202612041000_lessons_play_from_mux_and_record_how_much_was_watched.sql`
+  BEFORE any build. Old builds are unaffected either way (they name their
+  columns).
+- **OTA**: see `docs/ota-updates.md`. `expo-updates` is a native module, so
+  it only exists from the next store build on. `npx expo prebuild` was run
+  for it; that regenerates `ios/` and `android/` from scratch (they are
+  git-ignored, so prebuild treats them as disposable): Pods reinstalled,
+  pbxproj version numbers put back by hand, `android/local.properties`
+  rewritten. The Android manifest's `screenOrientation` went from a stale
+  `portrait` to `unspecified`, matching `app.json` since 2026-11-28 — the
+  portrait lock is the root Stack's `orientation: 'portrait'`.
+- **Mux player**: `src/components/day/MuxLessonPlayer.tsx` (expo-video on an
+  HLS stream, native controls, poster from `image.mux.com`). A day uses it
+  when `resolveMuxPlaybackId()` (`src/lib/lessonWatch.ts`) returns an id;
+  otherwise the YouTube embed, unchanged. A Mux stream that errors falls
+  back to the day's YouTube link. Clearing the column is the off switch.
+- **Watch tracking**: `day_video_watch`, one row per customer per day —
+  10-second slices seen (`buckets`), `watched_sec`, `watched_pct`,
+  `last_position_sec` (the player resumes there), `sessions`. Written by
+  `record_day_video_watch` on pause / end / app backgrounded / screen closed
+  and once a minute while playing (~30 requests for a 28-minute lesson; see
+  the egress note of 2026-11-03 before making it chattier). Staff (admin,
+  cskh) can read every row. Mux days only; YouTube days record nothing.
+  **A day still counts as done on the first second of playback** — that rule
+  was not changed; `watched_pct` is what would let it be.
+- **Uploading**: `node scripts/mux-upload.mjs neck-plus 1 vn <file>` with the
+  token in `.env.mux.local`; it prints the `update program_days …` line.
+  Days 1–5 are 8 distinct videos across the three markets (VN 5; US/Malay
+  share 3 of their own, and reuse VN for days 1 and 4) — inside the Mux free
+  plan's 10.
+- **Live data (2026-12-04)**: days 1–5 VN uploaded (Mux environment the
+  owner chose, basic quality, 270p–1080p ladders) and `mux_playback_id_vn`
+  set for neck-plus days 1–5. US/Malay untouched (owner: VN first). The day 4
+  download had five stretches with no video frames (largest 110 s, audio
+  intact) and Mux rejected it ("Video packet gap too long"); it was
+  re-encoded to H.264 at a constant 30 fps (holds the last frame through the
+  gaps) and that copy is what is on Mux. The rejected asset is still listed
+  as `errored` in Mux. Checked on the iOS simulator with
+  uitester@thera.local: poster, playback, day marked done, 52 s played →
+  50 s credited, reopening resumed at 52 s and counted a second session.
+- **Not done**: no screen in the web console shows `watched_pct` yet; the
+  Admin lesson form has no Mux field (set the column by SQL); the privacy
+  policy does not name Mux or Expo as processors.
+
+
+## 2026-12-04 — Popup "Mời bạn bè" không còn hiện ngay sau khi cài app
+
+Chủ app báo: vừa tải app về đã thấy popup giới thiệu, trong khi phải sau ngày 1 mới hiện.
+
+- **Nguyên nhân:** mốc tính giờ lấy ngày sớm hơn giữa "lần mở đầu tiên trên máy này" và "ngày tạo tài khoản". Vì vậy một tài khoản cũ đăng nhập trên máy mới, hoặc sau khi cài lại app, thấy popup ngay ở màn đầu tiên. Lần mở đầu tiên còn chưa kịp được ghi ở lượt render đầu, nên chỉ còn ngày tạo tài khoản được tính.
+- **Quy tắc mới** (`src/components/ReferralIntroPopup.tsx`): popup hiện khi có đủ cả hai điều kiện:
+  - đã qua 24 giờ kể từ lần mở đầu tiên **trên lần cài này**;
+  - lộ trình đã sang Ngày 2 trở đi.
+
+  Popup vẫn chỉ hiện một lần cho mỗi lần cài app.
+- Ngày tạo tài khoản không còn được tính.
+- Người cập nhật từ bản chưa có popup: 24 giờ bắt đầu từ lần mở đầu tiên của bản mới.
+- Ngày lộ trình lấy từ query `user_programs` đã có sẵn trong cache, nên không tốn thêm request.
+
+## 2026-12-04 — Video Mux xoay ngang được để xem toàn màn hình
+
+Chủ app báo: không xoay ngang được để xem to như với link YouTube. Sau đó báo tiếp: bấm phóng to thì video xoay rồi bật về dọc; xoay máy thì không có gì xảy ra. Họ yêu cầu rà kỹ mọi luồng.
+
+**Cách hoạt động bây giờ** (`src/components/day/MuxLessonPlayer.tsx` + `app/day/[dayId].tsx`):
+- Trước lần bấm phát đầu tiên, màn hình giữ dọc.
+- Từ lần phát đầu tiên, màn Ngày xoay theo máy, kể cả khi đang tạm dừng.
+- Xoay ngang thì video phủ kín màn hình, các phần khác ẩn đi, viền đen hai bên. Dựng dọc thì về trang bình thường, video vẫn chạy.
+  - Đây là đổi bố cục bằng style, KHÔNG mở trình toàn màn hình của iOS. Gọi AVKit fullscreen giữa lúc đang xoay thì đến lần thứ hai ra màn hình đen không thoát được; log AVKit ghi "not in its view's window's view controller hierarchy".
+- Nút phóng to của trình phát vẫn là toàn màn hình AVKit, tự quay ngang (`orientation: 'landscape'`). Dựng máy dọc thì thoát (`autoExitOnRotate`).
+- Sau khi thoát toàn màn hình AVKit, trang bị ép dọc khoảng 0,7 giây, rồi mới xoay theo cách đang cầm máy.
+- Coi như đã thoát toàn màn hình khi có `onFullscreenExit`, hoặc khi trang dọc trở lại sau khi đã ngang. Thoát giữa lúc đang xoay có thể làm mất sự kiện.
+
+**Các lỗi đã gặp, kèm cách sửa:**
+1. **iOS 16+ không đọc lại quyền xoay khi màn hình nới rộng nó**, nên xoay máy không có tác dụng gì.
+   - Upstream `react-native-screens` chỉ gọi `setNeedsUpdateOfSupportedInterfaceOrientations` khi chính nó xoay.
+   - Đã vá trong `patches/react-native-screens+4.26.2.patch`. Khi tạo lại patch phải thêm `--exclude '^android/(build|\.cxx)/'`, nếu không nó kéo theo 200k dòng build Android.
+2. **Đổi tuỳ chọn orientation trong lúc toàn màn hình**: `enforceDesiredDeviceOrientation` xoay giao diện theo hướng đang cầm máy, nên toàn màn hình bật về dọc. Cách sửa: không đổi orientation trong lúc toàn màn hình.
+3. **iPhone nằm ngang (956pt) vượt `TABLET_MIN_WIDTH` (700pt)**: `ScreenContainer` đổi từ "children trần" sang "children trong cột", React dựng lại cả màn hình và trình phát chạy lại từ đầu.
+   - Cách sửa: prop `stableColumn`, luôn có lớp bọc, và `fullBleed` để bỏ cột 600pt.
+   - Style "full" phải ghi rõ `width: '100%'` và `alignSelf: 'stretch'`.
+4. **Khung video ngang chỉ rộng 782pt**: `aspectRatio: undefined` không gỡ được 16:9. Phải đặt hẳn `aspectRatio` bằng tỉ lệ cửa sổ.
+
+**Đã thử trên simulator** (iPhone 17 Pro Max, xoay bằng lệnh):
+- Chưa phát mà xoay: giữ dọc.
+- Phát rồi xoay ngang: video phủ kín, nằm giữa.
+- Dựng dọc: về trang, video chạy tiếp.
+- Xoay ngang lần hai: vẫn phủ kín, không đen.
+- Tạm dừng khi ngang rồi dựng dọc: đúng.
+
+Chưa thử được trên simulator: nút phóng to, vì cú chạm giả lập không trúng control của AVKit. Nút này thử trên iPhone thật.
+
+Nếu iPhone bật **Khoá hướng dọc**, iOS không báo xoay cho app nào, nên chỉ còn nút phóng to. YouTube cũng vậy.
+
+HLS: cả 5 video có 4 mức chất lượng là 270p (~0,2 Mbps), 480p (~0,5), 720p (~1,0) và 1080p (~2,0). AVPlayer/ExoPlayer tự chọn mức theo tốc độ mạng.
+
+## 2026-12-04 — Mux ngày 6–7 (VN); Supabase Logs Ingest/Query
+
+- **Ngày 6** (`FGkgCtX5ER3bhAPCJyfhw01zixkdrzQIoGTQJx7V4Sbs`, 26,6 phút) và **ngày 7** (`kzYUNnMDm4mfigxyWSXSub5WgGFadiIzW2R00t3oryDo`, 26,5 phút):
+  - đã lên Mux, mỗi bài 4 mức 270p–1080p;
+  - đã ghi vào `program_days.mux_playback_id_vn` của neck-plus;
+  - file gốc không có đoạn mất hình, nên không phải mã hoá lại như ngày 4.
+  - Mux hiện có 8/10 video của gói miễn phí, kể cả bản ngày 4 bị lỗi.
+- **Logs**, đo trong 24 giờ:
+  - `edge_logs` khoảng 14.000 dòng/ngày, mỗi request API một dòng. Đây là phần nặng nhất.
+  - `postgres_logs` khoảng 10.000 dòng/ngày, trong đó khoảng 95% là dòng "cron job N starting/completed" của 3 job chạy mỗi phút. `cron.log_statement` là cấu hình cấp server, không tắt được từ SQL.
+  - Migration `202612041700_two_janitor_crons_every_5_minutes.sql` chuyển `expire-stale-calls` và `remind-staff-of-visits` sang 5 phút một lần, bớt khoảng 4.600 dòng/ngày. Đã chạy trên production ngày 2026-12-04, sau khi chủ app đồng ý.
+- **Logs Query** là lượng log bị quét mỗi lần đọc log (Studio Logs/Reports, MCP `query_logs`). Chỉ đọc trong khung ≤24 giờ, có lọc `source`.
+
+## 2026-12-04 — Bài Mux: xem đủ 5 phút mới tính hoàn thành; trang theo dõi xem bài; chính sách §2.5 + §5.2
+
+**Luật 5 phút (chỉ áp dụng cho ngày phát từ Mux: VN, ngày 1–7):**
+- App không gọi `mark_day_watched` lúc bấm phát nữa. Server `record_day_video_watch` tự đánh dấu hoàn thành khi số giây thật sự đã xem (các đoạn 10 giây, cộng dồn qua các lần xem) đạt `lesson_required_watch_sec(độ dài)`: 5 phút, hoặc 90% với bài ngắn hơn 5 phút. Server gọi lại `mark_day_watched`, nên chuỗi ngày, độ tuân thủ và thông báo mốc 7/14 ngày vẫn chạy như cũ.
+- Chỉ đánh dấu ngày hôm nay hoặc ngày trước đó, theo đúng luật `canRecordWatch` của app. Xem trước bài ngày mai thì vẫn ghi tiến trình, nhưng không tính hoàn thành.
+- RPC giờ trả về `{watched_sec, required_sec, done, completed_now}`. App gửi ngay khi vừa đủ 5 phút, không chờ lượt gửi mỗi phút.
+- Màn Ngày hiện dòng "Đã xem 2:10 / 5:00" kèm thanh tiến độ, thay cho câu "nhấn phát là hoàn thành".
+- **Không đổi:**
+  - các ngày còn dùng YouTube (US/MALAY, ngày 8+);
+  - đường dự phòng sang YouTube khi Mux lỗi;
+  - các bản build khách đang dùng (vẫn tính hoàn thành khi bấm phát);
+  - tài khoản App Review: vẫn hoàn thành khi bấm phát, vì review không bao giờ được gặp rào chắn.
+- Test: `tests/lesson-watch.test.cjs` có thêm `requiredWatchSec` và `seed`/`watchedSec`.
+
+**Theo dõi xem bài (WEB Admin → "Theo dõi xem bài"):**
+- Ba hàm chỉ dành cho admin/cskh, tính toán trong database: `lesson_watch_overview`, `lesson_watch_dropoff`, `lesson_watch_customers`. Chỉ tính tài khoản khách.
+- Trang có bốn phần:
+  - thẻ tổng quan;
+  - bảng từng ngày (đến hạn → đã mở → đủ 5 phút, trung bình đã xem, tỉ lệ ≥50% / ≥90%, số lượt ngồi trung bình);
+  - biểu đồ khách dừng xem ở phút nào;
+  - danh sách khách: mỗi ngày một chấm, kèm nhận xét Chăm chỉ / Cần nhắc / Xem lướt / Chưa xem.
+- Migration: `202612041800_lesson_counts_after_5_minutes_and_watch_reports.sql`.
+
+**Chính sách quyền riêng tư** (`src/lib/legalContent.ts` ≡ WEB `src/lib/appLegalContent.ts`, đủ vi/en/ms, ngày cập nhật 04/12/2026):
+- Mục 2.5: dữ liệu xem video bài tập.
+- Mục 5.2: Mux (phát video) và Expo (cập nhật app): mỗi bên nhận gì và không nhận gì.
+- Bảng `legal_documents` không có dòng privacy nào, nên bản gắn trong code chính là bản đang hiện cho khách.
+- **Đã thử trên iPhone thật** (2026-12-04, Phản chiếu iPhone, bản build có luật 5 phút):
+  - **Mux lỗi:** đổi tạm mã ngày 7 thành mã không tồn tại → app tự chuyển sang khung YouTube của ngày đó, dòng hướng dẫn về lại "Xem video để hoàn thành". Đã trả lại mã đúng.
+  - **Mạng 3G** (Network Link Conditioner): ảnh bìa hiện "Đang tải video…", sau khoảng 3–7 giây thì bắt đầu phát và chạy liên tục, ở chất lượng thấp hơn. Đã tắt bộ giả lập.
+- **Migration `202612041800_…` đã chạy trên production** ngày 2026-12-04, sau khi chủ app đồng ý. Đã kiểm tra trong một giao dịch rồi huỷ, không lưu gì:
+  - xem 120 giây → chưa hoàn thành;
+  - xem 310 giây → `completed_now: true`, ngày chuyển sang `done`.
+  - Các hàm `lesson_watch_*` gọi bằng quyền admin trả về đủ 7 ngày, 548 chương trình của khách. Lượt xem hiện bằng 0 vì khách chưa có bản app mới; tài khoản QA là loại review nên bị loại khỏi thống kê.
+- **Kiểm thử luồng trên iPhone thật** (2026-12-04, Phản chiếu iPhone, tài khoản `qatester@thera.local`, loại tester):
+  - Ngày 1 (Mux) hiện "Xem đủ 5 phút để hoàn thành · Đã xem 0:00 / 5:00" kèm thanh tiến độ. Bấm phát KHÔNG làm ngày hoàn thành ngay.
+  - Số giây xem tăng dần. Xem lại một đoạn đã xem thì không được cộng.
+  - Đủ 5:00 thì màn hình tự đổi sang "Đã hoàn thành" ngay khi video còn đang chạy.
+  - Database: ngày 1 `done` ở mốc 300 giây, chuỗi ngày 1, độ tuân thủ 7%. Màn Lộ trình có dấu tích, ghi 1/14 ngày. Hồ sơ ghi "2 buổi đã tập".
+  - Ngày 8 (YouTube) vẫn hoàn thành khi bấm phát, hướng dẫn giữ câu cũ.
+- **Hai lỗi tìm ra khi thử và đã sửa:**
+  1. **Nút quay lại không phản hồi** khi Ngày được mở thẳng từ liên kết lúc app đang tắt: ngăn điều hướng chỉ có đúng màn đó, nên `router.back()` không làm gì. Giờ `leaveDay()` đưa về Lộ trình.
+  2. **Lượt gửi tiến độ cuối cùng chạy lúc gỡ màn hình**, khi trình phát native có thể đã bị giải phóng (độ dài = 0, nên server bỏ hết các đoạn 10 giây). Giờ:
+     - tiến độ được gửi lúc màn hình mất focus (`useFocusEffect`), khi trình phát còn sống;
+     - các lần gửi dùng độ dài và vị trí đọc được lần cuối.
+     - Đã kiểm chứng: 0:40 trên màn hình bằng `watched_sec` 40 trong database.
+- **Chưa kiểm thử được qua Phản chiếu iPhone:** xoay máy thật (công cụ phản chiếu không xoay được; đã thử trên simulator) và tài khoản App Review hoàn thành khi bấm phát (mọi ngày của tài khoản QA đã hoàn thành sẵn).
+
+## 2026-12-04 — Trợ lý AI: nói để hỏi, máy đọc câu trả lời, và làm hộ việc trong app
+
+Chủ app yêu cầu hai mức: (1) hỏi bằng giọng nói, AI đọc to câu trả lời bằng **giọng sẵn của máy**; (2) AI làm hộ thao tác trong app, **không hỏi xác nhận**.
+
+**Trạng thái (cập nhật cùng ngày):** app đã build Release và cài lên iPhone 11 Pro Max của chủ app. Hàm `chat-ai-reply` bản mới **đã deploy: v49** (2026-12-04, sau khi chủ app đồng ý; `verify_jwt` giữ true). Kiểm tra sau deploy: gọi với một `thread_id` không tồn tại → hàm tự trả `404 Thread not found`, tức là đã khởi động và nạp được `_shared/appActions.ts`.
+- Bản app cũ không gửi `client` nên vẫn được trả lời như v48.
+- **Chưa kiểm chứng:** một lượt gọi Claude thật kèm 5 công cụ thao tác, giọng nói thật (nghe và đọc), và việc chuyển màn hình. App mở được tới `therahome://chat/ai` và hiện màn đồng ý AI (cài mới nên hỏi lại); bước bấm "Đồng ý" qua Phản chiếu iPhone bị bộ kiểm duyệt chặn, nên phần thử còn lại do chủ app làm trên máy.
+- Nếu hàm cũ còn chạy (rollback), mức 1 vẫn dùng được: app tự lấy câu trả lời mới nhất trong danh sách để đọc.
+
+**Mức 1 — giọng nói** (`src/lib/voice.ts`, `ChatComposer`, `app/chat/ai.tsx`):
+- Hai module native mới: `expo-speech-recognition` (~57.1.1, bản theo SDK 57; `npx expo install` kéo nhầm 58.x) và `expo-speech`. Được nạp có điều kiện theo đúng tên module đăng ký: `ExpoSpeechRecognition`, `ExpoSpeech`. Binary cũ không có thì nút micro không hiện.
+- Ô nhập trống → nút gửi thành **nút micro**. Chạm một lần để nghe; chữ hiện dần trong ô; khách ngừng nói (hoặc chạm nút vuông đỏ) thì **gửi luôn**, không có bước duyệt lại bản ghi.
+- Chỉ **chữ** đi lên Supabase/Claude, như tin nhắn gõ tay. Âm thanh do bộ nhận dạng của máy xử lý (Apple/Google, có thể trên máy chủ của họ). Không ghi file.
+- Câu hỏi bằng giọng nói → câu trả lời được đọc to (`speakReply`, bỏ `**`, emoji, cắt ở cuối câu trong 600 ký tự). Nút loa ở đầu màn hình bật/tắt (`aiSpeakReplies` trong store, mặc định bật). Câu hỏi gõ tay không được đọc.
+- iOS: nghe bằng phiên âm thanh `playAndRecord` + mode `default` (mode `measurement` mặc định của thư viện làm tiếng đọc sau đó rất nhỏ); nghe xong trả về `playback` để tắt chấm cam và đọc bằng loa ngoài.
+- Dừng đọc khi bấm nút quay lại, KHÔNG dừng lúc unmount: thao tác mở tab làm màn chat unmount, mà câu "Mình mở lộ trình cho bạn nhé" vẫn cần được nghe hết.
+- Quyền: `NSSpeechRecognitionUsageDescription` mới; câu micro (3 chỗ trong `app.json`) thêm "và để nói câu hỏi với Trợ lý AI".
+
+**Mức 2 — thao tác** (`_shared/appActions.ts` ⇄ `src/lib/aiActions.ts` ⇄ `src/hooks/useAiActions.ts`):
+- Năm công cụ cho Claude: `open_screen` (16 màn hình cố định), `open_day`, `log_discomfort` (0–10, ngày hôm nay, ghi đè nếu đã có), `set_reminder` (sáng/tối, bật/tắt, giờ), `log_water` (cộng thêm / đặt tổng).
+- Công cụ **không đụng database**: chỉ ghi lại yêu cầu. Hàm trả `actions` trong response; app chạy bằng chính phiên đăng nhập của khách, qua đúng bảng và hàm mà nút bấm vẫn dùng. RLS là giới hạn.
+- App khai báo `client: { actions: 1, voice }` trong body. Bản app cũ không gửi → hàm trả lời y như trước (không công cụ thao tác, không luật giọng nói). Response có thêm `reply`, `answered`, `actions`; app cũ bỏ qua.
+- App kiểm tra lại mọi thứ (`parseAiActions`): sai kiểu/ngoài khoảng thì **bỏ**, không ép về khoảng hợp lệ; tối đa 3 thao tác; ghi dữ liệu trước, chỉ một lần chuyển màn hình và để cuối.
+- Không xác nhận (quyết định của chủ app) nên danh sách dừng ở việc **hoàn tác được và chỉ đụng dữ liệu của chính khách**. Mua hàng, đăng bài, nhắn nhân viên, xoá tài khoản KHÔNG phải thao tác; muốn thêm phải có bước xác nhận riêng.
+- Thao tác thất bại thì báo bằng hộp thoại (AI đã nói "đã làm" trước khi app chạy).
+- Câu trả lời về sau khi khách đã rời màn chat: vẫn ghi dữ liệu, không đọc to, không chuyển màn hình.
+- `open_day` chỉ đẩy tới `/day/[dayId]`; màn Ngày tự áp luật khoá theo lịch, giai đoạn trả tiền và hỏi mức khó chịu như khi mở từ liên kết.
+- Test: `npm run test:ai-actions` (16 ca, gồm cả phía hàm: danh sách màn hình và phiên bản hai bên phải khớp).
+
+**Chính sách quyền riêng tư §5.1** (app + WEB, vi/en/ms): thêm một gạch đầu dòng về giọng nói (Apple/Google xử lý âm thanh, chúng tôi chỉ nhận chữ) và việc trợ lý làm hộ không hỏi lại. Câu chữ do tôi viết, chưa qua luật sư. WEB chưa deploy.
+
+**Còn lại trước khi phát hành:**
+- Thử thật trên máy: nói một câu hỏi, và một lệnh như "mở lộ trình", "ghi mức đau 4", "nhắc tôi tập lúc 8 giờ tối".
+- Đây là thay đổi native → bản store kế tiếp phải lên **version mới** (`docs/ota-updates.md`); `app.json` vẫn 1.0.5 (56) vì đây chỉ là bản cài thử.
+- `ios/` đã bị `expo prebuild` tạo lại: đã `pod install` và đặt lại `CURRENT_PROJECT_VERSION = 56`, `MARKETING_VERSION = 1.0.5`. Android chưa prebuild lại (cần để có `<queries>` cho dịch vụ nhận dạng của Google).
+- App Privacy / Data safety: xem có cần khai "Audio Data" không (app không thu, nhưng Apple/Google xử lý).
+- Chưa làm: lệnh nhanh không qua Claude, nút loa trên từng bong bóng, hội thoại rảnh tay (mức 3).
+
+### 2026-12-04 (bổ sung) — Giọng đọc: dùng giọng đầy đủ hơn nếu máy đã tải
+
+- Chủ app chê giọng đọc "robot" và hỏi tải giọng khác về có được không. Được, nhưng giọng là của **từng máy**: app không gói giọng theo được, mỗi khách phải tự tải trong Cài đặt → Trợ năng → Nội dung được đọc → Giọng nói → Tiếng Việt.
+- Trước đây app chỉ gửi mã ngôn ngữ, nên iOS luôn đọc bằng giọng "compact" có sẵn dù máy đã tải giọng "Nâng cao". Nay `speakReply` (`src/lib/voice.ts`) hỏi danh sách giọng mỗi lần đọc và gọi đích danh giọng tốt nhất đúng ngôn ngữ (`betterVoice` trong `src/lib/aiActions.ts`: premium > enhanced; không có thì để máy tự chọn như cũ). Chỉ áp dụng iOS; Android để nguyên vì hệ thống đã đọc bằng giọng chọn trong cài đặt chuyển văn bản thành giọng nói.
+- `stopSpeaking()` và mỗi lần đọc mới tăng một bộ đếm, để câu trả lời đang chờ tra giọng không cất tiếng sau khi khách đã bấm micro.
+- **Chưa nghe thử trên máy thật**, và bản đang cài trên iPhone 11 Pro Max chưa có thay đổi này (cần build lại). Muốn giọng như người thật cho mọi khách thì phải dùng dịch vụ đọc qua mạng (tốn tiền, phải bổ sung mục 5.1); chủ app chưa chọn hướng đó.
+- Trang admin "Theo dõi xem bài": chỉ sửa câu mô tả cho rõ rằng 5 phút là cộng dồn qua các lần mở, không cần liền mạch. Logic không đổi (chủ app xác nhận 2026-12-04).
+
+### 2026-12-04 (tối) — Nói với trợ lý: quả cầu động, và lệnh nói không vào chat
+
+Chủ app: "làm chỗ ra lệnh bằng giọng nói đẹp hơn, nó kiểu động động như orb"
+và "các câu ra lệnh kiểu thực hiện hành động thì ko gửi tin nhắn vào màn chat
+mà thực hiện hành động luôn".
+
+- **Quả cầu** (`src/components/chat/VoiceOrb.tsx`): dùng lại shader của splash
+  (`ORB_SHADER`), nhưng tự chạy theo trạng thái thay vì theo keyframe: `idle`
+  quay chậm (nút micro trong ô nhập), `listening` phồng, dày và quay nhanh theo
+  độ to giọng nói (`level` 0–1 lấy từ sự kiện `volumechange` của bộ nhận dạng),
+  `thinking` tự quay và "thở". Số của splash không dùng lại được trên nền tối
+  (mật độ 0,33 trên nền đen là một vệt xám): ở đây dải màu gần đặc, lõi là
+  xanh của app thay vì trắng, có thêm một đĩa mờ phía sau làm quầng sáng. Các
+  số này chọn bằng cách vẽ shader ra PNG bằng canvaskit-wasm trên nền tối, chưa
+  nhìn trên máy thật.
+- **Màn nghe** (`VoiceStage.tsx`): phủ kín màn chat khi đang nghe hoặc đang xử
+  lý; lời khách hiện dần phía trên quả cầu; chạm quả cầu = nói xong; X = huỷ
+  (khi đang xử lý thì X rút lại lượt nói: không đọc, không làm gì). Ô vuông đỏ
+  trong ô nhập không còn được nhìn thấy.
+- **Lệnh nói không lưu vào chat.** Lời nói không còn đi qua outbox. Hai đường:
+  1. `quickScreenCommand` (`src/lib/aiActions.ts`): câu chỉ là "mở/vào/xem +
+     tên màn" (trang chủ, lộ trình, cửa hàng, cộng đồng, hồ sơ, thông báo, lịch
+     hẹn, trợ giúp) được nhận ngay trên máy và mở luôn, không gọi AI, không
+     tính lượt. Cả câu phải là lệnh; thừa một ý là rơi xuống đường 2.
+  2. `requestAIVoiceTurn` gửi lời nói trong trường `text` cho `chat-ai-reply`
+     (v50). Hàm quyết định: Claude gọi công cụ thao tác → trả `actions`,
+     `stored: false`, **không ghi gì vào `chat_messages`**; không có thao tác
+     → hàm tự ghi lời khách rồi câu trả lời như một lượt chat thường
+     (`stored: true`). Hết lượt trong ngày → ghi lời khách và thông báo hết
+     lượt. Gọi lỗi → lời nói được đặt vào ô nhập để gửi tay.
+- **Lệnh vẫn tính lượt AI.** Migration `202612042100`: bảng
+  `ai_voice_commands` (chỉ `user_id`, `created_at`, không có nội dung; RLS bật,
+  không policy) và `ai_chat_used_today()` cộng thêm số dòng hôm nay. Không có
+  nó thì "mở trang chủ, rồi viết cho tôi một bài dài" là cách dùng AI không
+  giới hạn. **Đã chạy trên production** và v50 **đã deploy** sau khi chủ app
+  đồng ý; hàm khởi động được (thread giả → 404 của chính nó).
+- Câu gõ bằng bàn phím không đổi: vẫn hiện trong chat, kể cả khi là lệnh.
+- Hệ quả đã chấp nhận: lệnh đã làm không nằm trong lịch sử, nên câu nói sau
+  kiểu "tắt nó đi" không có ngữ cảnh; câu vừa lệnh vừa hỏi thì câu trả lời chỉ
+  được đọc, không lưu.
+- **Chưa kiểm:** chưa có lượt nói thật nào chạy qua v50 (chưa gọi Claude thật),
+  chưa nhìn quả cầu trên máy, chưa thử Android. Bản Release đã cài lên iPhone
+  11 Pro Max lúc 21:02.
+
+### 2026-12-04 (khuya) — Bỏ hẳn giọng đọc câu trả lời
+
+Chủ app: "thôi bỏ giọng đọc ai đi nghe hơi robot". Trước đó cùng buổi tối đã
+yêu cầu lệnh nói thì im lặng; giờ bỏ luôn phần đọc câu trả lời.
+
+- Gỡ `expo-speech` (package + pod), `speakReply`/`stopSpeaking`, chọn giọng
+  `betterVoice`, `speechText`, nút loa ở đầu màn chat, cờ `aiSpeakReplies`
+  trong store và các chuỗi a11y của nút loa. Mục "giọng đọc tốt hơn" ở trên
+  không còn hiệu lực.
+- Còn lại: nói để hỏi/ra lệnh (nhận dạng giọng của máy), quả cầu, lệnh nói
+  không vào chat. Câu hỏi bằng giọng nói được trả lời bằng chữ trong chat.
+- Chính sách quyền riêng tư §5.1 (app + bản web): bỏ câu "câu trả lời được
+  đọc to…" ở cả ba ngôn ngữ. Bản web chưa deploy.
+- Phía máy chủ (`VOICE_RULE` trong `_shared/appActions.ts`) vẫn nói với Claude
+  rằng câu trả lời sẽ được đọc to, nên câu hỏi bằng giọng nói vẫn nhận câu trả
+  lời ngắn 1–3 câu, không in đậm. Chưa sửa vì phải deploy lại hàm.
+- Cần build mới (bỏ một native module).
+
+### 2026-12-04 (khuya) — Rà lại trước khi nộp 1.0.6 (57)
+
+Chủ app: "kiểm tra lại một lượt các tính năng đi ok không thì build rồi nộp app store còn lỗi thì sửa".
+
+- **Kiểm:** tsc, eslint toàn app, 7 bộ test (120 bài) đều qua. Một agent rà toàn bộ thay đổi chưa commit.
+  Simulator iPhone 17 Pro Max (Release, tài khoản test@therahomeai.com): gõ "mở cộng đồng" → Claude gọi
+  `open_screen`, app chuyển tab Cộng đồng; gõ "ghi mức đau 3" → Trang chủ đổi Mức đau 2 → 3; bài Mux
+  ngày 1 hiện; mở thẳng chat bằng link rồi bấm back → về Trang chủ. Nhận dạng giọng nói KHÔNG chạy trên
+  simulator (báo "Chưa dùng được giọng nói") — màn nghe/quả cầu lớn chỉ kiểm được trên máy thật.
+- **Sửa từ lượt rà:**
+  1. Câu hỏi bằng giọng nói mà AI vừa trả lời vừa mở màn hình thì câu trả lời bị mất (v50 bỏ mọi lượt có
+     thao tác). `chat-ai-reply` **v51**: chỉ bỏ khỏi chat khi câu trả lời là xác nhận ngắn
+     (`isConfirmationOnly`, ≤120 ký tự); dài hơn (giải thích, khuyên đi khám) thì lưu như chat thường.
+     `VOICE_RULE` bỏ câu "sẽ được đọc to", dặn lệnh thuần trả lời dưới 15 chữ. Đã deploy (chủ app đồng ý).
+  2. App gặp hàm cũ không có `stored` → coi là lỗi, trả lời nói vào ô nhập thay vì mất.
+  3. Lệnh "mở X" nói trên máy chạy cả khi thread chưa tải xong; câu khác khi đó vào ô nhập.
+  4. `VoiceOrb` dừng hoạt ảnh đúng khi bật Giảm chuyển động (setActive sau khi biết, không dựa `autostart`).
+  - `pain_logs` có policy ALL cho chủ dòng, nên cập nhật điểm bằng AI không bị RLS nuốt.
+- **Phiên bản 1.0.6 (57):** `app.json`, Info.plist, pbxproj, `Expo.plist` runtime 1.0.6 (và runtime Android).
+  Archive → validate (chỉ cảnh báo 90725 về SDK iOS 27 từ 4/2027) → upload. Phiên bản 1.0.6 tạo trên ASC,
+  ghi chú vi/en-US đã điền.
+- **Web:** commit 23a4c25 (chính sách §5.1 có đoạn giọng nói, bỏ câu đọc to; câu mô tả 5 phút) đã push
+  main. Phần app vẫn CHƯA commit.- **Đã nộp duyệt** 2026-12-04 22:15: build 57 VALID, gắn vào 1.0.6, phát hành sau khi duyệt (AFTER_APPROVAL),
+  trạng thái WAITING_FOR_REVIEW. Ghi chú cho App Review thay mục "WHAT IS NEW IN 1.0.4" bằng 1.0.6 (micro +
+  nhận dạng giọng nói, các thao tác trợ lý làm hộ, video 5 phút; tài khoản demo không bị giới hạn), giữ mục
+  Apple Health. Phần "Quyền riêng tư của ứng dụng" trên ASC không đổi (âm thanh không được thu hay lưu).
+
+
+## 2026-12-05 — TheraAI: xưng em, gọi anh/chị, nhắn như người; chạy Haiku; mục AI trên console
+
+Chủ tài khoản: trợ lý tên **TheraAI**; đang "xưng mình gọi bạn, trả lời từng khối
+rồi xuống dòng ngay ngắn nhìn là biết AI" — muốn xưng em, gọi anh hoặc chị. Rồi:
+"dùng model haiku cho rẻ" và "trên web mục chat chỗ 'Chưa đọc' đổi thành AI".
+
+**Chữ "tôi/bạn" khách thấy đến từ app, không phải từ AI.** Câu chào cố định
+`aiGreeting` ("Xin chào! Tôi là Trợ lý AI TheraHOME… của bạn") và các câu của màn
+nghe giọng nói ("Bạn nói đi, mình đang nghe") nằm trong `src/lib/i18n.ts`. Đã sửa
+(vi/en/ms, tên hiện là "TheraAI") nhưng **chỉ tới khách bằng bản build/OTA sau**.
+
+**Phía server (đã lên production, khách thấy ngay):**
+- Prompt (`ai_prompts`, nguồn `supabase/ai/system_prompt_vi.md` → `split-ai-prompt.py`):
+  tên TheraAI; nói thật là trợ lý tự động nếu khách hỏi; gọi "anh" HOẶC "chị",
+  không bao giờ "anh/chị", không "mình/tôi/bạn"; chưa biết thì viết câu không
+  gọi khách và hỏi một lần "Cho em hỏi em nên gọi là anh hay chị ạ?"; 1–3 câu,
+  hai ý thì cách một dòng trống. Câu mẫu viết lại theo đúng luật đó.
+- `chat-ai-reply` v54: model `claude-haiku-5-5` riêng cho chat (`CHAT_MODEL`; các
+  hàm Claude khác vẫn Sonnet qua `CLAUDE_MODEL`), không gửi `fallbacks` vì Haiku
+  không có. Mỗi đoạn của câu trả lời thành **một tin riêng** (tối đa 3,
+  `splitIntoBubbles`, `created_at` tăng dần để giữ thứ tự).
+- **Haiku bám luật xưng hô kém**: lần thử đầu nó trả lời khách gõ "tôi" bằng
+  "Bạn đừng dùng máy nữa". Nên hàm tự suy ra anh/chị từ lịch sử chat
+  (`addressForm`), nhắc lại ở cuối system prompt mỗi lượt (`addressRule`), và
+  khi đã biết thì sửa "bạn"/"anh/chị" còn sót (`fixAddress`, chừa "bạn bè").
+- Câu hết lượt và câu lỗi kết nối viết lại theo giọng em.
+- Thử 5 câu bằng tài khoản test trên simulator: xưng hô đúng sau v54, khuyên
+  ngừng máy + đi khám khi tê lan xuống tay, tự nhận là TheraAI khi bị hỏi.
+  Log token: ~0,0003–0,0017 USD/câu trả lời (Sonnet trước đây ~0,035).
+
+**Console web (code xong, CHƯA đẩy lên):** nút "Chưa đọc" ở màn Chat thành **"AI"**
+— danh sách hội thoại khách với TheraAI, chỉ xem (không ô nhập, không sửa/xoá),
+câu của TheraAI nằm phía bên phải như tin của đội. Đọc từ view mới
+`ai_chat_thread_overview` (`202612051000`, security_invoker, chỉ admin/cskh thấy
+hội thoại của người khác — đã thử bằng claims của admin: 48 hội thoại; khách
+thường: 0). Chưa thử giao diện trên localhost vì cần đăng nhập Google.
+
+## 2026-12-06 — Lịch hẹn: gọi video trong app là chính, Google Meet chỉ dự phòng
+
+Chủ app (2026-12-06): "với những ai đặt lịch hẹn thì mới hiện nút gọi video
+(ko làm gọi voice nữa), sau khi cuộc gọi với chuyên gia / quá thời gian đã đặt
+lịch thì lại ẩn đi, gọi video trong app là chính, link gg meet chỉ dự phòng".
+Chất lượng giữ 720p; gói LiveKit miễn phí là đủ cho số lịch hẹn hiện tại.
+
+- **Cửa sổ gọi** = cửa sổ phòng Meet cũ: từ 10 phút trước giờ hẹn đến 5 phút
+  sau giờ kết thúc. Nút "Gọi video" (thẻ lịch hẹn, thẻ ở Trang chủ, đầu khung
+  chat CSKH) **hiện ngay từ lúc đặt lịch** (chủ app, cùng ngày: "ngay khi đặt
+  lịch thì icon nút gọi video phải hiện rồi"); trước cửa sổ, bấm vào chỉ báo
+  "Cuộc gọi mở lúc …" (`useLiveVisit`, `useVisitCall.notOpenYet`). Dưới nút chính có link nhỏ "Gọi không
+  được? Vào bằng Google Meet" (`appointment_join_url`, không đổi).
+- **Chỉ video.** `CallButton` bỏ nút gọi thoại ở cả hai phía; `start_call`
+  từ chối khách gọi thoại (`video_only`). Cờ `CUSTOMER_CALLS_ENABLED` bị xoá.
+- **Server là cổng** (`202612061000_video_call_is_the_appointment_room.sql`):
+  khách chỉ gọi được khi `live_appointment_for` trả về một lịch đang mở
+  (`no_live_appointment`), không còn kiểm tra gói/phút. Cuộc gọi lưu
+  `calls.appointment_id`; nhân viên gọi lại khách trong giờ hẹn cũng gắn vào lịch.
+- **Ẩn sau cuộc gọi:** trigger `complete_appointment_after_call` đánh dấu lịch
+  `completed` khi cuộc gọi của lịch đó được nghe máy và kéo dài ≥ 60 giây.
+  Lịch chuyển sang "Lịch sử · Đã gặp", cả nút gọi lẫn link Meet đều đóng. Rớt
+  mạng trong phút đầu thì không tính, khách gọi lại được. App xoá cache lịch
+  hẹn khi cuộc gọi kết thúc (`useCall`).
+- App Review (`review`) bỏ qua mọi cổng: luôn có nút, gọi không cần lịch, lịch
+  của review không bị tự hoàn thành.
+- Android vẫn hoãn đăng ký tài khoản gọi (quyền CALL_PHONE) đến lúc có cuộc gọi
+  đến: gọi đi không cần nó.
+- Chữ mới/sửa ở vi/en/ms: `apptIntro`, `apptJoin` ("Gọi video"),
+  `apptJoinOpensAt`, `apptCallVideo`, `apptJoinMeet`, `apptMeetFallback`,
+  `apptMeetTitle`, `apptErrRoomNotOpen`, `apptReminderSoonBody`,
+  `homeApptBody`, `callNeedsVisit`, `callLineBusy`, `callBusyHint`.
+- Cần build mới mới tới khách. Kiến thức AI (`system_prompt_vi.md` mục "Đặt
+  lịch gặp chuyên viên", hiện ghi Google Meet + "Vào phòng") phải sửa cùng lúc
+  bản build lên store, không sớm hơn.
+- **Chỉ 2 tài khoản admin nghe/gọi** (`202612061100_only_the_two_admins_take_visit_calls.sql`):
+  `call_answerer_ids()` = dòng `web_access_contacts` có vai trò `admin`
+  (khanha1k59, hoankenny2002). Cuộc gọi của khách chỉ đổ chuông ở 2 máy đó
+  (dispatch-push mode call, dispatch-voip-push, dispatch-call-cancel), chỉ
+  họ `answer_call` được cuộc gọi tới đường dây, chỉ họ gọi ra cho khách.
+  Tài khoản CSKH mật khẩu (support@, cskh01@) vẫn nhận push tin nhắn chat
+  (`staff_user_ids` không đổi) nhưng không thấy màn hình cuộc gọi đến
+  (`useIsCallAnswerer` trong app/_layout.tsx).
+- **Rà soát luồng gọi như Messenger (2026-12-06, chủ app: "kiểm tra kỹ luồng gọi
+  khi màn hình khoá…").** Đã sửa:
+  - Nghe máy từ màn hình khoá: camera bị iOS chặn khi app ở nền nên không bao
+    giờ bật lên. Giờ `callSession.ts` nhớ ý muốn bật camera (`cameraWanted`) và
+    bật lại khi app ra trước; trên iOS camera tự tắt khi app ra nền (đầu kia
+    thấy "Camera đang tắt" thay vì hình đứng), Android để nguyên vì có PiP.
+  - Một admin bấm Từ chối không còn kết thúc cuộc gọi của khách: server chỉ
+    ghi `calls.declined_by`, máy admin kia vẫn đổ chuông; khi mọi admin đều từ
+    chối mới kết thúc `declined` (`202612061200_…`).
+  - Thời gian chờ đầu kia rớt (≈45 s) không còn được tính là nói chuyện khi tự
+    đánh dấu lịch "Đã gặp".
+  - Admin Android lại được nhắc bật tài khoản gọi điện (`useCallKeepBridge`
+    tham số `takesCalls`) — khách thì vẫn không bị hỏi quyền này.
+  - Nghe máy khi app vừa khởi động lạnh: `OngoingCallBar` chỉ huỷ cuộc gọi
+    khi đăng xuất (`signedIn`), không còn huỷ trong lúc hồ sơ đang tải.
+  - Khách được hỏi quyền micro + camera TRƯỚC khi máy chuyên viên đổ chuông.
+  - Cuộc gọi của khách không ai nghe: màn hình giữ lại với "Đóng" / "Gọi lại".
+  - Khách thấy "Chuyên viên TheraHOME" + ảnh chuyên viên (`SpecialistAvatar`)
+    thay "TheraHOME CSKH" + icon tai nghe; chữ quyền micro/camera (app.json,
+    Info.plist) không còn "gọi thoại cho nhân viên chăm sóc khách hàng".
+  - `livekit-token`: cuộc gọi tới đường dây chỉ cấp token cho người ĐÃ NGHE
+    MÁY, không phải mọi tài khoản nhân viên.
+  Áp lên production cùng ngày: migration `202612061200_…` (thử bằng khối DO
+  rollback: admin 1 từ chối → vẫn `ringing`, `declined_by` có admin 1; admin 2
+  từ chối → `declined`; 95 s `peer_timeout` → lịch vẫn `booked`; 70 s
+  `hangup` → `completed`), `livekit-token` v19, `dispatch-voip-push` v20,
+  `dispatch-push` v53 (thông báo gọi lại cho khách en/ms nói "specialist",
+  không còn "support").
+  Thêm sau đó trong app: `useIncomingCall` lọc `declined_by` của chính mình,
+  nên máy thứ hai của cùng admin (hoặc chính máy đó sau khi mở lại app) không
+  reo lại cho cuộc gọi đã từ chối; nhãn "Đổi camera / Loa ngoài / Từ chối /
+  Trả lời / Thử lại" trên màn hình gọi và tấm cuộc gọi đến đã qua i18n
+  (`callFlipCamera`, `callSpeaker`, `callDecline`, `callAnswer`, `retry`);
+  `connectCall` mặc định `video`.
+  Còn lại, chưa làm: xem trước camera của mình lúc đang đổ chuông; máy đang
+  đổ chuông khi người gọi chết app (cron không gửi push huỷ); Android chưa có
+  `showWhenLocked`/VideoProfile nên nghe máy khoá phải mở khoá mới thấy hình;
+  khách Android không có tài khoản gọi nên admin gọi lại thì máy khoá chỉ hiện
+  thông báo; một admin đăng nhập 2 máy, nghe ở máy này thì máy kia (đang khoá,
+  app tắt) vẫn reo vì push huỷ không gửi về chính người đã nghe.
+
+## 2026-12-07 — "Tập cùng chuyên viên" làm lại theo kiểu Hinge Health: hai hình tràn màn, mọi thứ khác nổi lên trên
+
+Chủ app gửi ảnh màn tập của Hinge Health đặt cạnh màn của mình: "chưa tối ưu
+hết không gian, giao diện chưa chuyên nghiệp, tracking motion chưa đẹp, làm
+lại giống Hinge Health". Làm ở `app/train/[dayId].tsx`, các mảnh nổi nằm ở
+`src/components/train/TrainChrome.tsx`.
+
+**Vì sao bố cục cũ sai chứ không chỉ xấu.** Trên iPhone 11 Pro Max (414×896)
+thanh tiêu đề + chân màn ăn 320pt, nửa camera chỉ còn 414×341. Khung camera
+trước là 9:16; lấp một ô rộng-và-thấp như vậy thì `resizeAspectFill` **cắt
+bỏ 54% chiều cao khung hình** — trên một màn mà câu đầu tiên là "Camera cần
+thấy cả người bạn". Bố cục mới cho ô camera 414×619, chỉ cắt 16%.
+
+**Bố cục dọc mới** (không còn `ScreenContainer`, `BackBar`, footer):
+
+- Dải đen cao bằng `insets.top` cho đồng hồ/pin, rồi clip chuyên viên đúng
+  tỉ lệ 16:9 (`contain` — không cắt để lấp, vì hai mép clip là chỗ tay chân
+  vươn ra). Nút **X** tròn ở góc TRÁI trên clip; góc phải là của clip: cả 28
+  clip đều có đồng hồ của bài học in sẵn ở đó.
+- Ô camera chạy từ đáy clip tới đáy kính, kể cả vùng home indicator.
+- **Đang tập:** câu nhắc trong một viên thuốc tối ở ĐỈNH ô camera (có chấm
+  màu theo điểm). Đáy ô chia hai nửa đối xứng, mỗi nửa một con số và một
+  viên bên dưới: **trái** là điểm (số trắng 68pt + "điểm", dưới là viên màu
+  Khớp tốt / Gần đúng / Cần chỉnh); **phải** là **thời gian còn lại** đếm
+  ngược `m:ss` (`TimeLeft`), dưới là nút "Dừng lại". Dưới cùng là **cung
+  tiến độ** (`SessionArc`): núm chạy dần sang phải, về phía cái đồng hồ đang
+  đếm về 0:00. Bản đầu chỉ có cái cung, và chủ app hỏi đúng: "cái đường cong
+  ở dưới cùng là để làm gì, phải có ý nghĩa mới đưa vào" — một cái núm trượt
+  trên một đường không nói gì cả; đặt đồng hồ đếm ngược ở đầu bên phải thì
+  nó thành "còn bao nhiêu nữa là xong bài". Cả hai tự đọc
+  `player.currentTime` bằng timer riêng và tự giữ state, để không kéo cả màn
+  render lại. Dưới các thứ đó là một dải tối dần (`PaneScrim`), không phải
+  một băng — băng là footer cũ. Chưa có điểm thì hiện "– –" mờ, không phải 0.
+- **Trước khi tập:** camera vẫn tắt; ô camera là một tấm nền tối với sơ đồ
+  điện thoại ··· 2 m ··· người, tiêu đề, và một thẻ ba dòng có biểu tượng
+  (từ 80 điểm là đúng / hai tiếng báo / hình không rời máy). Hai nút bằng
+  nhau "Phát lên Tivi" + "Bắt đầu" ở đáy.
+- **Đếm ngược:** số 104pt trong đĩa tối giữa ô camera, camera đã bật phía sau.
+- **Tổng kết:** vòng điểm trung bình (`ScoreRing`), "Đúng động tác x% thời
+  gian", chỗ nên chú ý; hai nút "Phát lên Tivi" + "Tập lại".
+- iPad: vẫn giữ cột 600pt (`useTabletLayout`) — ô camera rộng bằng cả iPad
+  lại thành rộng-và-thấp và cắt chân như bố cục cũ.
+
+**Khung xương** (`PoseSkeleton`, `POSE_STYLE`) — vẽ lại hai lần trong ngày.
+Ban đầu: chấm 3pt, nét 1,5pt, tất cả một màu. Lần một: khớp to 7pt viền đen,
+xương là nét trắng liền 2,8pt. Chủ app xem trên máy: "rất cứng và không
+giống thực tế, làm như ảnh Hinge" — hai thanh trắng liền chạy dọc người đọc
+như một cái khung bắt vít vào. Lần hai, bản đang dùng:
+
+- **Xương là một hàng hạt trắng**, không phải một nét (mỗi xương là MỘT
+  `Line` nét đứt, dash dài 0,1 + đầu tròn = một hạt; dừng trước hai khớp,
+  giãn cách cho vừa khít hai đầu). Thân người hiện qua giữa các hạt.
+- **Nhìn nghiêng thì là MỘT thân người.** Cả 28 clip quay nghiêng, vai trái
+  và vai phải (hông, thường cả gối) gần như chồng lên nhau; vẽ cả hai ra
+  hai thanh song song cách nhau vài pt — một cái thang. Khớp trái/phải gần
+  nhau trên màn hình (< 1,6 bán kính khớp) được vẽ thành một, và tách dần
+  ra tới 4,2 bán kính (`mergeNear`/`mergeFar`), nên không có lúc nào một
+  chấm bật thành hai. Chỉ là cách VẼ; chấm điểm không đọc toạ độ này.
+- **Viền khớp là chính màu của khớp, đậm hơn** (`poseColors.rim`), không
+  phải đen.
+- Màu: hạt **trắng** khi chi đó ổn, chỉ nhuộm cam/đỏ khi chi đó cần chỉnh;
+  khớp mang màu xanh/cam/đỏ. Người tập đúng = khớp xanh trên hạt trắng. **Bỏ khung xương vẽ trên clip chuyên viên** ở cả
+màn dọc lẫn chế độ Tivi — trên máy nó đọc như nét nguệch ngoạc đè lên bài
+mẫu. Track vẫn là thứ để chấm điểm, chỉ không vẽ ra nữa.
+`scripts/pose-track.py` giữ nét mảnh cũ cho bản QC (nó vẽ lên clip để soát
+track, khớp to sẽ che mất chỗ cần soát).
+
+**Clip chạy một lượt rồi tự kết thúc** (`loop = false`, nghe `playToEnd`, có
+lưới đỡ trong đồng hồ 15Hz sau 2 giây đầu). Trước đây clip lặp vô hạn và
+khách phải đi lại máy bấm "Dừng lại" mới biết kết quả. `stop()` giờ tự chặn
+gọi trùng bằng `phaseRef` (nút, `playToEnd` và lưới đỡ có thể gọi cùng lúc —
+gọi hai lần là ghi ngày dùng thử hai lần).
+
+**Việc nhỏ làm kèm:** nút X và các lối thoát dùng `leaveTraining()` (không
+có lịch sử thì về `/roadmap` — cùng cái bẫy "nút lùi chết" của màn ngày);
+chế độ Tivi không còn để lại khung xương đông cứng sau buổi tập; màn hình
+thấp (< 440pt ô camera) thì bỏ sơ đồ và thu nhỏ vòng điểm để không đè lên
+hàng nút.
+
+**Bẫy gặp trên máy:** (1) `OneLine` (`adjustsFontSizeToFit`) co chữ còn vài
+pt ở những dòng vốn đã vừa — lần build đầu là câu dưới tiêu đề hướng dẫn,
+lần sau là chữ "Bật chế độ Tivi" trên nút. Dòng nào bị thì đổi theo từng
+bản build, nên **màn dọc và bảng "Phát lên Tivi" không dùng `OneLine` nữa**:
+nhãn nút là một dòng thường, câu thì được phép hai dòng. (Chiều cùng ngày
+chế độ Tivi cũng bỏ nốt, `OneLine` và `SetupLines` đã xoá khỏi file.) (2) Video đang dừng thì iOS gắn nút Live Text vào góc —
+`allowsVideoFrameAnalysis={false}`. (3) Gạch "—" ở cỡ 68pt là một thanh
+trắng.
+
+**Hai lỗi có sẵn, lộ ra khi soát lại màn này:**
+
+- **"Chưa thấy hết người, lùi ra thêm" hiện gần như suốt buổi, kể cả khi
+  đang 100 điểm** (`poseCompare.ts`). `tracking` là `'partial'` mỗi khi có
+  một góc không chấm được — bất kể thiếu ở phía khách hay phía clip. Cả 28
+  clip quay nghiêng, tay và chân phía xa của chuyên viên bị khuất gần hết
+  bài, nên góc đó thiếu ngay trong TRACK và mọi khách đều bị `'partial'`:
+  bị bảo lùi ra, không có chữ Khớp tốt/Gần đúng, không có tiếng "ting" (cả
+  hai chỉ chạy khi `'ok'`). Giờ chỉ tính góc mà **clip có nhưng khách không
+  có** (`unseen`). Thêm 1 test; `npm run test:pose` 28/28.
+- **Đã từ chối quyền camera thì nút "Bắt đầu" không làm gì cả.** `begin()`
+  thoát lặng lẽ khi `requestCameraPermission()` trả `false` (iOS chỉ hỏi một
+  lần). Giờ hiện Alert `trainCameraDenied` + "Mở Cài đặt", giống màn gọi.
+- **Tiếng "ting" đầu tiên làm clip chuyên viên đứng hình.** expo-audio tự
+  tắt audio session của CẢ APP 0,1 giây sau khi một player của nó phát xong
+  (`AudioModule.swift`, `onPlaybackComplete → deactivateSession`), trừ khi
+  player được tạo với `keepAudioSessionActive`. Clip đang phát qua chính
+  session đó trong expo-video, nên iOS dừng clip: khoảng 2 giây vào buổi tập
+  là chuyên viên đứng im, điểm vẫn chạy. Lỗi này nằm im cả tháng vì tiếng
+  báo gần như không bao giờ phát — nó chờ `tracking === 'ok'`, mà lỗi
+  `'partial'` ở trên chặn mất. Sửa `'partial'` xong là nó lộ ra ngay.
+  `usePoseCues` giờ tạo hai player với `keepAudioSessionActive: true`.
+  Thêm một lưới đỡ trong đồng hồ clip: đang tập mà clip dừng không phải vì
+  hết bài (cuộc gọi tới, Siri, app ra nền rồi quay lại) thì mỗi giây gọi
+  `player.play()` một lần, thay vì để buổi tập chạy trên một khung hình chết.
+
+**Nguồn "người giả" để QA** (`src/lib/poseDemoFeed.ts`): simulator không có
+camera, và **Phản chiếu iPhone tắt camera của iPhone** trong lúc Mac điều
+khiển ("Camera của iPhone không khả dụng từ máy Mac") — nên trước giờ điểm,
+câu nhắc, chi đỏ và màn tổng kết đều được dựng mà không ai nhìn thấy. Build
+với `EXPO_PUBLIC_POSE_DEMO=1` trong `.env.local` (đã gitignore) thì màn tập
+nhận một cơ thể đi theo track của chuyên viên, trễ 250ms, và cố tình sai theo
+chu kỳ 24 giây: 0–12s theo sát, 12–17s lệch cẳng tay, 17–21s mất nửa người,
+21–24s không có ai. Nó đi vào qua `onPose` như camera thật. Không có biến đó
+thì hằng `POSE_DEMO_FEED` là `false` ngay lúc đóng gói — bản phát hành không
+có đường nào bật nó. Đổi biến môi trường xong phải xoá cache Metro
+(`rm -rf "$TMPDIR"/metro-*`) rồi build lại, không thì bundle cũ còn dính.
+
+**Đã kiểm trên iPhone 11 Pro Max (qua Phản chiếu iPhone, 2026-12-07):** bản
+QA có "người giả" — màn trước khi tập, đếm ngược, đang tập ở cả bốn trạng
+thái (khớp tốt 100 / lệch tay 65–66 có khớp đỏ + câu nhắc / mất nửa người /
+không thấy ai), clip chạy không đứng hình sau tiếng "ting", clip hết thì tự
+sang tổng kết, "Dừng lại" giữa chừng, "Tập lại", bảng "Phát lên Tivi", vào
+và thoát chế độ Tivi, chạy và dừng một buổi trong chế độ Tivi. Bản thật
+(không có `.env.local`, đã xoá cache Metro) — vào màn, đếm ngược, đang tập
+không có người ("Chưa thấy bạn", "– –", đồng hồ chạy), "Dừng lại" → "Chưa
+ghi nhận được động tác nào", nút X → về Lộ trình. Typecheck sạch, lint 0
+lỗi, `test:pose` 28/28, `test:calls` 50/50.
+
+**CHƯA kiểm được, phải có người đứng trước máy:** hình camera thật dưới
+khung xương mới (Phản chiếu iPhone tắt camera); khung xương hạt + gộp
+trái/phải trông thế nào trên một người thật đang cử động; tiếng báo trộn với
+tiếng clip; dải tối và chữ trắng trên nền phòng sáng. Android chưa chạy lần
+nào với bản này (nét đứt đầu tròn của react-native-svg, `tabular-nums`).
+Chế độ Tivi: xem mục ngay dưới (làm lại chiều cùng ngày).
+
+## 2026-12-07 (chiều) — Chế độ Tivi vẽ lại theo màn dọc mới
+
+Chủ app: "làm lại bố cục chế độ Tivi luôn đi". Sáng cùng ngày màn dọc đã làm
+lại (mục trên) còn chế độ Tivi vẫn là bản 11/11: nền xanh xám, một dải trống
+ở mỗi bên, thẻ "Chuyên viên" / "Bạn", dải điểm 34pt ở góc, băng chữ đục dưới
+đáy, và mọi câu đi qua `OneLine`.
+
+**Bố cục** (`app/train/[dayId].tsx`, nhánh `tvLayout`):
+
+- **Nửa trái là một tấm nền tối của app** (`SheetGround`, đúng tấm mà hai
+  tấm hướng dẫn / tổng kết đang vẽ lên), phủ cả dải tai thỏ. Trước và sau
+  buổi tập, cả màn hình là MỘT mặt phẳng: clip một bên, chữ một bên. Bản đầu
+  trong ngày để nửa trái đen như dải trạng thái của màn dọc: đặt cạnh tấm
+  hướng dẫn thì lộ một đường nối đen/xanh ngay giữa màn hình, và trên tivi
+  dải lùi của tai thỏ thành một thanh đen vô nghĩa. Hỏi chủ app có muốn cho
+  clip tràn xuống dưới tai thỏ để lấp thanh đó không, trả lời: "làm thế nào
+  cho đẹp là được" — nên giữ clip nguyên vẹn và đổi NỀN.
+- **Hai nửa vẫn bằng nhau, đường chia đúng giữa màn hình** — hai `flex: 1`
+  trong một hàng KHÔNG padding, nên bằng nhau do cách dựng chứ không do
+  phép tính. Chỉ NỘI DUNG nửa trái lùi vào khỏi tai thỏ
+  (`paddingLeft: insets.left`); nửa camera chạy tới mép phải. Trước đây cả
+  hai bên cùng lùi 44pt cho "cân" — tức là một dải trống ở bên không có tai
+  thỏ. iPhone 11 Pro Max: clip 404×227 (như cũ), camera 448×414 (trước là
+  404×414).
+- **Clip không chui xuống dưới tai thỏ.** Đã tính: 12/28 track có cổ tay
+  chuyên viên vào tới 7% mép trái khung hình, đúng dải tai thỏ che. Trên
+  tivi thì không sao, nhưng trên chính cái điện thoại là mất một bàn tay.
+- **Nửa trái:** clip 16:9 và một hàng điều khiển cao 86pt
+  (`TV_DECK_HEIGHT` = hàng 50 + cung 36) là MỘT khối nằm giữa nửa trái:
+  khung clip chỉ được cao hơn clip 32pt (`TV_STAGE_SLACK`, 16 trên 16 dưới),
+  phần thừa chia đều trên và dưới cả khối. Trên 11 Pro Max: 40pt phía trên
+  clip, 45pt dưới hàng nút. Bản đầu đặt hàng nút sát đáy kính, hở 75pt giữa
+  clip và nút. Không vẽ khung quanh hàng điều khiển.
+  - Trước và sau buổi tập: hai nút bằng nhau "Thoát Tivi" (viền) +
+    "Bắt đầu" / "Tập lại" (đặc, bên phải như màn dọc).
+  - Đếm ngược và đang tập: "Dừng lại" bên trái, đồng hồ thời gian còn lại
+    bên phải, dưới là cung tiến độ (`SessionArc`, thêm prop `pad`). Hàng
+    này hiện từ lúc đếm ngược: đồng hồ ghi cả thời lượng bài
+    (`TimeLeft whole`), cung rỗng, và "Dừng lại" lúc đó là huỷ đếm ngược,
+    quay về màn trước khi tập.
+  - Đồng hồ **32pt, màu `textSoft`**, không phải 46pt trắng như màn dọc. Nó
+    kết thúc cách con số điểm một gang tay, bên kia đường chia; bản đầu để
+    44pt trắng thì hai số đọc liền thành "0:38 100".
+- **Nửa phải (camera):** đúng những thứ màn dọc vẽ trên ô camera — viên câu
+  nhắc ở đỉnh, điểm 68pt + viên Khớp tốt / Gần đúng / Cần chỉnh ở góc trái
+  dưới (sát đường chia: chỗ gần mắt nhất từ cả hai hình; đáy khối điểm tựa
+  cùng đường với đáy hàng điều khiển bên trái, `tvBase`), đĩa đếm ngược, tấm
+  hướng dẫn, tấm tổng kết có vòng điểm. Bỏ băng đục dưới đáy, bỏ hai thẻ tên
+  (màn dọc đã bỏ; không ai nhầm mình với chuyên viên).
+- Hai tấm trên nửa camera không có nút (nút nằm dưới clip) nên có ngưỡng
+  "đủ chỗ" riêng: `TV_ROOMY_HEIGHT = 400`. 11 Pro Max nằm ngang (414) có sơ
+  đồ 2 m và vòng 152; máy cao 360pt thì bỏ sơ đồ, vòng 112.
+- iPad dùng đúng cơ chế đó: khối clip + hàng điều khiển nằm giữa nửa trái,
+  không để nút rơi xuống đáy cách clip cả gang tay.
+
+**Một bản dùng cho cả hai bố cục.** Viên câu nhắc, khối điểm, nút Dừng lại,
+đĩa đếm ngược, lớp clip, lớp camera, thân tấm hướng dẫn, thân tấm tổng kết
+giờ mỗi thứ viết MỘT lần (`clipLayers`, `cameraLayers`, `hintPill`,
+`scoreBlock`, `stopPill`, `countdownCover`, `setupBody()`, `summaryBody()`)
+rồi đặt ở hai nơi. Trước đó mỗi thứ viết hai lần, và đó chính là lý do bản
+Tivi tụt lại khi màn dọc đổi. `OneLine` và `SetupLines` xoá hẳn; hai khoá
+i18n `trainSpecialist`, `trainYou` không còn nơi nào dùng (vẫn để trong
+`i18n.ts`).
+
+**Bẫy gặp khi soát:**
+
+1. **Yoga giữ flex-basis cũ khi React tái dùng một view.** Hàng "Dừng lại +
+   đồng hồ" và hàng hai nút nằm cùng một chỗ trong cây, cùng là
+   `View > Pressable`, nên không có `key` thì React biến nút "Dừng lại"
+   thành nút "Thoát Tivi" tại chỗ. Nút đó giữ bề rộng của viên "Dừng lại"
+   làm flex-basis: ra 224pt cạnh nút "Tập lại" 135pt. Yoga chỉ tính lại
+   basis xác định cho node chưa có basis nào trong bộ nhớ đệm, mà một view
+   từng co theo nội dung thì có. Hai nhánh giờ có `key` riêng. Chiều ngược
+   lại (nút `flex: 1` thành viên co theo nội dung) không bị.
+2. **Tua clip về đầu ngay trong hàm bấm "Tập lại" làm ô clip đen một nhịp**
+   (ảnh chụp trên simulator: tấm tổng kết còn đó, ô clip đen). Giờ tua sau
+   khi đếm ngược bắt đầu 0,6 giây (`REWIND_AFTER_MS`), lúc tấm ảnh tĩnh đã
+   che kín trình phát. Tua sớm là để buổi tập lại không mở đầu bằng "0:00"
+   và cung đầy trong lúc lệnh tua chưa kịp tới.
+3. **Phản chiếu iPhone không nối được khi iPhone đang mở khoá** ("iPhone
+   đang được sử dụng… Hãy khoá iPhone"). Lần này máy đang có người dùng, nên
+   phần soát có "người giả" làm trên simulator "TheraHOME 11 Pro Max" (cùng
+   414×896, cùng tai thỏ), phiên đăng nhập chép từ simulator 17 Pro Max
+   bằng cách chép thư mục Keychains.
+
+**Việc nhỏ làm kèm:** nút "về thử thách" của ngày dùng thử vẫn chỉ có ở màn
+dọc, như trước (trong Tivi: Thoát Tivi rồi mới thấy). Bảng "Phát lên Tivi"
+trên iPad kéo hai nút ra hết bề ngang iPad — có từ trước, chưa đụng.
+
+**Đã kiểm (simulator, bản có "người giả", 2026-12-07):** iPhone 11 Pro Max —
+vào Tivi từ bảng "Phát lên Tivi"; màn trước khi tập; hộp xin quyền camera;
+đếm ngược 10 giây (đồng hồ ghi 1:50, cung rỗng); đang tập ở ba trạng thái
+(Khớp tốt 100, Gần đúng 64–79 có khớp cam/đỏ + câu nhắc, thiếu nửa người);
+clip hết thì tự sang tổng kết; "Dừng lại" giữa buổi; "Tập lại" (đồng hồ về
+1:50, cung về 0, không thấy khung đen); "Dừng lại" trong lúc đếm ngược về
+lại màn trước khi tập; "Thoát Tivi" về màn dọc; màn dọc sau khi gom code
+dùng chung (trước khi tập, đếm ngược, đang tập) không đổi. iPad Pro 13" —
+màn trước khi tập và đang tập trong Tivi: khối clip + hàng điều khiển nằm
+giữa nửa trái. (iPadOS 26 không xoay máy mà thu app vào một cửa sổ ngang —
+hành vi của hệ điều hành, có từ trước.) Typecheck sạch, lint 0 lỗi,
+`test:pose` 28/28, `test:calls` 50/50. Bản thật (không có `.env.local`, đã
+xoá cache Metro) cài lên iPhone 11 Pro Max sau cùng.
+
+Vòng hai (nền tối + gom khối) soát lại trên simulator 11 Pro Max: trước khi
+tập, đếm ngược, đang tập (100 và 66 điểm), tổng kết. iPad chưa soát lại sau
+vòng hai.
+
+**Simulator tốn bao nhiêu Supabase** (chủ app hỏi, đo bằng `edge_logs`
+16:30–17:15): cả buổi soát đầu — 5 lần mở app trên hai máy giả lập trong 13
+phút — là **118 request** (103 đã đăng nhập, 11 trước khi có phiên, 4 ảnh),
+cộng tối đa 3 lần tải clip ~3,9 MB. Tổng dưới ~14 MB, khoảng 0,3% hạn mức 5
+GB/tháng; cùng lúc đó iPhone thật của chủ app làm 119 request. Tách được máy
+giả lập khỏi máy thật bằng user-agent: simulator mang phiên bản Darwin của
+MÁY MAC (`Darwin/25.5.0`), iPhone thật mang của iOS (`Darwin/27.2.0`). Thứ
+đốt egress không phải lúc soát mà là để máy giả lập bật qua đêm.
+
+**CHƯA kiểm:** trên iPhone thật (máy đang có người dùng nên Phản chiếu không
+nối được) — nên chưa thấy hình camera thật trong nửa phải, cũng chưa thấy
+dải tối dưới điểm số trên nền phòng sáng; phản chiếu lên một cái tivi thật;
+Android (tai thỏ/nốt ruồi bên trái, thanh điều hướng bên phải); máy có
+Dynamic Island (inset 59–62pt, chỉ tính trên giấy).
+
+
+## 2026-12-08 — Quà Tết trong tab Cửa hàng: giá Tết + popup mỗi lần vào tab
+
+Chủ app: "tạo ưu đãi làm quà tặng Tết, đơn máy lẻ giá còn 790k, combo là
+1190k, mỗi lần khách vào tab cửa hàng là hiện banner popup". Bố cục và chữ
+do tôi đặt.
+
+**Giá, ở đâu.** Bảng mới `store_campaigns` (migration
+`202612081300_store_campaigns_tet_prices.sql`): mỗi dòng là một chiến dịch
+cho một thị trường, có `starts_at`/`ends_at`, `price_label` ("Giá Tết"),
+`items` (jsonb: `item_id`, `price`, `label` ngắn cho popup, `tag` dải ruy băng)
+và chữ của popup. Dòng đầu: `tet-2027-vn`, 08/12/2026 → hết 27/01/2027, máy
+(`neck-plus`) 790.000đ, combo (`item-1789442043284-vn`) 1.190.000đ.
+
+Vì sao không sửa `store_items`: giá thành viên ở đó là list × phần trăm
+nguyên (1.690.000đ × 50% = 845.000đ), và không phần trăm nguyên nào của hai
+giá list ra đúng 790.000đ hay 1.190.000đ. Muốn ra đúng thì phải đổi "giá
+gốc" — tức in một giá gốc bịa ra. Chiến dịch ghi thẳng giá, tự hết hạn, và
+chiến dịch sau là một dòng mới chứ không phải một bản build.
+
+- **Máy chủ tính tiền:** `place-app-order` đọc chiến dịch đang chạy của thị
+  trường, dùng giá đó nếu thấp hơn giá list (giá cao hơn bị bỏ qua — lỗi gõ
+  không thể đẩy giá lên). Tin nhắn đơn cho CSKH ghi "Giá Tết (-53%):
+  790.000đ" thay cho "Giá thành viên". Tra chiến dịch lỗi thì đơn vẫn đi theo
+  giá thành viên (CSKH gọi xác nhận mọi đơn).
+- **App hiển thị:** `useStore.ts` lấy catalog và chiến dịch trong MỘT query
+  (`['store_catalog', market]`), gắn `salePrice`/`saleLabel` vào từng item;
+  `itemPrice()` trong `storePricing.ts` là chỗ duy nhất tính giá cho trang
+  sản phẩm, giỏ, form đặt hàng và thẻ dùng thử — nên không màn nào hiện giá
+  khác màn nào.
+- Tab Cửa hàng: thẻ góc trên thành "🎁 Giá Tết −53%" (đỏ), thẻ thành viên dưới
+  mô tả thành thẻ chiến dịch (QUÀ TẾT THERAHOME · Giá Tết 790.000đ · hạn).
+
+**Popup** (`src/components/store/StoreCampaignPopup.tsx`): mở MỖI lần vào
+tab khi có chiến dịch, đúng như chủ app yêu cầu (`visit` đếm lần vào tab,
+kể cả lần vào trước khi catalog tải xong). Thẻ tối cùng màu panel cửa hàng;
+ảnh trên (cắt phần người từ banner chủ app gửi, bỏ chữ in sẵn — chữ là chữ
+thật để đổi được và đọc được), mờ dần vào thẻ; pill "QUÀ TẾT THERAHOME", nút
+X; tiêu đề "Tết trao yêu thương"; một câu; hai ô giá bấm được (combo có
+viền xanh và ruy băng đỏ "Quà trọn bộ", đứng trước để đẩy combo); dòng hạn;
+nút "Chọn quà Tết". Bấm ô hoặc nút: đóng popup và lướt tới đúng sản phẩm.
+Bấm ra ngoài, X hoặc nút Back: đóng. Ảnh nằm trong app
+(`assets/store/campaign-tet-2027.jpg`, 139 KB) vì popup mở mỗi lần vào tab —
+ảnh tải về thì tốn egress; `popup_image_url` thay được ảnh mà không cần build.
+Giá trên ô lấy từ `itemPrice` của item, không lấy số trong dòng chiến dịch.
+
+**Câu chữ:** không có "trị liệu", "giảm đau", tên bệnh. Thân: "Quà cho bố mẹ
+thư giãn cổ vai gáy mỗi tối, có lộ trình 14 ngày đồng hành trên app."
+
+**Đổi/tắt sau này:** sửa dòng `store_campaigns` (giá, chữ, `ends_at`); xoá
+hoặc lùi `ends_at` về quá khứ là tắt cả giá lẫn popup, không cần build.
+Console Admin chưa có màn sửa bảng này.
+
+**Đã đưa lên (2026-12-08, chủ app cho phép trong chat):** migration
+`store_campaigns_tet_prices` trên production (dòng `tet-2027-vn` đang chạy);
+`place-app-order` v9. Từ lúc này MỌI đơn trong app — kể cả bản app cũ chưa có
+popup — tính 790.000đ / 1.190.000đ; bản cũ vẫn HIỂN THỊ giá thành viên cũ
+(845.000đ / 1.245.000đ) cho tới khi có bản app mới, khách được tính rẻ hơn
+số đã thấy và tin nhắn đơn ghi đúng giá Tết.
+
+**Đã kiểm trên iPhone 11 Pro Max qua Phản chiếu (bản thật, dữ liệu thật):**
+popup hiện khi mở tab; bấm ô máy → đóng và lướt tới máy (790.000đ, gạch
+1.690.000đ, "Tiết kiệm 900.000đ", thẻ "Giá Tết −53%", thẻ chiến dịch); form
+đặt hàng ghi "Giá Tết đã được áp dụng tự động", dòng "Giá Tết −53%", tổng
+790.000đ (KHÔNG gửi đơn — chủ app dặn thử thì không tạo thông báo đơn; 0 đơn
+trong `app_orders` 2 giờ qua); giỏ hàng 790.000đ; ra tab Trang chủ rồi vào lại
+→ popup hiện lại; nút X, bấm ra ngoài, nút "Chọn quà Tết" (→ combo
+1.190.000đ, −52%) đều đóng popup. Typecheck sạch, lint 0 lỗi. Simulator đã
+dùng một bản tạm có dữ liệu chiến dịch gắn cứng trước khi có bảng; đã gỡ,
+bundle trên iPhone không chứa nó.
+
+**CHƯA:** bản app mới chưa tới khách (cần bản build cửa hàng hoặc OTA — chủ
+app quyết); Android chưa chạy; web Shopify vẫn 990k/1.490k (không thuộc việc
+này).
+
+### Cùng tối: tách Quà Tết khỏi ưu đãi thành viên
+
+Chủ app: "tách biệt quà Tết với ưu đãi thành viên đi chứ". Bản đầu gộp hai ưu
+đãi thành một "Giá Tết −53%", và thẻ "Ưu đãi thành viên giảm 50%" biến mất
+khỏi mọi màn trong suốt chiến dịch. Giờ là HAI ưu đãi, mỗi cái nhãn và số
+tiền riêng; giá cuối vẫn 790.000đ / 1.190.000đ:
+
+- `itemPrice()` trả về `memberPercent`, `memberPrice` và `campaign: { label,
+  saving }` — phần Quà Tết là khoảng cách giữa GIÁ THÀNH VIÊN và giá cuối
+  (845.000 → 790.000 = 55.000đ; 1.245.000 → 1.190.000 = 55.000đ). Chiến dịch
+  chỉ có hiệu lực khi giá của nó thấp hơn giá thành viên (trước: thấp hơn giá
+  list), ở app lẫn `place-app-order`.
+- Trang sản phẩm: hai thẻ góc trên ("−50%" như cũ + "🎁 Quà Tết" đỏ); thẻ
+  "ĐẶC QUYỀN TRONG APP · Ưu đãi thành viên giảm 50%" giữ nguyên, thêm thẻ thứ
+  hai "QUÀ TẾT THERAHOME · Quà Tết giảm thêm 55.000đ · Giảm thêm trên giá thành
+  viên, đến hết ngày 27/01/2027".
+- Form đặt hàng: hai viên thuốc ("−50%" xanh, "🎁 Quà Tết" đỏ); tóm tắt: Giá
+  niêm yết / Ưu đãi trong app −50% / Quà Tết −55.000đ (× số lượng) / Tổng.
+- Popup: giá gạch trên ô là GIÁ THÀNH VIÊN (845.000đ / 1.245.000đ), không còn
+  giá list — popup nói về Quà Tết, và Quà Tết giảm từ giá thành viên.
+- Tin nhắn đơn cho CSKH: Giá gốc / Giá thành viên (-50%) / Quà Tết: −55.000đ /
+  Đơn giá: 790.000đ. `app_orders.discount_percent` vẫn là tổng % so với list.
+- Dòng chiến dịch: `price_label` "Giá Tết" → "Quà Tết", `popup_note` → "Giảm
+  thêm trên giá thành viên, đến hết ngày 27/01/2027" (sửa trực tiếp trên
+  production, file migration cập nhật theo). `place-app-order` v10.
+
+Đã kiểm trên iPhone 11 Pro Max qua Phản chiếu (bản thật, `place-app-order`
+v10): popup gạch 1.245.000đ / 845.000đ, dòng hạn mới; hai thẻ góc "−50%" và
+"🎁 Quà Tết"; trang máy có hai thẻ ưu đãi riêng (thẻ Quà Tết nằm dưới thẻ
+thành viên, trên 11 Pro Max phải cuộn phần chữ một chút mới thấy); form đặt
+hàng có hai viên thuốc và ba dòng tóm tắt, tổng 790.000đ. Không gửi đơn (0
+đơn trong `app_orders`); món thêm vào giỏ khi thử đã xoá. Typecheck sạch,
+lint 0 lỗi.
+
+### Cùng tối, lần ba: Quà Tết là MÓN RIÊNG, giá riêng; popup một lần ở tab Lộ trình
+
+Chủ app: "ý tôi là 2 giá khác nhau chứ không phải giảm thêm từ ưu đãi trong
+app" — hỏi lại bằng hai bản phác, chủ app chọn **"Quà Tết là món riêng"**.
+
+- `withCampaign` (useStore.ts) không đụng vào món của catalog nữa: máy và
+  combo giữ nguyên giá thành viên (845.000đ / 1.245.000đ). Chiến dịch thêm
+  một NHÓM riêng ở đầu cửa hàng ("QUÀ TẾT THERAHOME") gồm các món của chính
+  nó — "Quà Tết · Combo máy + gối" 1.190.000đ, "Quà Tết · Máy TheraNECK+"
+  790.000đ — dựng từ món catalog tương ứng (ảnh, mô tả), id
+  `tet-2027-vn:<item_id>`, `baseItemId` = món catalog, `campaignId`.
+- `itemPrice`: món chiến dịch có giá CỦA NÓ (`campaignLabel`), không còn là
+  "giảm thêm" trên giá thành viên. Trang sản phẩm: món Quà Tết có thẻ "🎁 Quà
+  Tết" và thẻ "QUÀ TẾT THERAHOME · Quà Tết: 790.000đ · hạn"; món thường giữ
+  "−50%" và thẻ thành viên. Form: "Giá Quà Tết đã được áp dụng tự động.",
+  dòng "Quà Tết 790.000đ".
+- `place-app-order` v11: app gửi `campaignId` cùng món Quà Tết; máy chủ chỉ
+  tính giá chiến dịch khi có `campaignId` (và chiến dịch còn chạy, có món đó,
+  giá dưới giá list) — nếu không thì TỪ CHỐI (`409 campaign_not_active`),
+  không lặng lẽ đổi sang giá thành viên. Đơn KHÔNG có `campaignId` = giá
+  thành viên, kể cả khi chiến dịch đang chạy — nên bản app cũ (không biết món
+  Quà Tết) từ v11 trở lại tính đúng giá nó hiển thị. Tên sản phẩm trong đơn:
+  "Quà Tết · Combo Phục hồi toàn diện"; dòng giá "Quà Tết: 1.190.000đ". Mã
+  giới thiệu/voucher vẫn trừ tiếp trên đơn Quà Tết như mọi đơn.
+- Popup: hai ô là LỰA CHỌN (bấm để chọn, viền xanh = đang chọn, mặc định ô
+  đầu), nút "Đặt hàng" (`popup_cta` đổi trên production) mở form đặt hàng cho
+  món đang chọn. Giá gạch trên ô là giá list. `popup_note` về lại "Ưu đãi
+  đến hết ngày 27/01/2027".
+- **Tab Lộ trình** (`src/components/store/CampaignOfferOnce.tsx`): cùng popup,
+  MỘT LẦN mỗi chiến dịch mỗi máy, khi lộ trình đã tới ngày 3
+  (`CAMPAIGN_ROADMAP_DAY`, = max `currentDay` của các lộ trình đã kích hoạt),
+  không chen khi thang đau hoặc lời mời khảo sát đang mở. Đánh dấu đã xem ngay
+  lúc mở (`useAppStore.campaignPopupsSeen`, lưu AsyncStorage). "Đặt hàng" mở
+  form ngay trên tab Lộ trình, không chuyển sang tab Cửa hàng (nơi popup của
+  chính nó sẽ lại hiện).
+
+Đã kiểm trên iPhone 11 Pro Max qua Phản chiếu (bản thật, `place-app-order`
+v11): popup tab Cửa hàng có nút "Đặt hàng", bấm ô máy thì ô đó được chọn
+(viền xanh), "Đặt hàng" mở form "Quà Tết · Máy TheraNECK+" — "Giá Quà Tết đã
+được áp dụng tự động", dòng "Quà Tết 790.000đ", tổng 790.000đ; cửa hàng có 6
+món (2 Quà Tết đứng đầu + 4 món thường), món Quà Tết có thẻ "🎁 Quà Tết" và
+thẻ "QUÀ TẾT THERAHOME · Quà Tết: 790.000đ"; giỏ hàng: máy thường 845.000đ,
+combo thường 1.245.000đ (giá thành viên, tách khỏi Quà Tết). Tab Lộ trình
+(tài khoản trên máy đang ở ngày 14): popup hiện khi vào tab, "Đặt hàng" mở
+form "Quà Tết · Combo máy + gối" 1.190.000đ ngay trên tab Lộ trình; ra Trang
+chủ rồi vào lại → KHÔNG hiện lại. Không gửi đơn (0 đơn trong `app_orders` 3
+giờ qua). Lần hiện một lần trên máy thử đã dùng mất. Typecheck sạch, lint 0
+lỗi.
+
+Lỗi nhỏ có từ trước, chưa sửa: form đặt hàng khi đang mờ dần lúc đóng thoáng
+hiện "Ưu đãi 0% đã được áp dụng" (sản phẩm đã về null trong lúc modal còn
+fade).
+
+### Cùng tối, lần bốn: không thêm món vào chỗ vuốt ngang; thẻ "Quà Tết" mở popup
+
+Chủ app: "đừng thêm sản phẩm ở chỗ vuốt ngang, vẫn hiện −50% và tag Quà Tết
+bên cạnh; đặt hàng Quà Tết bấm từ nút Đặt hàng ở popup, còn nhấn Mua ngay là
+−50%; bấm vào tag Quà Tết sẽ hiện popup. Ở tab Lộ trình mỗi người tập từ ngày
+thứ 3 trở đi sẽ thấy popup duy nhất 1 lần."
+
+- Pager trở lại đúng catalog (4 món, giá thành viên). Món "Quà Tết · …" vẫn
+  được dựng (`campaignProducts` trong useStore.ts) nhưng nằm ở
+  `campaign.products`, KHÔNG vào categories — chỉ popup dùng.
+- Trang sản phẩm, món chiến dịch có: thẻ "−50%" như cũ + thẻ đỏ "🎁 Quà Tết ›"
+  bên cạnh. Thẻ là nút: mở popup, ô quà của chính sản phẩm đó được chọn sẵn
+  (`focusItemId`). Thẻ thành viên, giá 845.000đ / 1.245.000đ, "Mua ngay" — đều
+  là giá thành viên như trước chiến dịch.
+- "Đặt hàng" trong popup là đường DUY NHẤT tới giá Quà Tết: mở form với món
+  của chiến dịch (gửi `campaignId`, máy chủ v11 tính giá chiến dịch). Món Quà
+  Tết không vào giỏ hàng.
+- Tab Lộ trình: một lần mỗi TÀI KHOẢN mỗi chiến dịch (khoá
+  `<user id>:<campaign id>` trong `campaignPopupsSeen`), từ ngày 3. Lưu trên
+  máy: gỡ app cài lại hoặc đổi máy thì có thể thấy lại một lần.
+
+Đã kiểm trên iPhone 11 Pro Max qua Phản chiếu (bản thật): vào tab Cửa hàng →
+popup; đóng → trang combo có "−50%" + "🎁 Quà Tết ›", giá 1.245.000đ, pager 4
+món; bấm thẻ Quà Tết → popup (combo chọn sẵn); "Đặt hàng" → form "Quà Tết ·
+Combo máy + gối" 1.190.000đ, giỏ không thêm gì; "Mua ngay" → form "Combo Phục
+hồi toàn diện" 1.245.000đ, "−50%". Tab Lộ trình (tài khoản ngày 14): popup
+hiện lần đầu; ra Trang chủ rồi vào lại → không hiện. 0 đơn trong
+`app_orders`. Chưa thử thẻ Quà Tết trên trang MÁY vì Phản chiếu không vuốt
+ngang được pager (cùng code với combo). Typecheck sạch, lint 0 lỗi.
+
+**Soát lại toàn bộ trên iPhone 11 Pro Max qua Phản chiếu (2026-12-08, 22:15–22:19,
+chủ app yêu cầu):**
+- Thẻ "Quà Tết ›" trên trang MÁY (chủ app tự vuốt sang): popup mở, ô máy chọn
+  sẵn; "Đặt hàng" → "Quà Tết · Máy TheraNECK+" 790.000đ; số lượng 2 → tổng
+  1.580.000đ. "Mua ngay" trên trang máy → 845.000đ, −50%.
+- Từ popup đổi chọn máy → combo rồi "Đặt hàng" → "Quà Tết · Combo máy + gối"
+  1.190.000đ. Bấm ra ngoài đóng popup; ra Trang chủ vào lại Cửa hàng → popup
+  tự hiện (combo chọn sẵn); nút X đóng.
+- Giỏ hàng: chỉ 2 món thường của chủ app, giá thành viên; "Đặt hàng" từ giỏ →
+  845.000đ. Món Quà Tết không lọt vào giỏ.
+- Tab Lộ trình: không hiện lại (đã hiện một lần cho tài khoản này ở bản này).
+- Máy chủ: chiến dịch đang chạy 1 dòng; mã chiến dịch sai → không tìm thấy
+  (đơn sẽ bị từ chối 409); giá 790.000đ / 1.190.000đ đều dưới giá niêm yết.
+  0 đơn và 0 cảnh báo "Đơn hàng mới" trong 4 giờ.
+- Chế độ Tivi lần đầu trên iPhone thật: màn chuẩn bị nằm ngang đúng như
+  simulator; "Bắt đầu" → đếm ngược 10 (Dừng lại · 1:50 · cung rỗng); đang tập →
+  câu nhắc "Chưa thấy bạn" (camera tắt vì Phản chiếu), đồng hồ và cung chạy;
+  "Dừng lại" → "Chưa ghi nhận được động tác nào"; "Tập lại" → đếm ngược với
+  đồng hồ về 1:50; "Dừng lại" trong lúc đếm ngược → về màn chuẩn bị; "Thoát
+  Tivi" → màn dọc; X → về tab trước.
+- CHƯA làm lại: "Đặt hàng" từ popup tab Lộ trình ở bản cuối (đã thử ở bản
+  trước, cùng form); muốn thấy lại popup Lộ trình trên máy thử phải xoá dữ
+  liệu app (mất giỏ hàng của chủ app).
