@@ -1,0 +1,172 @@
+/* Bố cục và các lớp nền của Home v3 — dịch từ styles + phần tính toán đầu
+ * hàm HomeScreen trong TheraHOME-APP/app/(tabs)/home.tsx. (09/12/2026) */
+
+.goc {
+  /* headerHeight = inset trên + 70 */
+  --hdr: calc(env(safe-area-inset-top) + 70px);
+  /* Khung nhìn của vùng cuộn (fixed, cao đúng màn hình đang thấy). */
+  --vh: 100dvh;
+  /* tabTop: mép trên thanh tab nổi; --nav-cao đến từ globals.css. */
+  --tab-top: calc(var(--vh) - var(--nav-cao));
+  /* Khe co giãn duy nhất của hero (quy tắc 34, 35): ảnh muốn con số nằm ở
+   * 499/956 khung ảnh (cao = màn + 60), màn hình chỉ cho tới chỗ nút Bắt đầu
+   * còn trọn trên dải mờ đáy. 169 = hàng chỉ số + cung; 237 = khối chữ hero;
+   * 52 = MASK_BOTTOM_RAMP 44 + 8. Lấy cái nhỏ hơn, không dưới 48. */
+  --muon: calc((var(--vh) + 60px) * 0.521967 - var(--hdr) - 169px);
+  --cho: calc(var(--tab-top) - 52px - var(--hdr) - 406px);
+  --khe: max(48px, min(var(--muon), var(--cho)));
+}
+
+/* Ảnh hero: khung treo 60px trên mép màn, phủ kín (object-fit cover). Khi
+ * khung rộng tới mức cắt theo bề ngang, phần thừa chia đều trên dưới
+ * (object-position 50% 50%) — đúng cách app làm trên iPad. */
+.khungAnh {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: -60px;
+  height: calc(100dvh + 60px);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.anh {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50%;
+}
+/* Bản mờ sẵn (ffmpeg gblur, không blur sống — quy tắc 21), phóng 1,03 để mép
+ * mờ không lộ đường nối. */
+.anhMo {
+  transform: scale(1.03);
+}
+
+/* SCRIM_STOPS: lạnh ở trên, gần đen khi thẻ đầu tiên tới. */
+.phuAnh {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(20, 70, 100, 0.35) 0%,
+    rgba(20, 70, 100, 0) 25%,
+    rgba(8, 20, 34, 0.25) 50%,
+    rgba(6, 13, 24, 0.75) 70%,
+    rgba(6, 13, 24, 0.95) 85%,
+    rgba(6, 13, 24, 0.95) 100%
+  );
+}
+.phuToi {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: #060d18;
+  opacity: 0;
+}
+
+/* Vùng cuộn: che bằng MASK, không phủ màu (quy tắc 1–5). Mờ theo từng điểm
+ * ảnh: hết hẳn ở hdr − 62, đủ đậm ở hdr + 4; dưới thì đủ đậm tới
+ * tabTop − 44 và tắt hẳn ở tabTop + 14. Ảnh phía sau không bị đụng tới. */
+.cuon {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  --mask: linear-gradient(
+    180deg,
+    transparent 0,
+    transparent calc(var(--hdr) - 62px),
+    #000 calc(var(--hdr) + 4px),
+    #000 calc(var(--tab-top) - 44px),
+    transparent calc(var(--tab-top) + 14px),
+    transparent 100%
+  );
+  -webkit-mask-image: var(--mask);
+  mask-image: var(--mask);
+}
+.cuon::-webkit-scrollbar {
+  display: none;
+}
+
+.cot {
+  position: relative;
+  width: 100%;
+  max-width: 34rem;
+  margin-inline: auto;
+  /* bottomClearance = mép trên thanh tab + 24 */
+  padding-bottom: calc(var(--nav-cao) + 24px);
+}
+
+.hero {
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+}
+.chiSo {
+  display: flex;
+  justify-content: space-between;
+  padding-inline: 26px;
+}
+/* gaugeGap = khe × 44/216; phần còn lại (172/216) đặt trên khối chữ. */
+.cung {
+  padding-top: calc(var(--khe) * 0.203704);
+  padding-inline: 22px;
+}
+.chu {
+  margin-top: calc(var(--khe) * 0.796296);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-inline: 30px;
+}
+
+/* "NGÀY 3/14": canh giữa theo CON SỐ, không theo cả cụm (quy tắc 11). Ba
+ * cột 1fr | auto | 1fr đặt con số đúng giữa, chữ và "/14" treo hai bên. */
+.dongNgay {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: baseline;
+  width: 100%;
+}
+
+/* Chồng thẻ: 140px trống mở đầu (CARDS_TOP), lề 14. Hộp này cao hơn thứ nó
+ * vẽ và trượt nhanh hơn hero ở trên, nên bản thân nó không nhận chạm — chỉ
+ * các thẻ con nhận (quy tắc 33, pointerEvents box-none). */
+.the {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 140px 14px 0;
+  pointer-events: none;
+}
+.the > * {
+  pointer-events: auto;
+}
+
+.nenHeader {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 34;
+  height: calc(var(--hdr) + 30px);
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(180deg, rgba(6, 13, 24, 0.92) 0%, rgba(6, 13, 24, 0.6) 55%, rgba(6, 13, 24, 0) 100%);
+}
+.header {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 35;
+  pointer-events: none;
+}
+.header a {
+  pointer-events: auto;
+}

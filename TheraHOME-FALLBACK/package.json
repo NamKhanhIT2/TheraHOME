@@ -12,12 +12,13 @@
     "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "cf:dryrun": "opennextjs-cloudflare build && wrangler deploy --dry-run",
     "cf:typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
-    "db:tao": "wrangler d1 execute therahome-duphong --remote --file db/schema.sql",
-    "db:tao-local": "wrangler d1 execute therahome-duphong --local --file db/schema.sql",
-    "dong-bo": "node --env-file=.env.local scripts/dong-bo.mjs",
-    "dong-bo:local": "node --env-file=.env.local scripts/dong-bo.mjs --local"
+    "db:tao": "wrangler d1 execute therahome-duphong --remote --file db/schema-tai-khoan.sql && wrangler d1 execute therahome-duphong --remote --file db/schema-ban-sao.sql",
+    "db:tao-local": "wrangler d1 execute therahome-duphong --local --file db/schema-tai-khoan.sql && wrangler d1 execute therahome-duphong --local --file db/schema-ban-sao.sql",
+    "dong-bo:may": "node --env-file=.env.local scripts/dong-bo-may.mjs"
   },
   "dependencies": {
+    "hls.js": "1.7.5",
+    "lucide-react": "1.31.0",
     "next": "16.4.5",
     "react": "19.3.0",
     "react-dom": "19.3.0",

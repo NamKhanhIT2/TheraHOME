@@ -1,0 +1,266 @@
+/* Dịch thẳng từ StyleSheet của app:
+ * TheraHOME-APP/src/components/onboarding/AuthScreenShell.tsx
+ * Giữ đúng số đo (px web = pt app) để hai bên trông như một. (09/12/2026) */
+
+.man {
+  min-height: 100dvh;
+  background: #c9e7fa url("/auth-bg.webp") center / cover no-repeat;
+  position: relative;
+  color: #13284d;
+  font-family: var(--font-inter), system-ui, sans-serif;
+}
+.man::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(232, 246, 255, 0.08);
+  pointer-events: none;
+}
+.cuon {
+  position: relative;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 18px) 20px calc(env(safe-area-inset-bottom) + 16px);
+}
+.thuongHieu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 18px;
+}
+.logo {
+  width: 96px;
+  height: 86px;
+  object-fit: contain;
+}
+.tenHieu {
+  color: #174c78;
+  font-size: 31px;
+  line-height: 36px;
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+.tenHieu span {
+  color: #078be4;
+}
+.the {
+  margin-top: 38px;
+  padding: 22px 22px 19px;
+  border-radius: 30px;
+  background: rgba(250, 253, 255, 0.93);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 10px 22px rgba(23, 57, 94, 0.16);
+}
+.tieuDe {
+  text-align: center;
+  color: #10244b;
+  font-size: 27px;
+  line-height: 33px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  margin: 0 0 17px;
+}
+.oNhap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dong {
+  min-height: 55px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 17px;
+  border-radius: 16px;
+  border: 1px solid;
+  border-color: rgba(255, 255, 255, 0.98) #d9e2ea #d4dee7 rgba(255, 255, 255, 0.98);
+  background: #eef3f7;
+  box-shadow: 5px 6px 7px rgba(130, 146, 165, 0.24);
+  transition: box-shadow 0.15s, background 0.15s, border-color 0.15s;
+}
+.dong:focus-within {
+  border-color: #72bdf0;
+  background: #f2f8fc;
+  box-shadow: 5px 6px 7px rgba(7, 139, 228, 0.25);
+}
+.dong input {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #13284d;
+  font: inherit;
+  font-size: 15px;
+}
+.dong input::placeholder {
+  color: #8292aa;
+}
+.mat {
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+.quen {
+  display: block;
+  margin-left: auto;
+  padding: 9px 0;
+  font-size: 14px;
+}
+.lienKet {
+  color: #078be4;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+.loi {
+  color: #d84545;
+  text-align: center;
+  font-size: 12px;
+  margin: 7px 0 0;
+}
+.nhac {
+  color: #4a6182;
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 18px;
+  margin: 2px 0 8px;
+}
+
+/* Nút chính: dải chuyển teal → xanh như app, ánh sáng lướt qua khi bấm. */
+.nutChinh {
+  position: relative;
+  width: 100%;
+  min-height: 57px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 28px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  cursor: pointer;
+  background: linear-gradient(90deg, #55e4d5 0%, #16cfc5 54%, #079fe4 100%);
+  box-shadow: 0 7px 13px rgba(16, 207, 200, 0.46);
+  transition: transform 0.12s;
+}
+.nutChinh:active {
+  transform: scale(0.965);
+}
+.nutChinh:disabled {
+  cursor: default;
+  background: linear-gradient(90deg, #cbd4de 0%, #bdc7d2 54%, #afbac7 100%);
+  box-shadow: 0 2px 7px rgba(147, 160, 174, 0.12);
+  opacity: 0.92;
+}
+.nutChinh span {
+  color: #103859;
+  font-size: 17px;
+  font-weight: 800;
+  margin-left: 24px;
+}
+.nutChinh:disabled span {
+  color: #6b7a8c;
+}
+.nutChinh::after {
+  content: "";
+  position: absolute;
+  top: -24px;
+  bottom: -24px;
+  left: -110px;
+  width: 54px;
+  background: rgba(255, 255, 255, 0.36);
+  transform: rotate(-18deg);
+}
+.nutChinh:not(:disabled):active::after {
+  animation: luot 0.52s ease-out;
+}
+@keyframes luot {
+  to {
+    left: 430px;
+  }
+}
+.dangChay {
+  position: absolute;
+  right: 28px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(16, 56, 89, 0.25);
+  border-top-color: #103859;
+  animation: quay 0.8s linear infinite;
+}
+@keyframes quay {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.chia {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 15px;
+}
+.chia i {
+  flex: 1;
+  height: 1px;
+  background: #d6e0ec;
+}
+.chia small {
+  color: #7f8ea4;
+  font-size: 12px;
+}
+.mangXaHoi {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 12px;
+}
+.nutTron {
+  width: 54px;
+  height: 54px;
+  border-radius: 27px;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  border: 1px solid #e3e9f1;
+  box-shadow: 0 3px 8px rgba(23, 57, 94, 0.08);
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+}
+/* Nút thật của Google nằm chồng lên, trong suốt: bấm vào chữ G của mình
+ * là bấm vào nút của Google, vì chỉ nút đó mới được cấp ID token. */
+.lopGoogle {
+  position: absolute;
+  inset: 0;
+  opacity: 0.011;
+  display: grid;
+  place-items: center;
+  transform: scale(1.4);
+}
+.chuyen {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 13px;
+  color: #75859c;
+  font-size: 14px;
+  gap: 4px;
+}
+.phapLy {
+  color: #7d8da3;
+  text-align: center;
+  font-size: 10.5px;
+  line-height: 15px;
+  margin: 13px 0 0;
+}

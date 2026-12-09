@@ -5,3 +5,4 @@ node_modules/
 .wrangler/
 next-env.d.ts
 *.tsbuildinfo
+.dev.vars

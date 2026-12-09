@@ -1,0 +1,117 @@
+/* Vật liệu và chuyển động riêng của màn Lộ trình + màn Ngày.
+ * Nguồn: TheraHOME-APP/src/components/roadmap/RoadmapKnob.tsx (NeumorphicBox),
+ * src/lib/motion.ts (fadeUpEntering). (09/12/2026) */
+
+/* RoadmapKnob: mặt gần đen, ánh sáng than chì trên-trái, bóng đen dưới-phải.
+ * roadmapKnobSurface ['#232A32', '#0D1116'], light #465361 @ 0.11,
+ * shade (3,5) blur 9 @ 0.72. */
+.num {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #232a32, #0d1116);
+  box-shadow: 3px 5px 9px rgba(0, 0, 0, 0.72), -2px -2px 6px rgba(70, 83, 97, 0.11);
+}
+
+/* fadeUpEntering: hiện dần từ dưới lên, trễ theo thứ tự. */
+.len {
+  animation: len 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes len {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* PathNode: dấu tick bật ra khi ngày vừa xong (ZoomIn 260ms, trễ 260ms). */
+.bat {
+  animation: bat 260ms 260ms ease-out both;
+}
+@keyframes bat {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Hộp thoại: nền mờ + thẻ hiện dần (Modal animationType="fade"). */
+.mo {
+  animation: mo 180ms ease-out both;
+}
+@keyframes mo {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Thanh trượt điểm đau: input range vẽ lại cho giống PainSlider. */
+.truot {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+}
+.truot::-webkit-slider-runnable-track {
+  height: 7px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--mau) 0 var(--phan), rgba(255, 255, 255, 0.12) var(--phan) 100%);
+}
+.truot::-moz-range-track {
+  height: 7px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--mau) 0 var(--phan), rgba(255, 255, 255, 0.12) var(--phan) 100%);
+}
+.truot::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -6.5px;
+  border-radius: 10px;
+  border: 3px solid #fff;
+  background: var(--mau);
+}
+.truot::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 10px;
+  border: 3px solid #fff;
+  background: var(--mau);
+}
+
+/* MoodFace: nảy nhẹ mỗi lần đổi mặt. */
+.nay {
+  animation: nay 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes nay {
+  from {
+    transform: scale(0.72);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .len,
+  .bat,
+  .mo,
+  .nay {
+    animation: none;
+  }
+}

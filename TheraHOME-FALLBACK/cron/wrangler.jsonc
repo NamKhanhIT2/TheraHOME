@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
-  "name": "therahome-duphong-cron",
+  "name": "therahome-app-cron",
   "main": "dong-bo.js",
   "compatibility_date": "2026-10-01",
 
@@ -9,8 +9,9 @@
   // cho export `scheduled`, nên nhét cron vào đó là đi sửa file sinh tự động —
   // hỏng im lặng ở lần build sau. (04/11/2026)
   "triggers": {
-    // 19:00 UTC = 02:00 giờ Việt Nam, lúc không ai tập.
-    "crons": ["0 19 * * *"]
+    // 15 phút một lần (09/12/2026). Hàng đợi rỗng thì không gọi Supabase;
+    // không có thay đổi thì lần kéo trả mảng rỗng.
+    "crons": ["*/15 * * * *"]
   },
 
   "d1_databases": [

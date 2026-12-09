@@ -225,3 +225,36 @@ body {
 
 .an-toan-tren { padding-top: env(safe-area-inset-top); }
 .an-toan-duoi { padding-bottom: env(safe-area-inset-bottom); }
+
+/* ---- Khung app (09/12/2026) ------------------------------------------
+ * Thanh tab nổi + nút mascot: HomeGlassNav / AssistantBubble 'glass'.
+ * Neumorphism tối: mặt đặc, một ánh sáng trên-trái và một bóng dưới-phải.
+ * Trên web có box-shadow inset nên không phải vẽ tay như RN. */
+:root {
+  --nav-day: max(16px, env(safe-area-inset-bottom));
+  /* NAV_BODY_HEIGHT 60 + navBottomOffset: mọi thứ cần tránh thanh tab cộng hai số này */
+  --nav-cao: calc(60px + var(--nav-day));
+  --mat-nav: linear-gradient(135deg, #1b2630, #0a1118);
+}
+.noi-nen {
+  background: var(--mat-nav);
+  box-shadow: -4px -4px 8px rgba(70, 83, 97, 0.05), 6px 8px 16px rgba(0, 0, 0, 0.5);
+}
+.gieng {
+  background: #091118;
+  box-shadow: inset 3px 3px 7px rgba(0, 0, 0, 0.55), inset -2px -2px 6px rgba(53, 106, 136, 0.18);
+}
+.troi-cong-dong {
+  background: linear-gradient(180deg, #1a1529 0%, #120f1e 50%, #0a0912 100%);
+}
+/* Mép dưới mờ dần trước thanh tab (quy tắc 5). Gắn vào phần tử cuộn = body. */
+.mep-duoi::after {
+  content: "";
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  height: calc(var(--nav-cao) + 48px);
+  background: linear-gradient(180deg, transparent, rgba(8, 14, 20, 0.72) 55%, rgba(8, 14, 20, 0.92));
+  pointer-events: none;
+  z-index: 20;
+}

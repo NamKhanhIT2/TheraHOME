@@ -1,0 +1,91 @@
+/* Tab Cửa hàng (app/(tabs)/store.tsx). Các số đo là pt của app đổi thẳng ra px. (09/12/2026) */
+
+/* Cao vùng ảnh: Math.max(180, (cao màn − tai thỏ) × 0.28). */
+.goc {
+  --hero: max(180px, calc((100svh - env(safe-area-inset-top)) * 0.28));
+  position: relative;
+  height: 100svh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #0c131a;
+  animation: hien 0.22s ease-out;
+}
+
+/* Trời của Cửa hàng: storeColors.sky + skyStops [0, 0.55, 1], cao hero + tai thỏ + 130. */
+.troi {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: calc(var(--hero) + env(safe-area-inset-top) + 130px);
+  background: linear-gradient(180deg, #b9c3e8 0%, #e2d8e5 55%, #f4eff3 100%);
+  pointer-events: none;
+}
+
+.pager {
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.pager::-webkit-scrollbar { display: none; }
+
+.trang {
+  flex: 0 0 100%;
+  height: var(--hero);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+/* Cỡ ảnh: Math.min(rộng × 0.72, hero × 0.92). */
+.anh {
+  width: min(72vw, calc(var(--hero) * 0.92));
+  height: min(72vw, calc(var(--hero) * 0.92));
+  object-fit: contain;
+}
+
+.cuonChu {
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.cuonChu::-webkit-scrollbar { display: none; }
+
+.bam { transition: transform 0.14s ease, opacity 0.14s ease; }
+.bam:active { transform: scale(0.96); }
+
+/* Modal: nền mờ hiện dần, sheet trồi từ dưới, popup chiến dịch fadeUp. */
+.man { animation: hien 0.2s ease-out; }
+.sheet { animation: troiLen 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.popup { animation: fadeUp 0.3s ease-out 0.06s both; }
+
+@keyframes hien { from { opacity: 0; } to { opacity: 1; } }
+@keyframes troiLen { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fadeUp { from { transform: translateY(18px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .goc, .man, .sheet, .popup { animation: none; }
+}
+
+/* Popup chiến dịch: rộng min(màn − 40, 380), ảnh cao min(rộng × 0.75, cao màn × 0.32). */
+.the {
+  width: min(calc(100vw - 40px), 380px);
+}
+.anhChienDich {
+  height: min(calc(min(calc(100vw - 40px), 380px) * 0.75), 32svh);
+}
+/* Thẻ hẹp hơn 340 (màn < 380): giá 17/22 thay vì 20/25. */
+.giaO { font-size: 20px; line-height: 25px; }
+@media (max-width: 379px) {
+  .giaO { font-size: 17px; line-height: 22px; }
+}
+
+.input::placeholder { color: rgba(255, 255, 255, 0.55); }

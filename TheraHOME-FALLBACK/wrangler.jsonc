@@ -1,6 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "therahome-duphong",
+  // Đổi từ "therahome-duphong" (09/12/2026): đây là web app của khách, không
+  // còn là trang dự phòng. Địa chỉ: therahome-app.<tên phụ tài khoản>.workers.dev
+  "name": "therahome-app",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-10-01",
 
@@ -17,15 +19,27 @@
     "enabled": true
   },
 
-  // Vùng APAC cho gần người dùng Việt Nam. Đây là bản SAO CHỈ ĐỌC của nội dung
-  // lộ trình trong Supabase — không có dữ liệu cá nhân, không ghi từ web.
-  // Lý do tồn tại: khi Supabase bị khoá vì vượt egress, khách vẫn mở được bài
-  // tập. Đồng bộ một chiều bằng `npm run dong-bo` (04/11/2026).
+  // Vùng APAC cho gần người dùng Việt Nam. Từ 09/12/2026 chứa bản chép 35
+  // bảng Supabase (cả dữ liệu cá nhân của khách: ban_sao), tài khoản, phiên
+  // và hàng đợi ghi — xem cron/dong-bo-hai-chieu.js. Tên DB giữ nguyên vì D1
+  // không đổi tên được; khách không bao giờ thấy nó.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "therahome-duphong",
       "database_id": "3f806c35-910b-4e68-89db-9da51da71b35"
     }
-  ]
+  ],
+
+  // Không bí mật: client id nằm sẵn trong app. Khoá anon của Supabase (cũng
+  // công khai) đặt bằng `wrangler secret put SUPABASE_ANON_KEY` cho gọn repo.
+  "vars": {
+    "SUPABASE_URL": "https://nyjvtvmllwbyfokldgtj.supabase.co",
+    // Web client của Google (aud trong ID token). Nút Google trên web chỉ
+    // chạy khi địa chỉ web đã nằm trong Authorized JavaScript origins.
+    "GOOGLE_CLIENT_IDS": "880262966797-72authj1p9s3s287nj5or005cickdj0u.apps.googleusercontent.com",
+    // aud của token Apple từ app iOS. Web cần thêm một Services ID riêng
+    // (APPLE_WEB_SERVICES_ID) mới hiện nút Apple — chưa có.
+    "APPLE_CLIENT_IDS": "ai.therahome"
+  }
 }
