@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions, type FlatList } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions, type FlatList, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -19,6 +19,7 @@ import { StoreCartModal } from '@/components/store/StoreCartModal';
 import { StoreCampaignPopup } from '@/components/store/StoreCampaignPopup';
 import { ScalePressable } from '@/components/motion/ScalePressable';
 import { RemoteImage } from '@/components/ui/RemoteImage';
+import { SkeletonPulse } from '@/components/ui/Skeleton';
 import { useI18n } from '@/lib/i18n';
 import { useTabFocusFade } from '@/hooks/useTabFocusFade';
 import { useStoreCampaign, useStoreCategories, type StoreItemRow } from '@/hooks/useStore';
@@ -444,18 +445,56 @@ export default function StoreScreen() {
   );
 }
 
+/** A text-line bone on the dark panel: a pill, so it reads as a line. */
+function PanelBone({ width, height, style }: { width: `${number}%` | number; height: number; style?: StyleProp<ViewStyle> }) {
+  return <View style={[{ width, height, borderRadius: height / 2, backgroundColor: storeColors.panelTrack }, style]} />;
+}
+
+/**
+ * The product page while the catalogue loads, in the product page's shape.
+ * The photograph's place is a frosted plate over the pager dots — the
+ * products are cut-outs standing on the sky, never framed, so the grey card
+ * this used to draw there was the one shape on the screen that the real page
+ * does not have (owner: "1 khối, 1 cục", 2026-12-10).
+ */
 function StoreSkeleton({ heroHeight, navClearance }: { heroHeight: number; navClearance: number }) {
   return (
     <>
-      <View style={[styles.hero, { height: heroHeight }]}>
-        <View style={[styles.skeletonBlock, styles.skeletonImage]} />
+      <SkeletonPulse style={[styles.hero, { height: heroHeight }]}>
+        <View style={[styles.skeletonPlate, { backgroundColor: storeColors.chip }]}>
+          <Icon name="box" size={44} color={storeColors.strike} strokeWidth={1.3} />
+        </View>
+      </SkeletonPulse>
+      <View style={styles.dots}>
+        {[0, 1, 2, 3].map((dot) => (
+          <View key={dot} style={[styles.dot, { backgroundColor: storeColors.dot }]} />
+        ))}
       </View>
-      <View style={styles.dots} />
       <View style={[styles.panel, { backgroundColor: storeColors.panel, paddingBottom: navClearance }]}>
-        <View style={[styles.skeletonBlock, styles.skeletonDark, { width: '62%', height: 26 }]} />
-        <View style={[styles.skeletonBlock, styles.skeletonDark, { width: '38%', height: 14, marginTop: 10 }]} />
-        <View style={[styles.skeletonBlock, styles.skeletonDark, { width: '100%', height: 12, marginTop: 18 }]} />
-        <View style={[styles.skeletonBlock, styles.skeletonDark, { width: '100%', height: 54, marginTop: 30, borderRadius: 27 }]} />
+        <SkeletonPulse phase={0.12}>
+          <PanelBone width="70%" height={24} />
+          <PanelBone width="42%" height={13} style={{ marginTop: 10 }} />
+          <View style={styles.skeletonPriceRow}>
+            <PanelBone width="44%" height={28} />
+            <PanelBone width="24%" height={13} />
+          </View>
+          <PanelBone width="100%" height={12} style={{ marginTop: 18 }} />
+          <PanelBone width="84%" height={12} style={{ marginTop: 10 }} />
+          <PanelBone width="38%" height={12} style={{ marginTop: 14 }} />
+        </SkeletonPulse>
+        {/* The member card is drawn in panelTrack, the bones' own colour,
+            so here it is its outline with the bones inside. */}
+        <SkeletonPulse phase={0.18} style={[styles.skeletonMember, { borderColor: storeColors.panelTrack }]}>
+          <View style={[styles.memberIcon, { backgroundColor: storeColors.panelTrack }]} />
+          <View style={[styles.memberCopy, styles.skeletonMemberLines]}>
+            <PanelBone width="34%" height={10} />
+            <PanelBone width="72%" height={13} />
+            <PanelBone width="90%" height={11} />
+          </View>
+        </SkeletonPulse>
+        <SkeletonPulse phase={0.22} style={styles.skeletonButton}>
+          <PanelBone width="100%" height={56} />
+        </SkeletonPulse>
       </View>
     </>
   );
@@ -554,7 +593,12 @@ const styles = StyleSheet.create({
   messageBox: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
   retryButton: { marginTop: 18, minWidth: 180 },
 
-  skeletonBlock: { backgroundColor: storeColors.stepperTrack, borderRadius: 10 },
-  skeletonDark: { backgroundColor: storeColors.panelTrack },
-  skeletonImage: { width: '62%', height: '72%', borderRadius: 24 },
+  // A white film at half strength: on the lavender sky it reads as frosted
+  // glass, where a solid grey read as a box.
+  skeletonPlate: { height: '62%', aspectRatio: 1, borderRadius: 999, opacity: 0.5, alignItems: 'center', justifyContent: 'center' },
+  skeletonMember: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 18, borderWidth: 1, padding: 14, marginTop: 18 },
+  skeletonMemberLines: { gap: 7 },
+  skeletonPriceRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, marginTop: 18 },
+  // Pinned to the panel's foot like the real "Mua ngay" (`marginTop: 'auto'`).
+  skeletonButton: { marginTop: 'auto', paddingTop: 20 },
 });

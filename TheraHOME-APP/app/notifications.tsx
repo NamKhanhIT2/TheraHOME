@@ -7,7 +7,7 @@ import { isCommunityNotification, useDeleteNotification, useMarkAllNotifications
 import { POST_REACTIONS } from '@/hooks/useCommunity';
 import { timeAgo } from '@/lib/timeAgo';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
-import { SkeletonRow } from '@/components/ui/Skeleton';
+import { SkeletonBlock, SkeletonCircle, SkeletonPulse } from '@/components/ui/Skeleton';
 import { useSteadyLoading } from '@/hooks/useSteadyLoading';
 import { BackBar } from '@/components/ui/BackBar';
 import { Icon } from '@/components/icons/Icon';
@@ -214,9 +214,31 @@ export default function NotificationInboxScreen() {
       />
       {showSkeleton ? (
         // The inbox is a uniform list of icon + two lines, which is the shape
-        // a skeleton stands in for most convincingly.
+        // a skeleton stands in for most convincingly — drawn as the real list
+        // is: a section label, then one glass card
+        // holding the rows with hairlines between them. Five loose rows on
+        // the bare ground read as a different screen from the one that lands.
         <View style={styles.skeletonBody}>
-          {[0, 1, 2, 3, 4].map((row) => <SkeletonRow key={row} tone="glass" />)}
+          <SkeletonPulse style={styles.sectionHeader}>
+            <SkeletonBlock width={72} height={14} tone="glass" />
+          </SkeletonPulse>
+          <View style={[styles.groupCard, { backgroundColor: homeGlassColors.surface, borderColor: homeGlassColors.hairline, borderRadius: theme.radius.lg }]}>
+            {[0, 1, 2, 3, 4].map((row) => (
+              <SkeletonPulse
+                key={row}
+                phase={0.05 + row * 0.06}
+                style={[styles.row, styles.skeletonRow, row < 4 ? { borderBottomWidth: 1, borderBottomColor: homeGlassColors.hairline } : null]}
+              >
+                <SkeletonCircle size={42} tone="glass" />
+                <View style={styles.skeletonLines}>
+                  <SkeletonBlock width={row % 2 ? '64%' : '78%'} height={13} tone="glass" />
+                  <SkeletonBlock width={row % 2 ? '86%' : '58%'} height={11} tone="glass" />
+                  <SkeletonBlock width={44} height={10} tone="glass" />
+                </View>
+                {row % 3 === 0 ? <SkeletonBlock width={40} height={40} radius={8} tone="glass" style={styles.thumbnail} /> : null}
+              </SkeletonPulse>
+            ))}
+          </View>
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.body}>
@@ -277,13 +299,13 @@ export default function NotificationInboxScreen() {
                   <Pressable onPress={(event) => { event.stopPropagation(); confirmDelete(notification); }} hitSlop={10} accessibilityLabel={t('deleteNotification')} style={styles.deleteButton}><Icon name="trash-2" size={17} color={homeGlassColors.textFaint} /></Pressable>
                 </Pressable>;
               })}
-              {loadingEarlier ? [0, 1].map((skeleton) => <View key={`older-skeleton-${skeleton}`} style={[styles.row, styles.skeletonRow]}>
-                <View style={[styles.skeletonAvatar, { backgroundColor: homeGlassColors.surfaceRaised }]} />
-                <View style={{ flex: 1, gap: 8 }}>
-                  <View style={[styles.skeletonTitle, { backgroundColor: homeGlassColors.surfaceRaised }]} />
-                  <View style={[styles.skeletonText, { backgroundColor: homeGlassColors.surfaceRaised }]} />
+              {loadingEarlier ? [0, 1].map((skeleton) => <SkeletonPulse key={`older-skeleton-${skeleton}`} phase={skeleton * 0.08} style={[styles.row, styles.skeletonRow, { borderTopWidth: 1, borderTopColor: homeGlassColors.hairline }]}>
+                <SkeletonCircle size={42} tone="glass" />
+                <View style={styles.skeletonLines}>
+                  <SkeletonBlock width="58%" height={13} tone="glass" />
+                  <SkeletonBlock width="82%" height={11} tone="glass" />
                 </View>
-              </View>) : null}
+              </SkeletonPulse>) : null}
             </View>
             {hasMoreEarlier ? <Pressable onPress={loadEarlierNotifications} disabled={loadingEarlier} style={[styles.loadEarlierButton, { borderColor: homeGlassColors.hairline }]}> 
               <Text style={[theme.type.caption, { color: accent, fontFamily: theme.fontFamily.semiBold }]}>{t('viewEarlierNotifications')}</Text>
@@ -299,9 +321,9 @@ export default function NotificationInboxScreen() {
 const styles = StyleSheet.create({
   skeletonBody: {
     paddingHorizontal: 20,
-    paddingTop: 16,
-    gap: 22,
+    paddingTop: 6,
   },
+  skeletonLines: { flex: 1, gap: 7, paddingTop: 2 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   body: { paddingHorizontal: 20, paddingTop: 0, paddingBottom: 40 },
   markAll: { paddingVertical: 8, paddingLeft: 8 },
@@ -326,8 +348,5 @@ const styles = StyleSheet.create({
   unreadDot: { width: 7, height: 7, borderRadius: 4 },
   deleteButton: { padding: 4, marginTop: 1 },
   loadEarlierButton: { alignSelf: 'center', borderWidth: 1, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10, marginTop: 12 },
-  skeletonRow: { opacity: 0.8 },
-  skeletonAvatar: { width: 42, height: 42, borderRadius: 21 },
-  skeletonTitle: { height: 14, width: '58%', borderRadius: 7 },
-  skeletonText: { height: 11, width: '82%', borderRadius: 6 },
+  skeletonRow: { paddingVertical: 12 },
 });

@@ -25,10 +25,10 @@ const WEEKDAY_KEYS: TranslationKey[] = [
  * the height of five, and a four-row month is padded out with a dimmed
  * trailing week. The card's height never changes, and nothing is lost.
  */
-const GRID_ROWS = 5;
-const ROW_HEIGHT = 52;
+export const GRID_ROWS = 5;
+export const ROW_HEIGHT = 52;
 /** Reserved under each date for the tick / ring / dot. */
-const MARKER_HEIGHT = 14;
+export const MARKER_HEIGHT = 14;
 const MAX_CIRCLE = 32;
 
 function startOfDay(value: Date): Date {

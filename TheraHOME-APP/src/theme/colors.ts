@@ -225,6 +225,12 @@ export const homeGlassColors = {
   hairline: 'rgba(255,255,255,0.12)',
   hairlineNav: 'rgba(255,255,255,0.14)',
 
+  /** Loading placeholders on the dark screens. A white film, so a bone takes
+   * the colour of whatever sky or card it sits on and never reads as a
+   * solid block. The light `bgCardAlt` these screens used before painted
+   * near-white slabs on the blue (owner: "1 khối, 1 cục", 2026-12-10). */
+  skeletonBone: 'rgba(255,255,255,0.10)',
+
   text: '#FFFFFF',
   textSoft: 'rgba(255,255,255,0.85)',
   textMuted: 'rgba(255,255,255,0.65)',

@@ -39,7 +39,8 @@ import { useCommunityPosts, pinnedDisplay, isPinnedForMarket } from '@/hooks/use
 import { prefetchStoreCategories } from '@/hooks/useStore';
 import { useMarket } from '@/hooks/useMarket';
 import { useIsStaff } from '@/hooks/useWebRoles';
-import { SkeletonBlock } from '@/components/ui/Skeleton';
+import { SkeletonPulse } from '@/components/ui/Skeleton';
+import { HomeHeaderBones, HomeHeroBones, HomeMetricBones } from '@/components/home/HomeSkeleton';
 import { useSteadyLoading } from '@/hooks/useSteadyLoading';
 import { Icon } from '@/components/icons/Icon';
 import { AvatarImg } from '@/components/AvatarImg';
@@ -614,25 +615,28 @@ export default function HomeScreen() {
       // Shaped like Home, not like a stack of cards: four metric discs, the
       // arc, the day numeral, the tagline, the button. When the real screen
       // lands it replaces this in place rather than rearranging everything.
-      <View style={[styles.stateBody, { paddingTop: headerHeight, paddingBottom: bottomClearance }]}>
-        <View style={styles.metrics}>
-          {[0, 1, 2, 3].map((slot) => (
-            <View key={slot} style={styles.skeletonMetric}>
-              <SkeletonBlock width={64} height={64} radius={32} />
-              <SkeletonBlock width={48} height={11} radius={6} />
-            </View>
-          ))}
+      // The header and the bar are there from the first frame, so a slow
+      // load still lets you leave for another tab instead of waiting on it.
+      <>
+        <View style={[styles.stateBody, { paddingTop: headerHeight, paddingBottom: bottomClearance }]}>
+          <SkeletonPulse phase={0.06} style={styles.metrics}>
+            {[0, 1, 2, 3].map((slot) => <HomeMetricBones key={slot} />)}
+          </SkeletonPulse>
+          {/* The real gauge, empty: its track and beads are not data. */}
+          <View style={[styles.gauge, { paddingTop: gaugeGap }]}>
+            <ArcGauge value={0} max={0} ready={false} />
+          </View>
+          <View style={[styles.heroCopy, { marginTop: heroCopyTop }]}>
+            <HomeHeroBones phase={0.18} />
+          </View>
         </View>
-        <View style={[styles.skeletonArc, { paddingTop: gaugeGap + 8 }]}>
-          <SkeletonBlock width="86%" height={6} radius={3} />
-        </View>
-        <View style={[styles.skeletonHero, { marginTop: heroCopyTop - 4 }]}>
-          <SkeletonBlock width={196} height={64} radius={14} />
-          <SkeletonBlock width="82%" height={14} radius={7} />
-          <SkeletonBlock width="64%" height={14} radius={7} />
-          <SkeletonBlock width={188} height={46} radius={23} />
-        </View>
-      </View>,
+        <HomeHeaderBones top={insets.top + 8 + (tablet.isTablet ? TABLET_HEADER_DROP : 0)} />
+        <HomeGlassNav
+          active="home"
+          onNavigate={(route) => router.navigate(route as '/home')}
+          trailing={<HomeMascot cue={null} mood="default" isStaff={false} />}
+        />
+      </>,
     );
   }
 
@@ -853,12 +857,7 @@ export default function HomeScreen() {
                 // spinner spinning in open space — the numeral's block, the
                 // two tagline lines, the button's pill. The real values land
                 // in place.
-                <View style={styles.heroPending}>
-                  <SkeletonBlock width={196} height={64} radius={14} />
-                  <SkeletonBlock width={232} height={14} radius={7} />
-                  <SkeletonBlock width={180} height={14} radius={7} />
-                  <SkeletonBlock width={188} height={46} radius={23} />
-                </View>
+                <HomeHeroBones />
               ) : program && today ? (
                 <>
                   <View
@@ -1191,10 +1190,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 30,
   },
-  heroPending: {
-    alignItems: 'center',
-    gap: 14,
-  },
   dayLine: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -1257,23 +1252,6 @@ const styles = StyleSheet.create({
   stateBody: {
     flex: 1,
     paddingHorizontal: 14,
-  },
-  skeletonMetric: {
-    width: 72,
-    alignItems: 'center',
-    gap: 8,
-  },
-  skeletonArc: {
-    // The hero's gauge gap plus 8 — its placeholder bar is thinner than the
-    // arc it stands in for. Computed, so the two cannot drift apart.
-    alignItems: 'center',
-  },
-  skeletonHero: {
-    // Computed with the hero's own gap, 4pt higher — its placeholder rows are
-    // shorter than the real ones. Written as one offset so the two can only
-    // move together.
-    alignItems: 'center',
-    gap: 14,
   },
   stateBox: {
     flex: 1,

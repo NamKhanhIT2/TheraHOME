@@ -11907,3 +11907,65 @@ Messaging. Có hai kiểu:
 **Phát hành:** cần app có `AppPopup.tsx` (OTA cho 1.0.7, hoặc build mới).
 Bản đang có trên store không đọc bảng này, nên popup tạo trước đó chỉ được
 lưu, chưa ai thấy.
+
+## 2026-12-10 — Skeleton vẽ lại theo đúng hình từng màn
+
+Chủ app: "ở 1 số chỗ đang ske kiểu 1 khối, 1 cục". Lý do:
+
+- **Màu sai.** Trang chủ và Lộ trình mượn cặp màu của màn sáng (`bgCardAlt`
+  `#F6F8FC`), nên vẽ ra những phiến gần trắng trên nền xanh đậm.
+- **Cửa hàng.** Chỗ ảnh sản phẩm là một khối chữ nhật xám 62%×72%. Trong khi
+  ảnh thật là sản phẩm tách nền, đứng trên nền trời.
+- **Lộ trình.** Skeleton bắt chước danh sách ngày. Nhưng từ 2026-10-28, cái
+  người dùng thấy đầu tiên là lịch tháng và thẻ hôm nay.
+- **Trang chủ và Cộng đồng** trả về sớm một màn không có thanh tab.
+  - Lúc tải chậm, người dùng không thoát sang tab khác được.
+  - Riêng Cộng đồng còn có chữ thanh trạng thái màu tối trên nền tối, và nền
+    phẳng.
+
+**Đã làm:**
+
+- **`src/components/ui/Skeleton.tsx`**
+  - Thêm `tone="glass"`: dùng `homeGlassColors.skeletonBone` (lớp trắng 10%),
+    nên mỗi "xương" mang màu của nền ngay dưới nó.
+  - Bone mặc định bo tròn hẳn (pill), để vạch chữ đọc ra là dòng chữ, không
+    phải hộp.
+  - Có thêm `SkeletonCircle`.
+  - Thêm **`SkeletonPulse`**: một đồng hồ dùng chung cho cả app, và một view
+    animate cho mỗi *cụm*, không phải cho từng xương.
+    - Mỗi cụm có `phase` riêng, nên nhịp "thở" chạy từ trên xuống thành một
+      làn sóng.
+    - Đồng hồ chỉ chạy khi có ít nhất một cụm đang hiển thị. Bật Reduce Motion
+      thì đứng yên.
+    - Lý do không làm shimmer cho từng khối: feed Cộng đồng từng phải bỏ
+      entrance animation vì tốn khung hình trên bản Release.
+- **Trang chủ** (`src/components/home/HomeSkeleton.tsx`)
+  - Có header (2 nút kính và vạch tên), 4 vòng chỉ số bằng kính thật, và
+    **chính `ArcGauge` ở trạng thái rỗng** (vạch và hạt không phải dữ liệu).
+  - Con số ngày vẽ thành hai "chữ số" và chữ bên cạnh, thêm 2 dòng tagline và
+    nút. Thêm thanh tab.
+  - `heroPending` dùng chung `HomeHeroBones`.
+  - Trong vòng chỉ số chỉ có một vạch giá trị: một chấm trên một vạch, đặt
+    trong hình tròn, trông như icon người.
+- **Lộ trình** (`src/components/roadmap/RoadmapSkeleton.tsx`): thẻ lịch
+  (tháng, thứ, lưới 5×7, chú thích, tiến độ) và thẻ hôm nay, đúng kích thước
+  của `RoadmapCalendar` và `TodayCard`. `GRID_ROWS`, `ROW_HEIGHT` và
+  `MARKER_HEIGHT` được export để hai bên không lệch nhau.
+- **Cửa hàng**
+  - Chỗ ảnh là một đĩa trắng mờ có icon hộp, kèm 4 chấm trang.
+  - Panel vẽ đủ tên, nhóm, giá cùng giá gạch, 2 dòng mô tả, dòng tiết kiệm,
+    thẻ ưu đãi thành viên (chỉ có viền, vì nền thẻ thật trùng màu xương) và
+    nút ở đáy.
+- **Cộng đồng**
+  - Nền, thanh trạng thái và thanh tab là thật. Tiêu đề "Cộng đồng" là chữ
+    thật, cạnh hai nút.
+  - Sau đó là hàng 5 vòng story, composer, 2 bài viết.
+- **Thông báo**: nhãn mục, rồi một thẻ kính chứa các dòng ngăn bằng hairline,
+  có dòng có thumbnail. Dòng "đang tải thêm" cũng dùng xương mới.
+
+Không đụng `QuestionPreloadSkeleton` (onboarding): code `Animated` cũ đang
+chạy tốt, theo luật không chuyển sang Reanimated của `docs/motion.md`.
+
+**Kiểm tra:** bundle Release trên simulator, ép `useSteadyLoading` trả `true`
+và ép skeleton của Cửa hàng/Cộng đồng, chụp từng tab trước và sau.
+**Phát hành:** chỉ đổi JS, nên đi được bằng OTA cho 1.0.6/1.0.7.

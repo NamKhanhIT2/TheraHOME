@@ -48,6 +48,7 @@ import { StatusBar } from 'expo-status-bar';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { HomeGlassNav, NAV_BODY_HEIGHT, navBottomOffset } from '@/components/home/HomeGlassNav';
 import { HomeMascot } from '@/components/home/HomeMascot';
+import { SkeletonBlock, SkeletonCircle, SkeletonPulse } from '@/components/ui/Skeleton';
 import { VerticalGradient } from '@/components/home/VerticalGradient';
 import { heroFont } from '@/components/home/glass';
 import { Icon } from '@/components/icons/Icon';
@@ -82,22 +83,91 @@ const FEED_STOPS = [
 ];
 
 
+/**
+ * The feed while its first page loads, in the feed's own shapes: the real
+ * title, the header's two buttons, the members strip, the composer, then two
+ * posts. The sky, the status bar and the floating bar are the real ones, so a
+ * slow load can still be left for another tab — the old skeleton returned a
+ * flat screen with neither, and dark status-bar text on the dark sky.
+ */
 function FeedSkeleton() {
+  const { t } = useI18n();
+  const tablet = useTabletLayout();
+  const bone = 'glass' as const;
+  const card = { backgroundColor: homeGlassColors.surface, borderColor: homeGlassColors.hairline };
   return (
     <View style={[styles.root, { backgroundColor: homeGlassColors.purpleSky[2] }]}>
+      <StatusBar style="light" />
+      <VerticalGradient stops={FEED_STOPS} />
       <SafeAreaView edges={['top']} style={styles.root}>
-      <View style={styles.skeletonBody}>
-        <View style={[styles.skeletonTitle, { backgroundColor: homeGlassColors.surfaceRaised }]} />
-        {[0, 1, 2].map((item) => (
-          <View key={item} style={[styles.skeletonCard, { backgroundColor: homeGlassColors.surface }]}> 
-            <View style={styles.skeletonHeader}><View style={[styles.skeletonAvatar, { backgroundColor: homeGlassColors.surfaceRaised }]} /><View style={[styles.skeletonLineSm, { backgroundColor: homeGlassColors.surfaceRaised }]} /></View>
-            <View style={[styles.skeletonLine, { backgroundColor: homeGlassColors.surfaceRaised }]} />
-            <View style={[styles.skeletonLineShort, { backgroundColor: homeGlassColors.surfaceRaised }]} />
-            <View style={[styles.skeletonMedia, { backgroundColor: homeGlassColors.surfaceRaised }]} />
+        <View style={[styles.scrollBody, columnStyle(tablet)]} pointerEvents="none">
+          <View style={styles.titleRow}>
+            <Text style={[styles.screenTitle, heroFont('700'), { color: homeGlassColors.text }]}>{t('community')}</Text>
+            <View style={styles.titleActions}>
+              <View style={[styles.headerButton, { backgroundColor: homeGlassColors.surfaceRaised }]}>
+                <Icon name="bell" size={21} color={homeGlassColors.textFaint} />
+              </View>
+              <View style={[styles.headerButton, styles.headerButtonSolid, { backgroundColor: homeGlassColors.purpleSoft }]}>
+                <Icon name="plus" size={21} color={homeGlassColors.textFaint} strokeWidth={2.6} />
+              </View>
+            </View>
           </View>
-        ))}
-      </View>
+
+          <SkeletonPulse style={styles.skeletonStories}>
+            {[0, 1, 2, 3, 4].map((item) => (
+              <View key={item} style={styles.skeletonStory}>
+                <View style={[styles.skeletonRing, { borderColor: homeGlassColors.hairline }]}>
+                  <SkeletonCircle size={56} tone={bone} />
+                </View>
+                <SkeletonBlock width={item === 0 ? 30 : 52} height={10} tone={bone} />
+              </View>
+            ))}
+          </SkeletonPulse>
+
+          <View style={[styles.skeletonCard, styles.skeletonComposer, card]}>
+            <SkeletonPulse phase={0.08} style={styles.skeletonCardBody}>
+              <View style={styles.skeletonHeader}>
+                <SkeletonCircle size={40} tone={bone} />
+                <SkeletonBlock width="58%" height={14} tone={bone} />
+              </View>
+              <View style={styles.skeletonChips}>
+                {[62, 70, 86, 74].map((width) => (
+                  <SkeletonBlock key={width} width={width} height={34} radius={17} tone={bone} />
+                ))}
+              </View>
+            </SkeletonPulse>
+          </View>
+
+          {[0, 1].map((item) => (
+            <View key={item} style={[styles.skeletonCard, card]}>
+              <SkeletonPulse phase={0.18 + item * 0.1} style={styles.skeletonCardBody}>
+                <View style={styles.skeletonHeader}>
+                  <SkeletonCircle size={44} tone={bone} />
+                  <View style={styles.skeletonAuthor}>
+                    <SkeletonBlock width={item === 0 ? '46%' : '36%'} height={14} tone={bone} />
+                    <SkeletonBlock width="20%" height={11} tone={bone} />
+                  </View>
+                </View>
+                <View style={styles.skeletonLines}>
+                  <SkeletonBlock width="92%" height={13} tone={bone} />
+                  <SkeletonBlock width="96%" height={13} tone={bone} />
+                  <SkeletonBlock width={item === 0 ? '54%' : '70%'} height={13} tone={bone} />
+                </View>
+                <View style={styles.skeletonActions}>
+                  <SkeletonCircle size={22} tone={bone} />
+                  <SkeletonBlock width={22} height={11} tone={bone} />
+                  <SkeletonCircle size={22} tone={bone} style={styles.skeletonActionGap} />
+                </View>
+              </SkeletonPulse>
+            </View>
+          ))}
+        </View>
       </SafeAreaView>
+      <HomeGlassNav
+        active="community"
+        onNavigate={(route) => router.navigate(route as '/community')}
+        trailing={<HomeMascot cue={null} mood="default" isStaff={false} />}
+      />
     </View>
   );
 }
@@ -1148,52 +1218,62 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 16,
   },
-  skeletonBody: {
-    flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    gap: 14,
+  skeletonStories: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 14,
+    overflow: 'hidden',
   },
-  skeletonTitle: {
-    width: 150,
-    height: 34,
-    borderRadius: 12,
-    marginBottom: 4,
+  skeletonStory: {
+    width: 68,
+    alignItems: 'center',
+    gap: 8,
+  },
+  skeletonRing: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    borderWidth: 2.4,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   skeletonCard: {
+    borderWidth: 1,
     borderRadius: 20,
-    padding: 16,
-    gap: 12,
+    marginBottom: 12,
+  },
+  skeletonComposer: {
+    marginTop: 16,
+  },
+  skeletonCardBody: {
+    padding: 14,
+    gap: 14,
   },
   skeletonHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
   },
-  skeletonAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  skeletonAuthor: {
+    flex: 1,
+    gap: 7,
   },
-  skeletonLineSm: {
-    width: 125,
-    height: 13,
-    borderRadius: 7,
+  skeletonChips: {
+    flexDirection: 'row',
+    gap: 8,
+    overflow: 'hidden',
   },
-  skeletonLine: {
-    width: '92%',
-    height: 13,
-    borderRadius: 7,
+  skeletonLines: {
+    gap: 9,
   },
-  skeletonLineShort: {
-    width: '58%',
-    height: 13,
-    borderRadius: 7,
+  skeletonActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingBottom: 2,
   },
-  skeletonMedia: {
-    width: '100%',
-    height: 145,
-    borderRadius: 14,
+  skeletonActionGap: {
+    marginLeft: 16,
   },
   reportBackdrop: {
     flex: 1,

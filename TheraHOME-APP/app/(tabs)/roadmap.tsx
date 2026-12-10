@@ -20,7 +20,7 @@ import { HomeGlassNav, NAV_BODY_HEIGHT, navBottomOffset } from '@/components/hom
 import { HomeMascot } from '@/components/home/HomeMascot';
 import { VerticalGradient } from '@/components/home/VerticalGradient';
 import { heroFont } from '@/components/home/glass';
-import { SkeletonBlock } from '@/components/ui/Skeleton';
+import { RoadmapSkeleton } from '@/components/roadmap/RoadmapSkeleton';
 import { useSteadyLoading } from '@/hooks/useSteadyLoading';
 import { ProductDropdown } from '@/components/ProductDropdown';
 import { PainScaleModal } from '@/components/PainScaleModal';
@@ -420,20 +420,7 @@ export default function RoadmapScreen() {
         {showSkeleton ? (
           /* Three dependent queries: measured around six seconds on a real
              Galaxy A12, all of it a spinner in an empty column. */
-          <View style={styles.skeletonBody}>
-            <SkeletonBlock height={54} radius={16} />
-            {[0, 1].map((phase) => (
-              <View key={phase} style={styles.skeletonPhase}>
-                <SkeletonBlock width="64%" height={15} />
-                {[0, 1, 2].map((day) => (
-                  <View key={day} style={styles.skeletonDay}>
-                    <SkeletonBlock width={40} height={40} radius={20} />
-                    <SkeletonBlock width="46%" height={14} />
-                  </View>
-                ))}
-              </View>
-            ))}
-          </View>
+          <RoadmapSkeleton />
         ) : loadError ? (
           <View style={styles.errorBox}>
             <Text style={[theme.type.h2, heroFont('600'), { color: homeGlassColors.text, textAlign: 'center' }]}>
@@ -732,18 +719,6 @@ const styles = StyleSheet.create({
     fontSize: 30,
     lineHeight: 36,
     letterSpacing: -0.6,
-  },
-  skeletonBody: {
-    gap: 22,
-    paddingTop: 4,
-  },
-  skeletonPhase: {
-    gap: 16,
-  },
-  skeletonDay: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
   },
   scrollBody: {
     paddingHorizontal: 14,
