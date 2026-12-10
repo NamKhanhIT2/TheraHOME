@@ -1,8 +1,8 @@
 # OTA updates (expo-updates / EAS Update)
 
-Installed 2026-12-04. **No build in customers' hands has it yet** — the first
-store build made after that date is the first one that can receive an update.
-Builds 1.0.5 (56) and earlier never will.
+Installed 2026-12-04. 1.0.6 and 1.0.7 (iOS 58, Android 33) carry it; builds
+1.0.5 (56) and earlier never will. The first update ever published went to
+runtime 1.0.7 on 2026-12-10 (see "The first publish" below).
 
 ## How it is wired
 
@@ -39,13 +39,64 @@ An update is only offered to builds whose runtime version matches. With the
 
 ## Publishing
 
+**Never run `eas update` on its own here — use the script:**
+
 ```bash
-npx eas-cli@latest update --channel production --message "what changed" --platform ios
+npm run ota:publish -- all "what changed"
+npm run ota:publish -- ios --check-only   # export + check, publish nothing
 ```
 
-`--platform all` for both. Add `--rollout-percentage 10` to give it to a
-tenth of installs first, and `npx eas-cli@latest update:rollback` to undo.
-Ask the owner before publishing, the same as for a build.
+Since SDK 55 `eas update` demands `--environment`, and with that flag eas-cli
+bundles with `EXPO_NO_DOTENV=1`: `.env` is not read, every
+`process.env.EXPO_PUBLIC_*` becomes `undefined`, and `src/lib/supabase.ts`
+throws on start. The EAS `production` environment holds no variables, so
+nothing fills the gap. `scripts/ota-publish.mjs` exports the bundle itself
+with `.env` loaded and `--clear` (Metro's transform cache does not key on
+those values, so a warm cache hands back the broken module), refuses if
+`.env.local` exists (QA switches such as `EXPO_PUBLIC_POSE_DEMO`), checks every
+bundle for the Supabase URL and for the missing-config throw, and only then
+runs `eas update --skip-bundler --input-dir`.
+
+Rolling back: `npx eas-cli@latest update:roll-back-to-embedded --channel
+production --runtime-version <v> --platform all --non-interactive` sends every
+phone back to the bundle inside its build. Add `--rollout-percentage 10` to a
+publish to give it to a tenth of installs first. Ask the owner before
+publishing, the same as for a build.
+
+To check what phones will actually get, ask the update server the way the app
+does (`GET https://u.expo.dev/<projectId>` with `expo-platform`,
+`expo-runtime-version`, `expo-channel-name: production`,
+`expo-protocol-version: 1` and `accept: multipart/mixed`) and compare
+`launchAsset.hash` (base64url SHA-256) with the bundle you checked.
+`npx eas-cli@latest update:insights <group id>` counts launches and crashes.
+
+**Size on the phone.** Every update carries all ~95 images, fonts and sounds
+(~35 MB) plus the ~10 MB bundle. On iOS expo-updates only skips an asset it
+already has *in its own database* (`AppLoader.swift`, `database.asset(withKey:)`),
+and the assets shipped inside the build are not in it, so the first update
+downloads everything again, about 45 MB per iPhone. Assets the phone already
+downloaded are kept, so later updates only fetch what changed. The free EAS
+plan allows 100 GiB of update bandwidth and 1,000 updating devices a month
+(`npx eas-cli@latest account:usage khanhnam`). On a slow line some files can
+time out; the phone keeps its current bundle and finishes on a later launch.
+Seen in the simulator on 2026-12-10: 4 of 96 files timed out on the second
+launch, the third launch completed the download, and the fourth ran the
+update.
+
+To test an update in the simulator, the build must be OLDER than the update:
+expo-updates ignores an update whose commit time is earlier than the
+embedded bundle's, which a freshly built simulator app always beats. Copy the
+`.app`, set `commitTime` in `EXUpdates.bundle/app.manifest` to an earlier date,
+re-sign with `codesign --force --sign - --preserve-metadata=entitlements`, and
+install the copy.
+
+### The first publish (2026-12-10)
+
+Group `e717c58f` (popup placement code, runtime 1.0.7) was published with plain
+`eas update --environment production` and carried no Supabase config — it
+would have thrown on every launch. Found by grepping the bundle minutes later,
+rolled back to the embedded bundle (`3908bd59`) with 0 launches recorded, then
+republished as `b946923f` through the checked path above.
 
 ## What the stores allow (read from the live policies, 2026-12-04)
 
