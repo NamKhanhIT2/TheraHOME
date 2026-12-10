@@ -11745,3 +11745,52 @@ chúng như sau:
 **Một thị trường chỉ hiện một chiến dịch:** chiến dịch đang chạy và bắt đầu
 muộn nhất. Console gắn nhãn "Bị chiến dịch mới hơn che" cho những chiến dịch
 đang chạy mà bị chiến dịch khác che mất.
+
+## 2026-12-10 — Log Ingest: cron CRM 2 phút, nhắc chiếc iPhone build 46 cập nhật
+
+Chủ máy hỏi vượt Log Ingestion (0,68/1 GB) và Log Query (68,3/100 GB) thì có
+bị tính tiền không, và bảo tối ưu để không vượt.
+
+**Trả lời:** gói Free không bao giờ bị trừ tiền. Nhưng thời gian ân hạn đã
+hết từ 08/12. Từ đó, vượt bất kỳ hạn mức nào thì project có thể bị chặn:
+request trả 402 và app ngừng chạy. Trang usage ghi hai hạn mức như sau:
+
+- Log Ingestion: bắt đầu tính "sau khi hết ân hạn, đầu 2027".
+- Log Query: "chưa tính trực tiếp, sẽ báo lịch áp dụng sau".
+
+Tài liệu Supabase vẫn ghi 5 GB / 1.000 GB. Hạn mức đúng là số trên dashboard
+(1 GB / 100 GB). Hơn 98% của cả hai chỉ số đến từ project therahome.
+
+**Đo ngày 09/12 (24 giờ).** Hai đường được gọi nhiều nhất là
+`GET notifications` (934 lần) và `GET calls` (929 lần). Phần lớn số đó đến từ
+**một chiếc iPhone của khách chạy build 46**: 747 lần `calls`, 640 lần
+`notifications`, 1.471 request/ngày, khoảng 17% lượng log ghi. Build 46 ra
+trước hai thứ:
+
+- bản sửa vòng lặp kết nối lại realtime (ddecff3, 03/11);
+- màn nhắc cập nhật `app_config` (1e04242, 02/11).
+
+Vì vậy cả OTA lẫn Admin đều không chạm được tới máy đó. Đã gửi riêng cho
+khách này một thông báo trong hộp thư, loại `schedule`. Bấm vào thì build 46
+mở `/home`, đã kiểm trong code của build đó. Kèm theo là một push Expo gửi
+thẳng từ SQL, vì `dispatch-push` cần JWT của nhân viên; Expo trả `ok`. Nội
+dung nhờ khách vào App Store bấm Cập nhật. Khách cập nhật thì phần 17% này
+tự mất.
+
+**Cron `crm-outbox-every-minute` đổi sang `*/2 * * * *`** (migration
+`202612101500`). Tên job giữ nguyên vì các migration trước tìm job theo tên.
+Đổi lại, nhân viên tạo vận đơn Viettel Post trong CRM sẽ nhận mã sau tối đa
+khoảng 2 phút thay vì 1 phút. Chủ máy đã duyệt điều này. `crm.outbox` không
+có dòng nào trong 30 ngày trước khi đổi. Tiết kiệm khoảng 1.440 dòng log mỗi
+ngày.
+
+**Cố ý không đụng:** staleTime toàn cục của React Query. App tải lại khi mở
+lại (`focusManager`) là có chủ đích, để tin nhắn và cuộc gọi luôn mới (xem
+2026-09-05). Phần log còn lại là khách dùng app bình thường.
+
+**Log Query** chỉ phát sinh khi có ai đó ĐỌC log: các trang Logs/Reports trên
+Studio, `query_logs` của agent, Management API. Biểu đồ theo ngày có những
+ngày gần 29 GB. Quy tắc:
+
+- tra log trong khung ≤24 giờ, luôn có bộ lọc theo nguồn;
+- không để tab Logs/Reports của Supabase mở và tự làm mới.
