@@ -64,9 +64,33 @@ thì sửa ở đây theo. "Hôm nay" theo múi giờ trình duyệt (cookie `tz
 Thêm bảng: thêm dòng `web_cau_hinh_bang` + trigger `web_mirror` + `web_nap_lai`.
 Thêm loại ghi: thêm nhánh `loai` trong `web_ghi_ho`.
 
+## Khách mới: đăng ký, câu hỏi, quốc gia, kích hoạt (10/12/2026)
+
+Để khách mới vẫn bắt đầu được khi Supabase sập, cả luồng chạy trên D1:
+
+- **Đăng ký** (`src/app/dang-ky/`, `src/lib/tai-khoan-moi.ts`): web tự cấp
+  uuid, ghi `tai_khoan` + `mat_khau_web` + một dòng profiles tạm, và
+  `tai_khoan_cho` giữ mật khẩu mã hoá AES-GCM (secret `KHOA_MAT_KHAU_CHO`).
+  Google mà chưa có tài khoản cũng đi đường này (không mật khẩu).
+  Không gửi mã email (email_confirm true); chủ thật của địa chỉ lấy lại được
+  bằng "Quên mật khẩu" trong app.
+- **Cron** (`taoTaiKhoan` trong `cron/dong-bo-hai-chieu.js`) tạo tài khoản
+  bằng GoTrue admin API với ĐÚNG uuid đó, rồi xoá mật khẩu mã hoá. Lệnh ghi
+  của khách chờ đến khi tài khoản có trên Supabase mới được đẩy. Email đã có
+  trên Supabase → `trang_thai = 2`, tài khoản chỉ sống trên web — CSKH xử lý
+  tay (`SELECT * FROM tai_khoan_cho WHERE trang_thai = 2`).
+- **Câu hỏi + quốc gia** (`src/app/bat-dau/`): giống app; `(app)/layout.tsx`
+  chặn khách chưa xong (trừ review). Ghi qua lệnh `ho_so`.
+- **Kích hoạt** (`kichHoat` trong `src/app/hanh-dong.ts`): danh sách đơn chỉ
+  có trên Supabase, nên web mở lộ trình NGAY bằng một dòng `user_programs`
+  tạm và xếp lệnh `kich_hoat`. Supabase đúng thì `web_ghi_ho` chuyển các lệnh
+  ngày tập/điểm đau sang chương trình thật theo `product_id`; sai thì dòng
+  tạm bị gỡ và màn kích hoạt báo "chưa tìm thấy đơn hàng".
+  Migration: `202612101900_…`, `202612101930_web_provisional_activation`.
+
 ## Chưa có trên web (app vẫn làm)
 
-Chat TheraAI/đội hỗ trợ, gửi đơn cửa hàng (`place-app-order`), kích hoạt máy,
+Chat TheraAI/đội hỗ trợ, gửi đơn cửa hàng (`place-app-order`),
 khảo sát giai đoạn, đặt lịch/gọi chuyên viên, tải ảnh/video lên (đăng bài chỉ
 chữ, không đổi ảnh đại diện), mời bạn bè, đặt lại mật khẩu, xoá tài khoản,
 nhắc giờ, HealthKit, camera tập, IAP.

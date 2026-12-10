@@ -6,6 +6,8 @@ import { xepHang, type DongTam } from "@/lib/ghi";
 import {
   MUC_TIEU_NUOC,
   docMot,
+  laySanPham,
+  layThiTruong,
   docTheoNhom,
   layChuongTrinh,
   layHoSo,
@@ -67,7 +69,7 @@ export async function ghiDiemDau(upId: string, dayId: string, diem: number): Pro
   await xepHang(
     nd.id,
     "diem_dau",
-    { id, user_program_id: upId, program_day_id: dayId, diem: score },
+    { id, user_program_id: upId, product_id: ct.sanPham.id, program_day_id: dayId, diem: score },
     {
       tam: {
         bang: "pain_logs",
@@ -104,7 +106,7 @@ export async function xongNgay(upId: string, dayId: string): Promise<KQ> {
   // mua, mới ghi tiến độ. Review thì luôn được.
   const ghiDuoc = td.laReview || (ngay.giaiDoanTraPhi ? ngay.daMuaMo : ngay.trangThai === "current" || ngay.trangThai === "missed");
   if (!ghiDuoc) return { loi: "day_not_unlocked" };
-  await xepHang(nd.id, "xong_ngay", { user_program_id: upId, program_day_id: dayId }, await danhDauXongLacQuan(upId, dayId));
+  await xepHang(nd.id, "xong_ngay", { user_program_id: upId, product_id: ct.sanPham.id, program_day_id: dayId }, await danhDauXongLacQuan(upId, dayId));
   revalidatePath("/", "layout");
   return {};
 }
@@ -166,6 +168,7 @@ export async function ghiXemVideo(input: {
     "xem_video",
     {
       user_program_id: input.upId,
+      product_id: ct.sanPham.id,
       program_day_id: input.dayId,
       playback_id: input.playbackId,
       thoi_luong: thoiLuong,
@@ -349,5 +352,51 @@ export async function chanNguoi(nguoiId: string): Promise<KQ> {
   if (nguoiId === nd.id) return { loi: "self" };
   await xepHang(nd.id, "chan", { blocked_id: nguoiId }, { tam: { bang: "blocked_community_users", khoa: `${nd.id}|${nguoiId}`, chu: nd.id, nhom: nguoiId, du_lieu: { blocker_id: nd.id, blocked_id: nguoiId } } });
   revalidatePath("/cong-dong", "layout");
+  return {};
+}
+
+/* ---------- kích hoạt máy ---------------------------------------------- */
+
+const MA_VUNG: Record<string, string> = { US: "1", VN: "84", MALAY: "60" };
+
+/** ProductActivateCard của app: nhập số điện thoại (đổi sang E.164 theo thị
+ * trường của khách) hoặc email đã dùng khi đặt hàng. Danh sách đơn hàng chỉ
+ * nằm trên Supabase, nên web cho mở lộ trình NGAY bằng một dòng
+ * user_programs tạm, rồi xếp lệnh kich_hoat. Lần đồng bộ sau Supabase chạy
+ * activate_product_by_contact như app: đúng thì dòng tạm thay bằng dòng thật
+ * (ngày tập/điểm đau đã ghi tự chuyển sang, xem web_ghi_ho), sai thì dòng tạm
+ * bị gỡ và màn kích hoạt hiện lý do. Nhờ vậy khách mới vẫn bắt đầu tập được
+ * khi Supabase sập. (10/12/2026) */
+export async function kichHoat(productId: string, lienHeNhap: string): Promise<KQ> {
+  const nd = await batBuocDangNhap();
+  const sp = (await laySanPham()).find((p) => p.id === productId && p.daXuatBan);
+  if (!sp) return { loi: "Sản phẩm này chưa mở lộ trình." };
+  if ((await layChuongTrinh(nd.id)).some((c) => c.sanPham.id === productId)) return {};
+  const go = lienHeNhap.trim();
+  if (!go) return { loi: "Bạn hãy nhập số điện thoại hoặc email đã dùng khi đặt hàng." };
+  let lienHe = go;
+  if (!go.includes("@")) {
+    const so = go.replace(/[^0-9]/g, "").replace(/^0+/, "");
+    if (so.length < 7) return { loi: "Số điện thoại chưa đúng." };
+    lienHe = `+${MA_VUNG[await layThiTruong(nd.id)] ?? "84"}${so}`;
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(go)) {
+    return { loi: "Email chưa đúng định dạng." };
+  }
+  const id = crypto.randomUUID();
+  await xepHang(
+    nd.id,
+    "kich_hoat",
+    { product_id: productId, lien_he: lienHe },
+    {
+      tam: {
+        bang: "user_programs",
+        khoa: id,
+        chu: nd.id,
+        nhom: productId,
+        du_lieu: { id, user_id: nd.id, product_id: productId, activated_at: new Date().toISOString(), current_day: 1, streak: 0, adherence_pct: 0, cho_xac_nhan: true },
+      },
+    },
+  );
+  revalidatePath("/", "layout");
   return {};
 }

@@ -408,3 +408,12 @@ export async function layBinhLuan(postId: string, uid: string) {
     camXucCuaToi: new Map(camXucCuaToi.map((l) => [l.comment_id as string, l.reaction as string])),
   };
 }
+
+/** Lần kích hoạt gần nhất trên web bị Supabase từ chối (hang_doi_ghi hỏng hẳn). */
+export async function layLoiKichHoat(uid: string): Promise<string | null> {
+  const r = await (await db())
+    .prepare("SELECT loi FROM hang_doi_ghi WHERE user_id = ? AND loai = 'kich_hoat' AND trang_thai = 2 ORDER BY ma DESC LIMIT 1")
+    .bind(uid)
+    .first<{ loi: string | null }>();
+  return r ? (r.loi ?? "?") : null;
+}

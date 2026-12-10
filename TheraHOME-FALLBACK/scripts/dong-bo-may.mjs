@@ -15,6 +15,7 @@ const env = {
   DB: cf.DB,
   SUPABASE_URL: process.env.SUPABASE_URL,
   SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  KHOA_MAT_KHAU_CHO: process.env.KHOA_MAT_KHAU_CHO,
 };
 if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) throw new Error("Thiếu SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY trong .env.local");
 const h = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, "Content-Type": "application/json" };

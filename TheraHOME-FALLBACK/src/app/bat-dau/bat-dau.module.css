@@ -1,0 +1,84 @@
+/* Màn câu hỏi + quốc gia, cùng nền và thẻ với màn đăng nhập (10/12/2026). */
+.tienDo {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 18px;
+}
+.tienDo i {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(16, 36, 75, 0.12);
+}
+.tienDo i.xong {
+  background: linear-gradient(90deg, #16cfc5, #079fe4);
+}
+.phu {
+  color: #4a6182;
+  text-align: center;
+  font-size: 14px;
+  line-height: 20px;
+  margin: -8px 0 16px;
+}
+.lua {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.chon {
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 18px;
+  border: 1.5px solid rgba(23, 76, 120, 0.14);
+  background: #fff;
+  color: #13284d;
+  font-size: 15.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.chon[aria-pressed="true"] {
+  border-color: #079fe4;
+  background: #eaf7ff;
+}
+.dau {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid rgba(23, 76, 120, 0.3);
+  display: grid;
+  place-items: center;
+}
+.chon[aria-pressed="true"] .dau {
+  border-color: #079fe4;
+  background: #079fe4;
+}
+.co {
+  font-size: 24px;
+}
+.duoi {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 14px;
+}
+.nutPhu {
+  border: 0;
+  background: none;
+  color: #078be4;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 6px 2px;
+}
+.ghiChu {
+  color: #4a6182;
+  font-size: 12.5px;
+  line-height: 18px;
+  margin: 0 0 14px;
+}

@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { batBuocDangNhap } from "@/lib/phien";
 import {
   chonChuongTrinh,
+  layLoiKichHoat,
   docBang,
   docTheoChu,
   layChuongTrinh,
@@ -53,7 +54,7 @@ export default async function TrangLoTrinh(props: PageProps<"/lo-trinh">) {
 
   if (!may) return <LoTrinh du={{ ...chung, kieu: "trong" }} />;
   if (!may.daXuatBan) return <LoTrinh du={{ ...chung, kieu: "sap-co" }} />;
-  if (!ct) return <LoTrinh du={{ ...chung, kieu: "chua-kich-hoat" }} />;
+  if (!ct) return <LoTrinh du={{ ...chung, kieu: "chua-kich-hoat", loiTruoc: await layLoiKichHoat(nd.id) }} />;
 
   const [td, cauHoi, daLam, khuyenMai] = await Promise.all([
     layTienDo(nd.id, ct),

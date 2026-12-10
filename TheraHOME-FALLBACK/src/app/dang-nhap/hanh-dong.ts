@@ -6,6 +6,8 @@ import { db, layEnv } from "@/lib/d1";
 import { bamMatKhau, kiemMatKhau, sha256 } from "@/lib/bao-mat";
 import { kiemTokenNgoai, type NhaCungCap } from "@/lib/ma-dang-nhap-ngoai";
 import { taiKhoanBiChan, taoPhien, xoaPhien } from "@/lib/phien";
+import { ghiLanSai, vuotGioiHan, xoaLanSai } from "@/lib/gioi-han";
+import { taoTaiKhoanWeb } from "@/lib/tai-khoan-moi";
 
 /* Đăng nhập web — chạy hoàn toàn trên Cloudflare.
  *
@@ -34,9 +36,6 @@ const LOI = {
   loiChung: "Đăng nhập chưa được. Bạn hãy thử lại.",
 };
 
-const SO_LAN_SAI_TOI_DA = 8;
-const CUA_SO_SAI_MS = 15 * 60_000;
-
 type TaiKhoan = { id: string; email: string | null; loai: string | null; bi_khoa: number; het_han: string | null };
 
 const biKhoa = (tk: TaiKhoan) => taiKhoanBiChan(tk);
@@ -44,33 +43,6 @@ const COT_TK = "id, email, loai, bi_khoa, het_han";
 
 async function thietBi() {
   return (await headers()).get("user-agent");
-}
-
-/* ---------- chống dò mật khẩu ---------------------------------------- */
-
-async function vuotGioiHan(khoa: string): Promise<boolean> {
-  const r = await (await db())
-    .prepare("SELECT so_lan, tu_luc FROM thu_sai WHERE khoa = ?")
-    .bind(khoa)
-    .first<{ so_lan: number; tu_luc: number }>();
-  return !!r && r.tu_luc > Date.now() - CUA_SO_SAI_MS && r.so_lan >= SO_LAN_SAI_TOI_DA;
-}
-
-async function ghiLanSai(khoa: string) {
-  const bayGio = Date.now();
-  await (await db())
-    .prepare(
-      `INSERT INTO thu_sai (khoa, so_lan, tu_luc) VALUES (?, 1, ?)
-       ON CONFLICT(khoa) DO UPDATE SET
-         so_lan = CASE WHEN tu_luc < ? THEN 1 ELSE so_lan + 1 END,
-         tu_luc = CASE WHEN tu_luc < ? THEN excluded.tu_luc ELSE tu_luc END`,
-    )
-    .bind(khoa, bayGio, bayGio - CUA_SO_SAI_MS, bayGio - CUA_SO_SAI_MS)
-    .run();
-}
-
-async function xoaLanSai(khoa: string) {
-  await (await db()).prepare("DELETE FROM thu_sai WHERE khoa = ?").bind(khoa).run();
 }
 
 /* ---------- hỏi Supabase một lần ------------------------------------- */
@@ -195,7 +167,16 @@ async function dangNhapNgoai(ncc: NhaCungCap, token: string): Promise<KetQua> {
   if (!tk && tt.email && tt.emailDaXacMinh) {
     tk = await d.prepare(`SELECT ${COT_TK} FROM tai_khoan WHERE email_thuong = ? LIMIT 1`).bind(tt.email).first<TaiKhoan>();
   }
-  if (!tk) return { loi: LOI.khongCoTaiKhoan };
+  if (!tk) {
+    // Khách mới hoàn toàn: tạo tài khoản ngay trên web (giống /dang-ky, không
+    // mật khẩu). Worker đồng bộ tạo user trên Supabase với cùng id + email đã
+    // xác minh; app đăng nhập Google/Apple bằng email đó sẽ gặp đúng tài khoản.
+    if (!tt.email || !tt.emailDaXacMinh) return { loi: LOI.khongCoTaiKhoan };
+    const choSan = await d.prepare("SELECT user_id FROM tai_khoan_cho WHERE email = ?").bind(tt.email).first<{ user_id: string }>();
+    const id = choSan?.user_id ?? (await taoTaiKhoanWeb(tt.email, null));
+    await taoPhien(id, await thietBi());
+    redirect("/bat-dau");
+  }
   if (biKhoa(tk)) return { loi: LOI.khoa };
 
   await taoPhien(tk.id, await thietBi());

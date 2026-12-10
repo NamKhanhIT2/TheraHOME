@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition, useSyncExternalStore } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import Script from "next/script";
 import { Icon } from "@/components/Icon";
 import { dangNhapApple, dangNhapGoogle, dangNhapMatKhau, type KetQua } from "./hanh-dong";
@@ -9,8 +9,7 @@ import s from "./dang-nhap.module.css";
 /* Màn đăng nhập, theo AuthScreenShell của app (chế độ signIn).
  *
  * Khác app ở hai chỗ, đều vì web không làm được như app:
- *  - Không có "Tạo tài khoản": tạo tài khoản cần gửi email xác nhận, việc đó
- *    nằm trên Supabase. Người mới được đưa sang tải app.
+ *  - "Tạo tài khoản" sang /dang-ky (10/12/2026), tạo được cả khi Supabase sập.
  *  - "Quên mật khẩu?" không gửi mã ở đây, cùng lý do — nó chỉ đường sang app.
  * (09/12/2026) */
 
@@ -29,8 +28,6 @@ type AppleId = {
   };
 };
 
-const APP_STORE = "https://apps.apple.com/vn/app/therahome/id6803739232";
-const PLAY = "https://play.google.com/store/apps/details?id=ai.therahome";
 
 function GoogleG({ size = 27 }: { size?: number }) {
   return (
@@ -51,8 +48,6 @@ function AppleLogo({ size = 27 }: { size?: number }) {
   );
 }
 
-const khongDangKy = () => () => {};
-
 export function FormDangNhap({ googleClientId, appleServicesId }: { googleClientId: string | null; appleServicesId: string | null }) {
   const [kq, guiMatKhau, dangGui] = useActionState<KetQua, FormData>(dangNhapMatKhau, undefined);
   const [loiNgoai, setLoiNgoai] = useState<string | null>(null);
@@ -63,14 +58,6 @@ export function FormDangNhap({ googleClientId, appleServicesId }: { googleClient
   const [nhacQuen, setNhacQuen] = useState(false);
   const [googleSan, setGoogleSan] = useState(false);
   const lopGoogle = useRef<HTMLDivElement>(null);
-  // Đọc user agent sau khi gắn vào trang, không phải lúc render, để HTML của
-  // máy chủ và của trình duyệt giống nhau.
-  // Máy chủ không biết máy khách: render PLAY, sau hydrate đọc userAgent.
-  const linkApp = useSyncExternalStore(
-    khongDangKy,
-    () => (/iPhone|iPad|Macintosh/.test(navigator.userAgent) ? APP_STORE : PLAY),
-    () => PLAY,
-  );
 
   const ban = dangGui || dangNgoai;
   const loi = loiNgoai ?? kq?.loi ?? null;
@@ -201,8 +188,8 @@ export function FormDangNhap({ googleClientId, appleServicesId }: { googleClient
 
           <div className={s.chuyen}>
             <span>Bạn mới biết đến TheraHOME?</span>
-            <a className={s.lienKet} href={linkApp}>
-              Tải app để tạo tài khoản
+            <a className={s.lienKet} href="/dang-ky">
+              Tạo tài khoản
             </a>
           </div>
           <p className={s.phapLy}>

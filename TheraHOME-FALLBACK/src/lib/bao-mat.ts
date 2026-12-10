@@ -64,3 +64,18 @@ export function bangNhauThoiGianHang(a: Uint8Array, b: Uint8Array): boolean {
   for (let i = 0; i < a.length; i++) khac |= a[i] ^ b[i];
   return khac === 0;
 }
+
+/* Mã hoá hai chiều cho mật khẩu của tài khoản đăng ký trên web lúc chưa có
+ * trên Supabase (db/schema-tai-khoan.sql → tai_khoan_cho). AES-256-GCM, khoá
+ * là secret KHOA_MAT_KHAU_CHO (32 byte, base64url) có trên cả worker web lẫn
+ * worker đồng bộ. Dạng lưu: `gcm1$<iv>$<bản mã>`. Cron giải ra đúng một lần
+ * để gửi cho Supabase Auth rồi xoá. Cùng thuật toán: cron/ma-hoa.js. */
+async function khoaGcm(khoaB64: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey("raw", tuBase64url(khoaB64) as BufferSource, "AES-GCM", false, ["encrypt"]);
+}
+
+export async function maHoa(banRo: string, khoaB64: string): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ma = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await khoaGcm(khoaB64), enc.encode(banRo));
+  return `gcm1$${base64url(iv)}$${base64url(ma)}`;
+}

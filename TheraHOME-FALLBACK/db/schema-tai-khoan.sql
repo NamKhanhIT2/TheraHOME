@@ -46,3 +46,20 @@ CREATE TABLE IF NOT EXISTS thu_sai (
   so_lan INTEGER NOT NULL,
   tu_luc INTEGER NOT NULL
 );
+
+-- Tài khoản đăng ký trên web, chờ tạo trên Supabase Auth. (10/12/2026)
+-- Web tự sinh id (uuid) và dùng ngay; cron gọi Auth admin API tạo user với
+-- ĐÚNG id đó, nên mọi việc khách làm trên web trong lúc chờ vẫn khớp chủ.
+-- Mật khẩu: AES-GCM bằng secret KHOA_MAT_KHAU_CHO (chỉ có trên Cloudflare),
+-- xoá ngay khi Supabase đã tạo xong user. Web vẫn kiểm bằng mat_khau_web.
+CREATE TABLE IF NOT EXISTS tai_khoan_cho (
+  user_id         TEXT PRIMARY KEY,
+  email           TEXT NOT NULL,
+  mat_khau_ma_hoa TEXT,
+  ho_so           TEXT NOT NULL,                  -- JSON: user_metadata gửi kèm
+  tao_luc         INTEGER NOT NULL,               -- ms epoch
+  trang_thai      INTEGER NOT NULL DEFAULT 0,     -- 0 chờ, 1 xong, 2 hỏng hẳn
+  so_lan_thu      INTEGER NOT NULL DEFAULT 0,
+  loi             TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_tkc_cho ON tai_khoan_cho(trang_thai, tao_luc);

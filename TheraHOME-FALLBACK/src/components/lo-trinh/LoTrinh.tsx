@@ -1,5 +1,6 @@
 "use client";
 
+import { OKichHoat } from "@/components/OKichHoat";
 import { Fragment, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/Icon";
@@ -51,7 +52,8 @@ type Chung = { dsMay: { id: string; ten: string }[]; mayId: string | null; tenMa
 
 export type DuLieuLoTrinh = Chung &
   (
-    | { kieu: "trong" | "sap-co" | "chua-kich-hoat" }
+    | { kieu: "trong" | "sap-co" }
+    | { kieu: "chua-kich-hoat"; loiTruoc: string | null }
     | {
         kieu: "lo-trinh";
         upId: string;
@@ -104,7 +106,7 @@ export function LoTrinh({ du }: { du: DuLieuLoTrinh }) {
           </div>
         ) : du.kieu === "chua-kich-hoat" ? (
           <div {...len(90)} className={`${s.len} mt-[16px]`}>
-            <TheKichHoat />
+            <TheKichHoat productId={du.mayId ?? ""} loiTruoc={du.loiTruoc} />
           </div>
         ) : du.kieu === "lo-trinh" ? (
           // key theo máy: đổi máy thì mọi giai đoạn về trạng thái gập/mở mặc định.
@@ -129,9 +131,9 @@ function TheSapCo({ tenMay }: { tenMay: string }) {
   );
 }
 
-/** ProductActivateCard. Ô nhập số điện thoại/email gọi RPC kích hoạt — web
- * không có lệnh ghi đó, nên chỗ ô nhập ghi "Có trong app". */
-function TheKichHoat() {
+/** ProductActivateCard: ô nhập số điện thoại/email, lộ trình mở ngay và
+ * Supabase xác nhận ở lần đồng bộ sau (kichHoat, 10/12/2026). */
+function TheKichHoat({ productId, loiTruoc }: { productId: string; loiTruoc: string | null }) {
   return (
     <div className="flex flex-col items-center rounded-[20px] border p-[16px]" style={{ background: "rgba(20,40,56,0.38)", borderColor: HAIR }}>
       <span className="grid size-[48px] place-items-center rounded-full" style={{ background: "rgba(255,255,255,0.06)" }}>
@@ -141,9 +143,7 @@ function TheKichHoat() {
       <p className="mt-[4px] text-center text-[14px] leading-[19px]" style={{ color: MUTED }}>
         Thiết bị này chưa được kích hoạt cho tài khoản của bạn. Nhập số điện thoại/email đã đặt hàng để mở khoá.
       </p>
-      <p className="mt-[14px] text-center text-[14px] leading-[19px]" style={{ color: FAINT }}>
-        Có trong app
-      </p>
+      <OKichHoat productId={productId} loiTruoc={loiTruoc} />
     </div>
   );
 }

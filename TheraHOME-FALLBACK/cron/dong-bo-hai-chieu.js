@@ -18,6 +18,8 @@
  *   npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY --config cron/wrangler.jsonc
  */
 
+import { giaiMa } from "./ma-hoa.js";
+
 const MOC_KEO = "keo";
 const CO_TRANG = 500;
 const SO_TRANG_TOI_DA = 3;
@@ -45,11 +47,68 @@ async function goiRpc(env, ham, than) {
   return res.json();
 }
 
+/* ---------- 0. tạo tài khoản đăng ký trên web --------------------------- */
+
+const LOI_TK_TAM = /timeout|fetch|network|rate|50\d|429/i;
+
+/** Tạo trên Supabase Auth những tài khoản khách đăng ký trên web (bảng
+ * tai_khoan_cho), với ĐÚNG id web đã cấp, email đã xác nhận, mật khẩu giải
+ * mã đúng lúc gửi rồi xoá bản mã. Trigger handle_new_user tạo dòng profiles
+ * như mọi tài khoản app. Supabase không trả lời thì để lần sau. (10/12/2026) */
+export async function taoTaiKhoan(env) {
+  const { results: cho } = await env.DB.prepare(
+    "SELECT user_id, email, mat_khau_ma_hoa, ho_so, so_lan_thu FROM tai_khoan_cho WHERE trang_thai = 0 ORDER BY tao_luc LIMIT 20",
+  ).all();
+  if (!cho.length) return { da_tao: 0 };
+  let daTao = 0;
+  for (const t of cho) {
+    const than = { id: t.user_id, email: t.email, email_confirm: true, user_metadata: JSON.parse(t.ho_so || "{}") };
+    if (t.mat_khau_ma_hoa) than.password = await giaiMa(t.mat_khau_ma_hoa, env.KHOA_MAT_KHAU_CHO);
+    let ok = false;
+    let loi = "";
+    try {
+      const res = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users`, {
+        method: "POST",
+        headers: tieuDe(env),
+        body: JSON.stringify(than),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (res.ok) ok = true;
+      else loi = `${res.status} ${(await res.text()).slice(0, 300)}`;
+    } catch (e) {
+      // Supabase sập: dừng cả lượt, giữ nguyên hàng đợi.
+      return { da_tao: daTao, loi_tao: String(e.message ?? e) };
+    }
+    // Lần thử trước đã tạo xong nhưng mất câu trả lời: id đã tồn tại là xong.
+    if (!ok && /already|exists|duplicate/i.test(loi)) {
+      const kt = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users/${t.user_id}`, {
+        headers: tieuDe(env),
+      }).catch(() => null);
+      if (kt?.ok) ok = true;
+    }
+    if (ok) {
+      daTao++;
+      await env.DB.prepare("UPDATE tai_khoan_cho SET trang_thai = 1, mat_khau_ma_hoa = NULL, loi = NULL WHERE user_id = ?").bind(t.user_id).run();
+    } else if (LOI_TK_TAM.test(loi) && t.so_lan_thu + 1 < THU_LAI_TOI_DA) {
+      await env.DB.prepare("UPDATE tai_khoan_cho SET so_lan_thu = so_lan_thu + 1, loi = ? WHERE user_id = ?").bind(loi, t.user_id).run();
+    } else {
+      // Hỏng hẳn (thường là email đã có người đăng ký trong app vài phút
+      // trước): giữ tài khoản trên web, ghi lỗi để CSKH xử lý tay.
+      console.warn("Không tạo được tài khoản", t.user_id, loi);
+      await env.DB.prepare("UPDATE tai_khoan_cho SET trang_thai = 2, loi = ? WHERE user_id = ?").bind(loi, t.user_id).run();
+    }
+  }
+  return { da_tao: daTao };
+}
+
 /* ---------- 1. đẩy ------------------------------------------------------ */
 
 export async function day(env) {
   const { results: cho } = await env.DB.prepare(
-    "SELECT ma, user_id, loai, du_lieu, khoa_tam, so_lan_thu FROM hang_doi_ghi WHERE trang_thai = 0 ORDER BY ma LIMIT ?",
+    // Tài khoản đăng ký trên web mà Supabase chưa tạo xong: việc của họ chờ,
+    // không tính là thử hỏng (web_ghi_ho sẽ trả account_gone).
+    "SELECT ma, user_id, loai, du_lieu, khoa_tam, so_lan_thu FROM hang_doi_ghi WHERE trang_thai = 0 " +
+      "AND user_id NOT IN (SELECT user_id FROM tai_khoan_cho WHERE trang_thai <> 1) ORDER BY ma LIMIT ?",
   )
     .bind(SO_LENH_MOI_LAN)
     .all();
@@ -170,7 +229,8 @@ export async function keo(env, soTrangToiDa = SO_TRANG_TOI_DA) {
 }
 
 export async function dongBoHaiChieu(env, tuyChon = {}) {
+  const ketQuaTao = await taoTaiKhoan(env);
   const ketQuaDay = await day(env);
   const ketQuaKeo = await keo(env, tuyChon.soTrang);
-  return { ...ketQuaDay, ...ketQuaKeo };
+  return { ...ketQuaTao, ...ketQuaDay, ...ketQuaKeo };
 }
