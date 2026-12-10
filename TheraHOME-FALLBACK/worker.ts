@@ -7,12 +7,14 @@
  * động isolate (giới hạn riêng 1 s, không tính vào CPU của request); lần
  * `import()` bên trong lấy lại module đã nạp, gần như không tốn gì.
  * Đo trước/sau: README → "Giới hạn gói miễn phí".
+ *
+ * Hai file dưới chỉ có sau `opennextjs-cloudflare build`, nên worker.ts nằm
+ * trong `exclude` của tsconfig (lúc `next build` kiểm type chúng chưa tồn tại).
  */
-// @ts-ignore -- file sinh lúc `opennextjs-cloudflare build`, lúc `next build` chưa có
 import "./.open-next/server-functions/default/handler.mjs";
-// @ts-ignore -- file sinh lúc `opennextjs-cloudflare build`, lúc `next build` chưa có
 import openNext from "./.open-next/worker.js";
 
-export default {
+const worker = {
   fetch: (req: Request, env: CloudflareEnv, ctx: ExecutionContext) => openNext.fetch(req, env, ctx),
 };
+export default worker;
