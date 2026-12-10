@@ -89,6 +89,9 @@ export function Icon({ name, size = 24, color = "currentColor" }: IconProps) {
       return <svg {...p} {...STROKE_PROPS} stroke={color}><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1H9z" /><path d="M9 13l2 2 4-4.5" /></svg>;
     case "link":
       return <svg {...p} {...STROKE_PROPS} stroke={color}><path d="M9.5 14.5l5-5" /><path d="M8 16.5l-1.5 1.5a3.2 3.2 0 0 1-4.5-4.5L5.5 10a3.2 3.2 0 0 1 4.5 0" /><path d="M16 7.5l1.5-1.5a3.2 3.2 0 0 1 4.5 4.5L18.5 14a3.2 3.2 0 0 1-4.5 0" /></svg>;
+    // lucide "gift" — the app's campaign popup draws it beside the note.
+    case "gift":
+      return <svg {...p} {...STROKE_PROPS} stroke={color}><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13" /><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" /><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" /></svg>;
     case "sparkles":
       return <svg {...p} fill={color} stroke="none"><path d="M12 2.5l1.8 5.2 5.2 1.8-5.2 1.8L12 17.5l-1.8-6.2-5.2-1.8 5.2-1.8z" /><path d="M19 15l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z" /></svg>;
     case "users":

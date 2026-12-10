@@ -2959,3 +2959,30 @@ trước khi chiến dịch không có ảnh riêng.
 **Thứ tự deploy:** chỉ deploy web SAU KHI migration `202612101000_…` đã chạy
 trên production. Nếu chưa, mục này báo "Database chưa có chức năng quản lý
 popup".
+
+**Lượt soát thứ hai (cùng ngày, chủ app hỏi "đã đủ tính năng chưa"):**
+
+- **Tối đa 2 sản phẩm.** App xếp các ô trên MỘT hàng (`StoreCampaignPopup`
+  có `tiles` theo hàng, mỗi ô `flex: 1`). Từ ô thứ 3, chữ "1.190.000đ" bị cắt.
+  Vì vậy console đặt `MAX_CAMPAIGN_ITEMS = 2`. RPC vẫn nhận 1–6, lần migration
+  sau nên hạ xuống 2.
+- **Khung xem trước là bản sao của popup trong app ở máy 375pt:**
+  - kích thước: thẻ 335, ảnh cao 251;
+  - cỡ chữ và màu giống app. Màu lấy từ token `--campaign-*`, port từ
+    `storeColors`.
+  - **giới hạn dòng giống app**: tiêu đề 2, mô tả 3, ghi chú 2, tên ô / nhãn
+    góc / nút 1. App cắt chữ dài bằng "…", nên xem trước cũng cắt như vậy.
+- **Bật/tắt trên danh sách phải xác nhận** (`window.confirm`), vì một cú bấm
+  là đổi thứ mọi khách thấy.
+- **Nhân bản** tạo chiến dịch mới đang tắt, bắt đầu hôm nay, cùng số ngày.
+  - Nếu ghi chú là câu tự sinh ("Ưu đãi đến hết ngày …") thì ngày trong ghi
+    chú đổi theo.
+  - Mã mới khác mã cũ, nên popup ở Lộ trình sẽ hiện lại một lần cho mọi
+    người.
+  - Mã bị trùng thì tự thêm `-2`, `-3`.
+- **"Lên đầu"** đổi thứ tự ô. Ô đầu tiên là ô được chọn sẵn khi popup mở.
+- **Danh sách hiện thêm:**
+  - "Sửa lần cuối";
+  - số đơn trong app và doanh thu của từng chiến dịch (`fetchCampaignOrderStats`).
+    `app_orders` không có cột campaign id, nên đơn được ghép theo tên
+    "<tên ưu đãi> · …", cùng thị trường, đặt trong thời gian chạy.

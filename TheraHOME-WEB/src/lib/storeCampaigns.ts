@@ -200,6 +200,56 @@ export async function setStoreCampaignEnabled(id: string, enabled: boolean): Pro
   return fromRow(data as CampaignRow);
 }
 
+export interface CampaignOrderStats {
+  /** Orders not cancelled. */
+  orders: number;
+  /** Their total, in the market's currency. */
+  revenue: number;
+  cancelled: number;
+}
+
+/**
+ * In-app orders placed at each campaign's price. app_orders has no campaign
+ * id; place-app-order names a campaign order "<price label> · <item name>"
+ * (and a catalog order by the item name alone), so an order belongs to the
+ * campaign of the same market whose label it starts with and whose window
+ * it was placed in. Two campaigns with the same label and overlapping
+ * windows in one market would share their orders — the console never needs
+ * that, and the shadow badge already flags it.
+ */
+export async function fetchCampaignOrderStats(campaigns: StoreCampaignAdmin[]): Promise<Map<string, CampaignOrderStats>> {
+  const stats = new Map<string, CampaignOrderStats>();
+  if (campaigns.length === 0) return stats;
+  const earliest = campaigns.reduce((min, c) => (c.startsAt < min ? c.startsAt : min), campaigns[0].startsAt);
+  const { data, error } = await supabase
+    .from("app_orders")
+    .select("product_name, market, total_amount, status, created_at")
+    .gte("created_at", earliest)
+    .like("product_name", "% · %")
+    .limit(5000);
+  if (error) throw error;
+  for (const c of campaigns) stats.set(c.id, { orders: 0, revenue: 0, cancelled: 0 });
+  for (const row of data ?? []) {
+    const name = String(row.product_name ?? "");
+    const at = new Date(String(row.created_at)).getTime();
+    const owner = campaigns.find(
+      (c) =>
+        c.market === row.market &&
+        name.startsWith(`${c.priceLabel} · `) &&
+        at >= new Date(c.startsAt).getTime() &&
+        at < new Date(c.endsAt).getTime(),
+    );
+    if (!owner) continue;
+    const entry = stats.get(owner.id)!;
+    if (row.status === "cancelled") entry.cancelled += 1;
+    else {
+      entry.orders += 1;
+      entry.revenue += Number(row.total_amount) || 0;
+    }
+  }
+  return stats;
+}
+
 export async function fetchCampaignCatalog(market: CampaignMarket): Promise<CampaignCatalogItem[]> {
   const { data, error } = await supabase
     .from("store_items")

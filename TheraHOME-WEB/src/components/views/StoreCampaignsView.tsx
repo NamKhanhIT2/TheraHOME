@@ -15,6 +15,7 @@ import {
   campaignErrorMessage,
   campaignStatus,
   fetchCampaignCatalog,
+  fetchCampaignOrderStats,
   fetchStoreCampaignsAdmin,
   formatCampaignPrice,
   saveStoreCampaign,
@@ -22,6 +23,7 @@ import {
   shadowedCampaignIds,
   type CampaignCatalogItem,
   type CampaignMarket,
+  type CampaignOrderStats,
   type CampaignStatus,
   type StoreCampaignAdmin,
 } from "@/lib/storeCampaigns";
@@ -93,7 +95,7 @@ function blankCampaign(): StoreCampaignAdmin {
     eyebrow: "",
     title: "",
     body: "",
-    note: `Ưu đãi đến hết ngày ${lastDay(end.toISOString())}`,
+    note: noteFor(end.toISOString()),
     cta: "Đặt hàng",
     imageUrl: null,
     enabled: false,
@@ -104,6 +106,44 @@ function blankCampaign(): StoreCampaignAdmin {
     updatedAt: null,
   };
 }
+
+function orderStatsLine(stats: CampaignOrderStats, market: CampaignMarket): string {
+  const base = stats.orders === 0 ? "Chưa có đơn trong app" : `${stats.orders} đơn trong app · ${formatCampaignPrice(stats.revenue, market)}`;
+  return stats.cancelled > 0 ? `${base} (${stats.cancelled} đơn huỷ)` : base;
+}
+
+function noteFor(endsAt: string): string {
+  return `Ưu đãi đến hết ngày ${lastDay(endsAt)}`;
+}
+
+function formatStamp(iso: string): string {
+  return new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+/** A new, switched-off campaign with everything of `c` but its dates: it
+ * starts today and runs as many days as `c` did. */
+function duplicateOf(c: StoreCampaignAdmin): StoreCampaignAdmin {
+  const start = startOfToday();
+  const end = new Date(start.getTime() + daysBetween(c.startsAt, c.endsAt) * DAY);
+  // The note the "Lấy theo ngày kết thúc" button writes names the old last
+  // day; follow the new dates. A note written by hand is kept as it is.
+  const autoNote = c.note === noteFor(c.endsAt);
+  return {
+    ...c,
+    id: "",
+    items: c.items.map((item) => ({ ...item })),
+    startsAt: start.toISOString(),
+    endsAt: end.toISOString(),
+    note: autoNote ? noteFor(end.toISOString()) : c.note,
+    enabled: false,
+    updatedAt: null,
+  };
+}
+
+/** The app lays a campaign's products out as tiles on ONE row
+ * (StoreCampaignPopup: tiles flexDirection row, each flex 1). Two fit a
+ * phone; a third leaves no room for "1.190.000đ" and it is cut short. */
+const MAX_CAMPAIGN_ITEMS = 2;
 
 function placementSummary(c: StoreCampaignAdmin): string {
   const parts: string[] = [];
@@ -150,6 +190,9 @@ export function StoreCampaignsView() {
   // The moment the list was loaded: statuses ("Đang hiển thị", "Sắp chạy"…)
   // are read against it, not against a clock that moves while rendering.
   const [now, setNow] = useState(0);
+  // Orders at each campaign's price; null while loading or if it failed
+  // (the list stays usable without it).
+  const [orderStats, setOrderStats] = useState<Map<string, CampaignOrderStats> | null>(null);
 
   function reload() {
     fetchStoreCampaignsAdmin()
@@ -157,6 +200,9 @@ export function StoreCampaignsView() {
         setNow(Date.now());
         setCampaigns(rows);
         setLoadError(null);
+        fetchCampaignOrderStats(rows)
+          .then(setOrderStats)
+          .catch(() => setOrderStats(null));
       })
       .catch((error) => setLoadError(campaignErrorMessage(error)));
   }
@@ -165,6 +211,14 @@ export function StoreCampaignsView() {
   const shadowed = useMemo(() => shadowedCampaignIds(campaigns ?? [], now), [campaigns, now]);
 
   async function toggle(c: StoreCampaignAdmin, enabled: boolean) {
+    // One click on the list changes what every customer sees, so ask first.
+    const inWindow = now >= new Date(c.startsAt).getTime() && now < new Date(c.endsAt).getTime();
+    const question = enabled
+      ? inWindow
+        ? `Bật "${c.title}"? Chiến dịch đang trong thời gian chạy, khách sẽ thấy popup và giá ưu đãi ngay.`
+        : `Bật "${c.title}"? Khách chỉ thấy từ ${formatDay(c.startsAt)} đến hết ${lastDay(c.endsAt)}.`
+      : `Tắt "${c.title}"? Khách sẽ không thấy popup và giá ưu đãi nữa; đơn theo giá ưu đãi cũng bị từ chối.`;
+    if (!window.confirm(question)) return;
     setToggling(c.id);
     try {
       const saved = await setStoreCampaignEnabled(c.id, enabled);
@@ -221,9 +275,18 @@ export function StoreCampaignsView() {
                       {c.items.map((item) => `${item.label || item.itemId}: ${formatCampaignPrice(item.price, c.market)}`).join(" · ")}
                     </div>
                     <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>Hiện ở: {placementSummary(c)}</div>
+                    {orderStats?.get(c.id) ? (
+                      <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2, fontWeight: 600 }}>
+                        {orderStatsLine(orderStats.get(c.id)!, c.market)}
+                      </div>
+                    ) : null}
+                    {c.updatedAt ? (
+                      <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginTop: 2 }}>Sửa lần cuối: {formatStamp(c.updatedAt)}</div>
+                    ) : null}
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 12, marginLeft: "auto" }}>
                     <Switch on={c.enabled} disabled={toggling === c.id} label={c.enabled ? "Tắt popup" : "Bật popup"} onChange={(next) => toggle(c, next)} />
+                    <GhostBtn onClick={() => setEditing({ draft: duplicateOf(c), isNew: true })}>Nhân bản</GhostBtn>
                     <GhostBtn onClick={() => setEditing({ draft: { ...c, items: c.items.map((i) => ({ ...i })) }, isNew: false })}>Sửa</GhostBtn>
                   </div>
                 </div>
@@ -316,7 +379,12 @@ function CampaignEditor({
 
   const days = daysBetween(draft.startsAt, draft.endsAt);
   const catalogById = useMemo(() => new Map((catalog ?? []).map((item) => [item.id, item])), [catalog]);
-  const campaignId = isNew ? `${slug(draft.priceLabel) || "uu-dai"}-${draft.market.toLowerCase()}-${localInput(draft.startsAt).slice(0, 10).replace(/-/g, "")}` : draft.id;
+  const baseId = `${slug(draft.priceLabel) || "uu-dai"}-${draft.market.toLowerCase()}-${localInput(draft.startsAt).slice(0, 10).replace(/-/g, "")}`;
+  let campaignId = draft.id;
+  if (isNew) {
+    campaignId = baseId;
+    for (let n = 2; takenIds.has(campaignId); n += 1) campaignId = `${baseId}-${n}`;
+  }
 
   const priceProblems = draft.items.flatMap((item) => {
     const base = catalogById.get(item.itemId);
@@ -370,16 +438,16 @@ function CampaignEditor({
       pushToast("Hãy chọn ít nhất một sản phẩm");
       return;
     }
+    if (draft.items.length > MAX_CAMPAIGN_ITEMS) {
+      pushToast(`Popup trong app chỉ hiện được ${MAX_CAMPAIGN_ITEMS} sản phẩm — bỏ bớt sản phẩm`);
+      return;
+    }
     if (priceProblems.length) {
       pushToast(priceProblems[0]);
       return;
     }
     if (new Date(draft.endsAt).getTime() <= new Date(draft.startsAt).getTime()) {
       pushToast("Ngày kết thúc phải sau ngày bắt đầu");
-      return;
-    }
-    if (isNew && takenIds.has(campaignId)) {
-      pushToast("Đã có chiến dịch cùng tên, cùng ngày bắt đầu — đổi tên ưu đãi hoặc ngày bắt đầu");
       return;
     }
     setSaving(true);
@@ -411,7 +479,7 @@ function CampaignEditor({
         </div>
       }
     >
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 360px", gap: 24, alignItems: "start" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 375px", gap: 24, alignItems: "start" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <Section title="Bật / tắt và thời gian" hint="Tắt là app ẩn popup, thẻ và giá ưu đãi ngay ở lần tải tiếp theo; đơn đặt theo giá ưu đãi cũng bị từ chối.">
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -420,7 +488,7 @@ function CampaignEditor({
                 {draft.enabled ? "Đang bật" : "Đang tắt"}
               </span>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 10 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "120px minmax(0, 1fr) 80px minmax(0, 1fr)", gap: 10 }}>
               <div>
                 <FieldLabel>Thị trường</FieldLabel>
                 <select
@@ -439,7 +507,7 @@ function CampaignEditor({
                 <input type="datetime-local" value={localInput(draft.startsAt)} onChange={(e) => setStart(e.target.value)} style={inputStyle} />
               </div>
               <div>
-                <FieldLabel>Số ngày hiển thị</FieldLabel>
+                <FieldLabel>Số ngày</FieldLabel>
                 <input type="number" min={1} max={366} value={days} onChange={(e) => setDays(Number(e.target.value))} style={inputStyle} />
               </div>
               <div>
@@ -496,7 +564,7 @@ function CampaignEditor({
                 <FieldLabel>Dòng ghi chú dưới giá</FieldLabel>
                 <input value={draft.note} maxLength={80} onChange={(e) => patch({ note: e.target.value })} style={inputStyle} />
               </div>
-              <GhostBtn onClick={() => patch({ note: `Ưu đãi đến hết ngày ${lastDay(draft.endsAt)}` })}>Lấy theo ngày kết thúc</GhostBtn>
+              <GhostBtn onClick={() => patch({ note: noteFor(draft.endsAt) })}>Lấy theo ngày kết thúc</GhostBtn>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
               <div>
@@ -527,7 +595,10 @@ function CampaignEditor({
             </div>
           </Section>
 
-          <Section title="Sản phẩm và giá ưu đãi" hint="Mỗi sản phẩm thành một ô trong popup. Giá ưu đãi phải thấp hơn giá niêm yết.">
+          <Section
+            title="Sản phẩm và giá ưu đãi"
+            hint={`Mỗi sản phẩm thành một ô trong popup, tối đa ${MAX_CAMPAIGN_ITEMS} ô trên một hàng. Ô đầu tiên được chọn sẵn khi popup mở. Giá ưu đãi phải thấp hơn giá niêm yết.`}
+          >
             {catalog === null ? (
               <div style={{ fontSize: 13, color: "var(--text-muted)" }}>Đang tải sản phẩm…</div>
             ) : (
@@ -570,21 +641,33 @@ function CampaignEditor({
                         <FieldLabel>Nhãn góc (tuỳ chọn)</FieldLabel>
                         <input value={item.tag} placeholder="Quà trọn bộ" maxLength={24} onChange={(e) => updateItem(index, { tag: e.target.value })} style={inputStyle} />
                       </div>
-                      <button
-                        type="button"
-                        aria-label="Bỏ sản phẩm"
-                        onClick={() => setDraft((d) => ({ ...d, items: d.items.filter((_, i) => i !== index) }))}
-                        style={{ border: "none", background: "none", cursor: "pointer", padding: 8 }}
-                      >
-                        <Icon name="trash-2" size={16} color="var(--error)" />
-                      </button>
+                      <div style={{ display: "flex", alignItems: "center" }}>
+                        {index > 0 ? (
+                          <button
+                            type="button"
+                            title="Đưa lên đầu (ô được chọn sẵn)"
+                            onClick={() => setDraft((d) => ({ ...d, items: [d.items[index], ...d.items.filter((_, i) => i !== index)] }))}
+                            style={{ border: "none", background: "none", cursor: "pointer", padding: 6, fontSize: 12, fontWeight: 600, color: "var(--color-primary)", fontFamily: "var(--font-family)" }}
+                          >
+                            Lên đầu
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          aria-label="Bỏ sản phẩm"
+                          onClick={() => setDraft((d) => ({ ...d, items: d.items.filter((_, i) => i !== index) }))}
+                          style={{ border: "none", background: "none", cursor: "pointer", padding: 8 }}
+                        >
+                          <Icon name="trash-2" size={16} color="var(--error)" />
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
                 {priceProblems.length ? (
                   <div style={{ fontSize: 12.5, color: "var(--error)" }}>{priceProblems.join(" · ")}</div>
                 ) : null}
-                {draft.items.length < 6 && unusedCatalog.length ? (
+                {draft.items.length < MAX_CAMPAIGN_ITEMS && unusedCatalog.length ? (
                   <div>
                     <GhostBtn
                       onClick={() => {
@@ -607,17 +690,19 @@ function CampaignEditor({
   );
 }
 
-// Mirrors TheraHOME-APP/src/components/store/StoreCampaignPopup.tsx closely
-// enough to judge copy length and picture crop. The app's popup is a dark
-// card; these rgba values match its storeColors (campaignChip / campaignScrim),
-// which have no token on the web.
-const previewCard: CSSProperties = {
-  background: "rgba(12,19,26,0.96)",
-  borderRadius: 24,
-  overflow: "hidden",
-  color: "var(--text-on-primary)",
-  boxShadow: "var(--shadow-card)",
-};
+// A copy of TheraHOME-APP/src/components/store/StoreCampaignPopup.tsx at a
+// 375pt phone: card = min(screen − 40, 380) = 335, photo = card × 0.75, the
+// same type sizes, and the same line limits — the app cuts text that runs
+// past them with "…", so the preview has to as well or staff are shown copy
+// customers never see. Colours are the app's own (tokens --campaign-*).
+const PHONE_CARD = 335;
+const PHONE_PHOTO = Math.round(PHONE_CARD * 0.75);
+
+function clamp(lines: number): CSSProperties {
+  return lines === 1
+    ? { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }
+    : { display: "-webkit-box", WebkitLineClamp: lines, WebkitBoxOrient: "vertical", overflow: "hidden" };
+}
 
 function PopupPreview({
   draft,
@@ -633,26 +718,53 @@ function PopupPreview({
   const picked = Math.min(selected, Math.max(0, draft.items.length - 1));
   return (
     <div style={{ position: "sticky", top: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-      <FieldLabel>Xem trước trong app</FieldLabel>
-      <div style={{ background: "rgba(4,8,12,0.74)", borderRadius: 20, padding: 14 }}>
-        <div style={previewCard}>
-          <div style={{ position: "relative", height: 190 }}>
+      <FieldLabel>Xem trước trong app (iPhone 375pt)</FieldLabel>
+      <div style={{ background: "var(--campaign-scrim)", borderRadius: 24, padding: "20px 0", display: "flex", justifyContent: "center" }}>
+        <div
+          style={{
+            width: PHONE_CARD,
+            borderRadius: 28,
+            overflow: "hidden",
+            background: "var(--campaign-panel)",
+            color: "var(--campaign-panel-text)",
+            fontFamily: "var(--font-family)",
+          }}
+        >
+          <div style={{ position: "relative", height: PHONE_PHOTO }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={draft.imageUrl || DEFAULT_IMAGE} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-            <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(12,19,26,0) 45%, rgba(12,19,26,0.96) 100%)" }} />
+            <div style={{ position: "absolute", inset: 0, background: "var(--campaign-photo-fade)" }} />
             {draft.eyebrow ? (
-              <div style={{ position: "absolute", top: 12, left: 12, padding: "5px 10px", borderRadius: 999, background: "rgba(12,19,26,0.58)", color: "var(--accent-yellow)", fontSize: 10.5, fontWeight: 800, letterSpacing: 1.2 }}>
+              <div
+                style={{
+                  position: "absolute",
+                  left: 14,
+                  top: 14,
+                  height: 26,
+                  padding: "0 11px",
+                  borderRadius: 13,
+                  display: "flex",
+                  alignItems: "center",
+                  background: "var(--campaign-chip)",
+                  color: "var(--campaign-gold)",
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: 1.1,
+                }}
+              >
                 {draft.eyebrow}
               </div>
             ) : null}
-            <div style={{ position: "absolute", top: 10, right: 10, width: 28, height: 28, borderRadius: 999, background: "rgba(12,19,26,0.58)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <Icon name="x" size={14} color="var(--text-on-primary)" />
+            <div style={{ position: "absolute", top: 12, right: 12, width: 36, height: 36, borderRadius: 18, background: "var(--campaign-chip)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <Icon name="x" size={18} color="var(--campaign-panel-text)" />
             </div>
           </div>
-          <div style={{ padding: "0 16px 16px", marginTop: -28, position: "relative" }}>
-            <div style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.2 }}>{draft.title || "Tiêu đề popup"}</div>
-            {draft.body ? <div style={{ fontSize: 12.5, opacity: 0.75, marginTop: 6, lineHeight: 1.45 }}>{draft.body}</div> : null}
-            <div style={{ display: "grid", gridTemplateColumns: draft.items.length > 1 ? "1fr 1fr" : "1fr", gap: 8, marginTop: 14 }}>
+          <div style={{ padding: "0 20px 20px", marginTop: -26, position: "relative" }}>
+            <div style={{ fontSize: 26, lineHeight: "31px", fontWeight: 700, ...clamp(2) }}>{draft.title || "Tiêu đề popup"}</div>
+            {draft.body ? (
+              <div style={{ fontSize: 15, lineHeight: "21px", marginTop: 6, color: "var(--campaign-panel-muted)", ...clamp(3) }}>{draft.body}</div>
+            ) : null}
+            <div style={{ display: "flex", gap: 10, marginTop: 18, paddingTop: 4 }}>
               {draft.items.map((item, index) => {
                 const base = catalog.get(item.itemId);
                 const active = index === picked;
@@ -662,41 +774,81 @@ function PopupPreview({
                     key={`${item.itemId}-${index}`}
                     onClick={() => onSelect(index)}
                     style={{
+                      flex: 1,
+                      minWidth: 0,
                       position: "relative",
                       textAlign: "left",
-                      padding: "14px 10px 10px",
-                      borderRadius: 14,
-                      border: active ? "2px solid var(--color-primary)" : "2px solid transparent",
-                      background: "rgba(255,255,255,0.07)",
-                      color: "var(--text-on-primary)",
+                      padding: "14px 12px 12px",
+                      borderRadius: 18,
+                      border: `1.5px solid ${active ? "var(--campaign-panel-action)" : "var(--campaign-panel-track)"}`,
+                      background: "var(--campaign-panel-track)",
+                      color: "var(--campaign-panel-text)",
                       cursor: "pointer",
                       fontFamily: "var(--font-family)",
                     }}
                   >
                     {item.tag ? (
-                      <span style={{ position: "absolute", top: -9, left: 10, padding: "2px 8px", borderRadius: 999, background: "var(--error)", fontSize: 10, fontWeight: 700 }}>{item.tag}</span>
+                      <span
+                        style={{
+                          position: "absolute",
+                          top: -10,
+                          left: 10,
+                          maxWidth: "90%",
+                          height: 20,
+                          lineHeight: "20px",
+                          padding: "0 8px",
+                          borderRadius: 10,
+                          background: "var(--campaign-red)",
+                          fontSize: 11,
+                          fontWeight: 700,
+                          boxSizing: "border-box",
+                          ...clamp(1),
+                        }}
+                      >
+                        {item.tag}
+                      </span>
                     ) : null}
-                    <div style={{ fontSize: 11.5, opacity: 0.8 }}>{item.label || base?.name || "Sản phẩm"}</div>
-                    <div style={{ fontSize: 16, fontWeight: 800, marginTop: 2 }}>{item.price > 0 ? formatCampaignPrice(item.price, draft.market) : "—"}</div>
-                    {base?.priceText ? <div style={{ fontSize: 11, opacity: 0.5, textDecoration: "line-through" }}>{base.priceText}</div> : null}
+                    <div style={{ fontSize: 13, lineHeight: "17px", color: "var(--campaign-panel-muted)", ...clamp(1) }}>{item.label || base?.name || "Sản phẩm"}</div>
+                    <div style={{ fontSize: 17, lineHeight: "22px", fontWeight: 700, marginTop: 4, fontVariantNumeric: "tabular-nums", ...clamp(1) }}>
+                      {item.price > 0 ? formatCampaignPrice(item.price, draft.market) : "—"}
+                    </div>
+                    {base?.listPrice && item.price > 0 && item.price < base.listPrice ? (
+                      <div style={{ fontSize: 12.5, lineHeight: "16px", marginTop: 1, color: "var(--campaign-panel-faint)", textDecoration: "line-through", ...clamp(1) }}>
+                        {formatCampaignPrice(base.listPrice, draft.market)}
+                      </div>
+                    ) : null}
                   </button>
                 );
               })}
             </div>
             {draft.note ? (
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, fontSize: 11.5, opacity: 0.8, marginTop: 12 }}>
-                <Icon name="sparkles" size={12} color="var(--accent-yellow)" />
-                {draft.note}
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 14 }}>
+                <Icon name="gift" size={14} color="var(--campaign-gold)" />
+                <span style={{ fontSize: 13, lineHeight: "18px", color: "var(--campaign-panel-muted)", minWidth: 0, ...clamp(2) }}>{draft.note}</span>
               </div>
             ) : null}
-            <div style={{ marginTop: 12, padding: "11px 0", borderRadius: 999, background: "var(--color-primary)", textAlign: "center", fontWeight: 700, fontSize: 14 }}>
-              {draft.cta || "Đặt hàng"}
+            <div
+              style={{
+                marginTop: 14,
+                height: 52,
+                borderRadius: 26,
+                background: "var(--campaign-panel-action)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "0 16px",
+                fontWeight: 700,
+                fontSize: 17,
+              }}
+            >
+              <span style={{ minWidth: 0, ...clamp(1) }}>{draft.cta || "Đặt hàng"}</span>
             </div>
           </div>
         </div>
       </div>
       <div style={{ fontSize: 11.5, color: "var(--text-muted)", lineHeight: 1.5 }}>
-        Bản xem trước gần đúng; chữ quá dài sẽ xuống dòng giống trong app. Bấm vào ô sản phẩm để xem ô được chọn.
+        Cùng kích thước, cỡ chữ và giới hạn dòng như app: chữ bị cắt “…” ở đây thì trong app cũng bị cắt. Tiêu đề tối đa 2 dòng,
+        mô tả 3 dòng, ghi chú 2 dòng, tên ô và nhãn góc 1 dòng. Bấm vào ô sản phẩm để xem ô được chọn.
       </div>
     </div>
   );
