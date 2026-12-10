@@ -8,9 +8,43 @@ Workers + D1, gói miễn phí. **Trang không gọi Supabase lúc khách mở**
 đăng nhập.)
 
 - Trang: https://therahome-app.therahome-crm.workers.dev
-- Worker đồng bộ: `therahome-app-cron`, 15 phút một lần
+- Worker đồng bộ: `therahome-app-cron` — **ĐANG TẮT** (xem dưới)
 - D1: `therahome-duphong` (vùng APAC; D1 không đổi tên được, khách không thấy)
 - DNS therahomeai.com vẫn ở Tenten (chủ quyết 09/12/2026), nên chưa có tên miền riêng
+
+## Đang tắt (từ 10/12/2026)
+
+Web là dự phòng, chưa ai dùng, nên phần đồng bộ bị tắt cho khỏi tốn hạn mức
+Supabase. Trang web vẫn chạy nhưng dữ liệu trong D1 đứng yên ở 10/12/2026;
+việc khách làm trên web nằm trong hàng đợi D1, không về Supabase.
+
+Đã tắt:
+- 35 trigger `web_mirror` trên Supabase (ghi ~1.200 dòng/ngày vào
+  `web_thay_doi`), và đã xoá sạch `web_thay_doi` (26 MB). Migration
+  `TheraHOME-APP/supabase/migrations/202612102000_web_mirror_switched_off.sql`.
+- Lịch của worker `therahome-app-cron` (`crons: []`), trước gọi `web_keo`
+  96 lần/ngày.
+
+Không xoá gì khác: các hàm `web_keo`/`web_ghi_ho`/`web_nap_lai`, D1, secret,
+worker web đều còn. Trang web chỉ gọi Supabase khi có người đăng nhập lần
+đầu trên web (hỏi mật khẩu GoTrue).
+
+**Bật lại — đúng thứ tự:**
+1. Bật trigger trên Supabase (SQL editor):
+   ```sql
+   do $$ declare r record; begin
+     for r in select c.relnamespace::regnamespace sch, c.relname tbl
+                from pg_trigger t join pg_class c on c.oid = t.tgrelid
+               where t.tgname = 'web_mirror' and not t.tgisinternal loop
+       execute format('alter table %s.%I enable trigger web_mirror', r.sch, r.tbl);
+     end loop; end $$;
+   ```
+2. Xếp lại toàn bộ dữ liệu vào nhật ký (thay đổi lúc tắt không được ghi):
+   gọi `web_nap_lai(p_bang)` cho từng bảng trong `web_cau_hinh_bang`
+   (`npm run dong-bo:may -- --nap-lai` làm đúng việc đó, rồi kéo vào D1 local).
+3. Trả `"crons": ["*/15 * * * *"]` vào `cron/wrangler.jsonc` rồi
+   `npx wrangler deploy --config cron/wrangler.jsonc`. Lần chạy đầu kéo lại
+   hết vào D1 thật (vài nghìn dòng D1 — xem "Giới hạn gói miễn phí").
 
 ## Đăng nhập — không dùng Supabase Auth
 

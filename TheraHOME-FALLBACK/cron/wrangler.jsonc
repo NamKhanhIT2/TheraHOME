@@ -9,9 +9,10 @@
   // cho export `scheduled`, nên nhét cron vào đó là đi sửa file sinh tự động —
   // hỏng im lặng ở lần build sau. (04/11/2026)
   "triggers": {
-    // 15 phút một lần (09/12/2026). Hàng đợi rỗng thì không gọi Supabase;
-    // không có thay đổi thì lần kéo trả mảng rỗng.
-    "crons": ["*/15 * * * *"]
+    // TẮT từ 10/12/2026: web dự phòng chưa dùng, khỏi tốn hạn mức Supabase.
+    // Bật lại: "crons": ["*/15 * * * *"] — nhưng bật trigger + nạp lại trước,
+    // xem README mục "Đang tắt".
+    "crons": []
   },
 
   "d1_databases": [
