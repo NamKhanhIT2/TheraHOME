@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ splash icon, deliberately empty. The owner asked for no logo at
+  launch (2026-11-10), and iOS shows only the background colour. Without an
+  icon the expo-splash-screen plugin still points
+  windowSplashScreenAnimatedIcon at @drawable/splashscreen_logo, so a missing
+  file breaks resource linking. This blank vector fills that slot.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+  <path
+      android:fillColor="@android:color/transparent"
+      android:pathData="M0,0h108v108h-108z" />
+</vector>

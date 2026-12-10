@@ -43,7 +43,7 @@
     },
     "android": {
       "package": "ai.therahome",
-      "versionCode": 32,
+      "versionCode": 33,
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#0169ED",
@@ -109,7 +109,12 @@
         "expo-splash-screen",
         {
           "resizeMode": "contain",
-          "backgroundColor": "#F3F7FC"
+          "backgroundColor": "#F3F7FC",
+          "android": {
+            "drawable": {
+              "icon": "./assets/android-splash-blank.xml"
+            }
+          }
         }
       ],
       "expo-audio",
