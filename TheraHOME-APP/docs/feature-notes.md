@@ -11810,3 +11810,24 @@ ngày gần 29 GB. Quy tắc:
 
 - tra log trong khung ≤24 giờ, luôn có bộ lọc theo nguồn;
 - không để tab Logs/Reports của Supabase mở và tự làm mới.
+
+**Cập nhật cùng ngày: cron đã TẠM DỪNG** (migration `202612101700`,
+`active := false`). Chủ máy: "hiện tại tôi đang chưa dùng cái này vì đang sử
+dụng pancake nên tạm dừng để tránh vượt mức". Khi job dừng, việc lỗi không
+được thử lại và phần còn lại của lô tạo vận đơn hàng loạt nằm chờ, nhưng
+không mất. Tạo một vận đơn lẻ trong CRM vẫn chạy. **Bật lại TRƯỚC khi đội bắt
+đầu tạo vận đơn bằng CRM**; câu lệnh nằm trong migration.
+
+Đo thêm (24 giờ tới 10/12): chính Worker CRM gọi Supabase khoảng 1.670
+request/ngày để xử lý webhook Shopify và Viettel Post, nặng khoảng 3 MB/ngày,
+tức khoảng 11% log ghi. Con số này lớn hơn cả cron. Các request đó có UA rỗng
+và không gắn người dùng, gọi vào các đường:
+
+- `vtp_wards_v3` (328), `orders`, `webhook_events` (POST + PATCH);
+- `addresses`, `customers`, `order_items` (xoá rồi ghi lại);
+- `variants`, `vtp_provinces_v3`.
+
+Webhook Shopify của CRM được đăng ký trong Shopify Admin → Settings →
+Notifications, ở cấp cửa hàng, nên Admin API không thấy được. Topic
+`orders/create` còn có webhook của app (`shopify-order-webhook` trên
+supabase.co, dùng cho kích hoạt app). Webhook đó **không được gỡ**.
