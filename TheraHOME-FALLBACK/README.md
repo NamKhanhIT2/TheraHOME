@@ -97,8 +97,15 @@ trên `therahome-app-cron`. Sửa `wrangler.jsonc` thì chạy `npm run cf:typeg
 
 ## Giới hạn gói miễn phí
 
-- Gói miễn phí ghi 10 ms CPU mỗi lượt; trang Next vẽ ở máy chủ đo được
-  100–470 ms (09/12/2026) mà vẫn chạy. Chủ chọn giữ miễn phí và theo dõi:
+- Gói miễn phí ghi 10 ms CPU mỗi lượt; trang Next vẽ ở máy chủ không xuống
+  được mức đó (trang đăng nhập không đọc dữ liệu vẫn ~20 ms). Đo 10/12/2026
+  bằng `wrangler tail --format json` (trường `cpuTime`): lượt đầu trên isolate
+  mới 150–400 ms, các lượt sau 20–60 ms. `worker.ts` import tĩnh server Next
+  và `routePreloadingBehavior: "onStart"` đẩy việc nạp code sang lúc khởi động
+  isolate (~115 ms, giới hạn 1 s, đo bằng `wrangler check startup`): tổng CPU
+  cùng một loạt 36 lượt mở giảm 2.738 → 2.028 ms. Phần còn lại là React vẽ
+  trang lần đầu trên isolate mới, không nạp trước được. Tới 10/12 chưa có
+  lượt nào bị chặn. Chủ chọn giữ miễn phí và theo dõi:
   Workers & Pages → therahome-app → Metrics → Errors. Thấy lỗi 1102 thì tính
   tiếp (giảm việc vẽ ở máy chủ hoặc gói 5 USD/tháng).
 - D1: 5 triệu dòng đọc, 100.000 dòng ghi mỗi ngày (theo giờ UTC). Mỗi dòng

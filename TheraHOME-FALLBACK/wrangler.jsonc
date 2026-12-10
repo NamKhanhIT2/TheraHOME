@@ -3,7 +3,7 @@
   // Đổi từ "therahome-duphong" (09/12/2026): đây là web app của khách, không
   // còn là trang dự phòng. Địa chỉ: therahome-app.<tên phụ tài khoản>.workers.dev
   "name": "therahome-app",
-  "main": ".open-next/worker.js",
+  "main": "worker.ts",
   "compatibility_date": "2026-10-01",
 
   // Giống CRM: Next chạy trên Node runtime nên `nodejs_compat` là bắt buộc.
