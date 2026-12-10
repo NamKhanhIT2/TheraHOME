@@ -1357,6 +1357,26 @@ const IMAGE_EXTENSIONS: Record<string, string> = {
   "image/webp": "webp",
 };
 
+/** A store campaign's popup picture ("Popup quà tặng"). Goes under
+ * `campaigns/` in store-images — the one folder there CSKH may write to
+ * (202612101000); product pictures stay admin-only. The app shows it in a
+ * card about 380pt wide, so 1200px is plenty for a 3× screen. */
+export async function uploadStoreCampaignImage(campaignId: string, file: File) {
+  if (!file.type.startsWith("image/")) throw new Error("invalid_image_type");
+  if (file.size > 15 * 1024 * 1024) throw new Error("image_too_large");
+  const blob = await downscaleImage(file, 1200);
+  if (blob.size > 5 * 1024 * 1024) throw new Error("image_too_large");
+  const safeExtension = IMAGE_EXTENSIONS[blob.type] ?? "jpg";
+  const path = `campaigns/${campaignId}/${Date.now()}.${safeExtension}`;
+  const { error } = await supabase.storage.from("store-images").upload(path, blob, {
+    contentType: blob.type || "image/jpeg",
+    cacheControl: "31536000",
+    upsert: false,
+  });
+  if (error) throw error;
+  return supabase.storage.from("store-images").getPublicUrl(path).data.publicUrl;
+}
+
 export async function uploadPhasePromoImage(phaseId: string, kind: "cross-sell" | "unlock", file: File) {
   if (!file.type.startsWith("image/")) throw new Error("invalid_image_type");
   if (file.size > 15 * 1024 * 1024) throw new Error("image_too_large");

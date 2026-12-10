@@ -2593,6 +2593,7 @@ export type Database = {
       store_campaigns: {
         Row: {
           created_at: string
+          enabled: boolean
           ends_at: string
           id: string
           items: Json
@@ -2604,11 +2605,17 @@ export type Database = {
           popup_note: string | null
           popup_title: string
           price_label: string
+          roadmap_from_day: number
+          show_roadmap: boolean
+          show_store_popup: boolean
+          show_store_tag: boolean
           starts_at: string
           updated_at: string
+          updated_by: string | null
         }
         Insert: {
           created_at?: string
+          enabled?: boolean
           ends_at: string
           id: string
           items?: Json
@@ -2620,11 +2627,17 @@ export type Database = {
           popup_note?: string | null
           popup_title: string
           price_label: string
+          roadmap_from_day?: number
+          show_roadmap?: boolean
+          show_store_popup?: boolean
+          show_store_tag?: boolean
           starts_at: string
           updated_at?: string
+          updated_by?: string | null
         }
         Update: {
           created_at?: string
+          enabled?: boolean
           ends_at?: string
           id?: string
           items?: Json
@@ -2636,8 +2649,13 @@ export type Database = {
           popup_note?: string | null
           popup_title?: string
           price_label?: string
+          roadmap_from_day?: number
+          show_roadmap?: boolean
+          show_store_popup?: boolean
+          show_store_tag?: boolean
           starts_at?: string
           updated_at?: string
+          updated_by?: string | null
         }
         Relationships: []
       }

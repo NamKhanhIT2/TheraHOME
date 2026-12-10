@@ -11519,7 +11519,7 @@ thư giãn cổ vai gáy mỗi tối, có lộ trình 14 ngày đồng hành tr�
 
 **Đổi/tắt sau này:** sửa dòng `store_campaigns` (giá, chữ, `ends_at`); xoá
 hoặc lùi `ends_at` về quá khứ là tắt cả giá lẫn popup, không cần build.
-Console Admin chưa có màn sửa bảng này.
+Từ 2026-12-10 việc này làm trên console, mục "Popup quà tặng" (xem dưới).
 
 **Đã đưa lên (2026-12-08, chủ app cho phép trong chat):** migration
 `store_campaigns_tet_prices` trên production (dòng `tet-2027-vn` đang chạy);
@@ -11683,3 +11683,65 @@ chủ app yêu cầu):**
 - CHƯA làm lại: "Đặt hàng" từ popup tab Lộ trình ở bản cuối (đã thử ở bản
   trước, cùng form); muốn thấy lại popup Lộ trình trên máy thử phải xoá dữ
   liệu app (mất giỏ hàng của chủ app).
+
+
+## 2026-12-10 — "Popup quà tặng": CSKH quản lý chiến dịch trên console
+
+Chủ app yêu cầu: "làm thêm 1 mục trên web cskh có thể quản lý được popup quà
+tặng như: chỉnh sửa đc nội dung, vị trí hiển thị, hiển thị bao nhiêu ngày,
+bật tắt...". Màn hình nằm ở TheraHOME-WEB, `StoreCampaignsView`, có trong cả
+NAV_CARE lẫn NAV_ADMIN.
+
+**Migration `202612101000_store_campaigns_managed_from_the_console.sql`:**
+
+- **Cột mới:**
+  - `enabled` (bật/tắt).
+  - `show_store_popup`, `show_store_tag`, `show_roadmap`: ba vị trí hiển thị.
+  - `roadmap_from_day`: popup ở Lộ trình bắt đầu hiện từ ngày tập thứ mấy (1–60).
+  - `updated_by`.
+
+  Các cột đều có mặc định trùng với cách 1.0.7 đang chạy: bật, hiện ở cả ba
+  chỗ, từ ngày 3.
+- **Policy đọc:** đổi thành `using (enabled)`. Tắt một chiến dịch là nó biến
+  khỏi mọi app, kể cả 1.0.7, ngay lần tải sau.
+- **Ghi:** vẫn không có policy ghi trên bảng. Staff (admin hoặc cskh) đi qua
+  ba RPC SECURITY DEFINER:
+  - `staff_store_campaigns()`: đọc mọi dòng, kể cả dòng đang tắt.
+  - `staff_save_store_campaign(jsonb)`: kiểm cả dòng rồi mới upsert (mã, thị
+    trường, khung giờ, độ dài chữ, 1–6 sản phẩm có thật trong
+    `store_items` của đúng thị trường, giá > 0).
+  - `staff_set_store_campaign_enabled(id, bool)`.
+- **Storage:** policy `staff upload campaign images` cho admin và cskh tải ảnh
+  vào `store-images/campaigns/`. Ảnh sản phẩm vẫn chỉ admin được tải.
+
+**Edge function `place-app-order`:** `campaignPrice` lọc thêm
+`.eq('enabled', true)`, nên tắt chiến dịch là đơn theo giá ưu đãi bị từ chối
+ngay. Đơn đó vẫn bị từ chối dù điện thoại còn đang mở popup đã tải từ trước.
+**Thứ tự bắt buộc:** chạy migration TRƯỚC rồi mới deploy hàm. Deploy hàm trước
+thì truy vấn hỏi một cột chưa có, và mọi đơn chiến dịch sẽ lỗi.
+
+**Có hiệu lực ngay với 1.0.7** (app đọc thẳng các cột này):
+
+- chữ trên popup và ảnh;
+- tên ưu đãi;
+- sản phẩm và giá;
+- ngày bắt đầu và kết thúc;
+- bật/tắt.
+
+**Chỉ có hiệu lực với bản sau 1.0.7** (OTA hoặc build mới): bốn cột vị trí.
+`fetchStoreCampaign` đọc chúng vào `campaign.placement`, và từng chỗ dùng
+chúng như sau:
+
+- `app/(tabs)/store.tsx`: popup khi mở tab dùng `placement.storePopup`, thẻ
+  đỏ cạnh sản phẩm dùng `placement.storeTag`.
+- `CampaignOfferOnce.tsx`: dùng `placement.roadmap` và `roadmapFromDay`.
+  `CAMPAIGN_ROADMAP_DAY` chỉ còn là giá trị mặc định.
+
+**Giá ưu đãi phải thấp hơn giá niêm yết.** Server so với số rút ra từ
+`price_text`, gom mọi chữ số lại (`amountFrom`). Console tính đúng cách đó
+(`listPriceOf`), cảnh báo và chặn lưu khi giá không thấp hơn. RPC không kiểm
+điều này vì `price_text` chỉ là chữ hiển thị.
+
+**Một thị trường chỉ hiện một chiến dịch:** chiến dịch đang chạy và bắt đầu
+muộn nhất. Console gắn nhãn "Bị chiến dịch mới hơn che" cho những chiến dịch
+đang chạy mà bị chiến dịch khác che mất.

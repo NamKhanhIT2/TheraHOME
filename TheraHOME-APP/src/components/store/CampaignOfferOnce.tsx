@@ -26,9 +26,11 @@ import { useAppStore } from '@/store/useAppStore';
 import { StoreCampaignPopup } from '@/components/store/StoreCampaignPopup';
 import { OrderFormModal } from '@/components/store/OrderFormModal';
 
-/** The roadmap day from which the Roadmap tab offers the campaign: by then
- * the customer has used the device for a couple of days and knows what it
- * is they would be giving. */
+/** The roadmap day from which the Roadmap tab offers the campaign when the
+ * row does not say: by then the customer has used the device for a couple of
+ * days and knows what it is they would be giving. The console sets it per
+ * campaign (`roadmap_from_day`, "Popup quà tặng"), and can switch this
+ * placement off altogether (`show_roadmap`). */
 export const CAMPAIGN_ROADMAP_DAY = 3;
 
 export function CampaignOfferOnce({ day, blocked }: {
@@ -49,9 +51,9 @@ export function CampaignOfferOnce({ day, blocked }: {
   const [ordering, setOrdering] = useState<StoreItemRow | null>(null);
 
   useEffect(() => {
-    if (!isFocused || blocked || !campaign || !userId) return;
+    if (!isFocused || blocked || !campaign?.placement.roadmap || !userId) return;
     const key = `${userId}:${campaign.id}`;
-    if (day < CAMPAIGN_ROADMAP_DAY || seen.includes(key)) return;
+    if (day < (campaign.placement.roadmapFromDay || CAMPAIGN_ROADMAP_DAY) || seen.includes(key)) return;
     markSeen(key);
     setOpen(true);
   }, [isFocused, blocked, campaign, userId, day, seen, markSeen]);

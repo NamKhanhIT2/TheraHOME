@@ -67,6 +67,18 @@ export interface StoreCampaign {
   cta: string;
   /** Null means the picture bundled with the app. */
   imageUrl: string | null;
+  /** Where it shows, set in the console's "Popup quà tặng" tab
+   * (202612101000). Each defaults to on, which is what builds that do not
+   * read these columns (1.0.7 as shipped) do unconditionally. */
+  placement: {
+    /** The popup each time the Store tab is opened. */
+    storePopup: boolean;
+    /** The red tag beside "−50%" on a covered product. */
+    storeTag: boolean;
+    /** The popup on the Roadmap tab, once per account, from `roadmapFromDay`. */
+    roadmap: boolean;
+    roadmapFromDay: number;
+  };
   /** The campaign's items as products of their own, at the campaign's
    * price — what the popup's "Đặt hàng" orders. NOT in the store's pager:
    * see `campaignProducts`. */
@@ -113,7 +125,7 @@ async function fetchStoreCampaign(market: StoreMarket): Promise<StoreCampaign | 
   const now = new Date().toISOString();
   const { data, error } = await supabase
     .from('store_campaigns')
-    .select('id, price_label, items, popup_eyebrow, popup_title, popup_body, popup_note, popup_cta, popup_image_url')
+    .select('id, price_label, items, popup_eyebrow, popup_title, popup_body, popup_note, popup_cta, popup_image_url, show_store_popup, show_store_tag, show_roadmap, roadmap_from_day')
     .eq('market', market)
     .lte('starts_at', now)
     .gt('ends_at', now)
@@ -133,6 +145,12 @@ async function fetchStoreCampaign(market: StoreMarket): Promise<StoreCampaign | 
     note: data.popup_note,
     cta: data.popup_cta,
     imageUrl: data.popup_image_url,
+    placement: {
+      storePopup: data.show_store_popup !== false,
+      storeTag: data.show_store_tag !== false,
+      roadmap: data.show_roadmap !== false,
+      roadmapFromDay: data.roadmap_from_day ?? 3,
+    },
     products: [],
   };
 }

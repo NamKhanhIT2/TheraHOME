@@ -31,6 +31,9 @@ export const NAV_ADMIN: NavItem[] = [
   // ai, hạn mức thật vẫn nằm ở các hàm phía server.
   { id: "subscription-plans", label: "Gói đăng ký", icon: "star" },
   { id: "coins", label: "Xu & quà tặng", icon: "sparkles" },
+  // store_campaigns — the gift popup in the app (copy, products, prices,
+  // dates, placement, on/off). Also in NAV_CARE: it was asked for there.
+  { id: "store-campaigns", label: "Popup quà tặng", icon: "megaphone" },
   // Per-product activation contacts, CSKH-managed — cũng có mặt ở NAV_CARE.
   { id: "activation", label: "Kích hoạt", icon: "shield" },
   {
@@ -99,6 +102,10 @@ export const NAV_CARE: NavItem[] = [
   { id: "subscribers", label: "Người đăng ký", icon: "star" },
   // CSKH posts the parcels, so the xu list belongs on their surface too.
   { id: "coins", label: "Xu & quà tặng", icon: "sparkles" },
+  // store_campaigns, edited through the staff_* RPCs (202612101000) —
+  // owner, 2026-12-10: "làm thêm 1 mục trên web cskh có thể quản lý được
+  // popup quà tặng".
+  { id: "store-campaigns", label: "Popup quà tặng", icon: "megaphone" },
   { id: "users", label: "User", icon: "users" },
 ];
 

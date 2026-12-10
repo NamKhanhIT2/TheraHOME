@@ -17,6 +17,7 @@ import { CommunityView } from "@/components/views/CommunityView";
 import { InsightsView } from "@/components/views/InsightsView";
 import { SubscribersView } from "@/components/views/SubscribersPanel";
 import { CoinsView } from "@/components/views/CoinsView";
+import { StoreCampaignsView } from "@/components/views/StoreCampaignsView";
 
 export default function CarePage() {
   return (
@@ -33,6 +34,7 @@ export default function CarePage() {
             {active === "insights" && <InsightsView />}
             {active === "subscribers" && <SubscribersView />}
             {active === "coins" && <CoinsView />}
+            {active === "store-campaigns" && <StoreCampaignsView />}
             {active === "notifications" && <NotificationsAdminView />}
             {active === "users" && <UsersView role="care" />}
           </>

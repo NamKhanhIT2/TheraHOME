@@ -2923,3 +2923,39 @@ chuyên viên đang bật thì mới thấy được giờ tạo sẵn.
 Mọi số liệu đều do các hàm SQL `lesson_watch_*` tính sẵn (chỉ admin/cskh gọi được), nên trang chỉ tải vài dòng. Trang tải lại khi đổi khoảng thời gian, tìm kiếm hoặc sang trang; không tự làm mới định kỳ. Một ngày tính là hoàn thành khi khách xem đủ 5 phút (xem TheraHOME-APP/docs/feature-notes.md, 2026-12-04). Chính sách quyền riêng tư thêm §2.5 và §5.2, giữ giống hệt bản trong app.
 
 **Thứ tự deploy:** chỉ deploy WEB sau khi migration `202612041800_…` đã chạy trên production. Nếu chưa, trang báo không tải được số liệu.
+
+
+## 2026-12-10 — CSKH/Admin → "Popup quà tặng"
+
+Chủ app yêu cầu một mục trên web CSKH để quản lý popup quà tặng trong app.
+Mục này quản lý được:
+
+- nội dung popup;
+- vị trí hiển thị;
+- số ngày hiển thị;
+- bật/tắt.
+
+Mục có mặt ở cả `/care` và `/admin` (id `store-campaigns`).
+
+**Các file:**
+
+- `src/components/views/StoreCampaignsView.tsx`: danh sách chiến dịch, form
+  sửa có xem trước popup, và upload ảnh.
+- `src/lib/storeCampaigns.ts`: lớp dữ liệu.
+- `uploadStoreCampaignImage` trong `src/lib/db.ts`.
+
+**Dữ liệu:** bảng `store_campaigns`. Chỉ đọc và ghi qua các RPC `staff_*`, vì
+policy SELECT của bảng ẩn những dòng đang tắt. Chi tiết, kèm phần nào có
+hiệu lực với bản app nào, ở TheraHOME-APP `docs/feature-notes.md` (2026-12-10).
+
+**Ngày giờ:** ô datetime-local hiểu theo múi giờ của máy đang mở console.
+Muốn ưu đãi chạy "đến hết ngày 27/01" thì `ends_at` phải là 28/01 00:00.
+Danh sách hiển thị ngày cuối là ngày liền trước `ends_at`.
+
+**Ảnh mặc định** là `public/campaigns/default-tet-2027.jpg`, bản sao của
+`assets/store/campaign-tet-2027.jpg` trong app. Console chỉ dùng nó để xem
+trước khi chiến dịch không có ảnh riêng.
+
+**Thứ tự deploy:** chỉ deploy web SAU KHI migration `202612101000_…` đã chạy
+trên production. Nếu chưa, mục này báo "Database chưa có chức năng quản lý
+popup".

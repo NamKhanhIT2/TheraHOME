@@ -11,6 +11,7 @@ import { RoutineView } from "@/components/views/RoutineView";
 import { ProductsView } from "@/components/views/ProductsView";
 import { SubscriptionPlansView } from "@/components/views/SubscriptionPlansView";
 import { CoinsView } from "@/components/views/CoinsView";
+import { StoreCampaignsView } from "@/components/views/StoreCampaignsView";
 import { ActivationView } from "@/components/views/ActivationView";
 import { AIPromptsView } from "@/components/views/AIPromptsView";
 import { NotificationsAdminView } from "@/components/views/NotificationsAdminView";
@@ -39,6 +40,7 @@ export default function AdminPage() {
             {active === "products" && <ProductsView />}
             {active === "subscription-plans" && <SubscriptionPlansView />}
             {active === "coins" && <CoinsView />}
+            {active === "store-campaigns" && <StoreCampaignsView />}
             {active === "activation" && <ActivationView />}
             {active === "site-content" && <SiteContentView />}
             {active === "app-content" && <AppContentView />}

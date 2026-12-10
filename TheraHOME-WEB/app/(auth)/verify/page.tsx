@@ -35,7 +35,11 @@ export default function VerifyPage() {
       }
       router.push(roles.includes("admin") ? "/admin" : "/care");
     } catch (reason) {
-      const message = reason instanceof Error ? reason.message : "";
+      // supabase.rpc rejects with a PostgrestError, a plain object rather
+      // than an Error — reading only Error.message turned every specific
+      // reason below into "Có lỗi xảy ra".
+      const message =
+        reason && typeof reason === "object" && "message" in reason ? String((reason as { message: unknown }).message) : "";
       if (message.includes("contact_already_claimed")) {
         setError("Số điện thoại/email này đã được liên kết với một tài khoản khác.");
       } else if (message.includes("account_already_has_contact")) {

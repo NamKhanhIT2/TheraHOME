@@ -71,6 +71,9 @@ async function campaignPrice(
     .select('price_label, items')
     .eq('id', campaignId)
     .eq('market', item.market)
+    // A campaign switched off in the console stops pricing orders at once,
+    // even from a phone that still shows the popup it loaded earlier.
+    .eq('enabled', true)
     .lte('starts_at', now)
     .gt('ends_at', now)
     .maybeSingle();

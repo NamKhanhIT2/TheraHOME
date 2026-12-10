@@ -20,8 +20,11 @@ still waiting on their phase:
   `store_categories` (3) + `store_items` (8, real, read by
   `useStoreCategories` — see `app/(tabs)/store.tsx`), `store_campaigns`
   (202612081300: a fixed price on chosen items for a window plus the Store
-  tab's popup copy; read by signed-in users, written only by the service
-  role; `place-app-order` charges the live campaign's price — see
+  tab's popup copy; signed-in users read only `enabled` rows, staff edit
+  every row through `staff_store_campaigns` / `staff_save_store_campaign` /
+  `staff_set_store_campaign_enabled` (202612101000, the console's "Popup
+  quà tặng"); placement columns `show_store_popup` / `show_store_tag` /
+  `show_roadmap` / `roadmap_from_day`; `place-app-order` charges the live campaign's price — see
   feature-notes 2026-12-08), `articles` (5, not wired to a screen yet).
 - **Account** (real, Phase 6): `profiles` (auto-created by a trigger on
   `auth.users` insert from the Google profile's name/avatar). Read/written by

@@ -194,7 +194,9 @@ export default function StoreScreen() {
   }, [scrollX, settledPage]));
 
   useEffect(() => {
-    if (!campaign || visit === 0 || shownOnVisit.current === visit) return;
+    // The console can turn the on-entry popup off and keep the tag (and the
+    // Roadmap one) — "Cửa hàng – mỗi lần vào tab" in "Popup quà tặng".
+    if (!campaign?.placement.storePopup || visit === 0 || shownOnVisit.current === visit) return;
     shownOnVisit.current = visit;
     setCampaignFocus(null);
     setCampaignOpen(true);
@@ -245,7 +247,7 @@ export default function StoreScreen() {
                       <Text style={[styles.discountTagText, { color: storeColors.actionText }]}>−{activeItem.discountPercent}%</Text>
                     </View>
                   ) : null}
-                  {campaign && activeItem && campaign.items.some((entry) => entry.itemId === activeItem.id) ? (
+                  {campaign?.placement.storeTag && activeItem && campaign.items.some((entry) => entry.itemId === activeItem.id) ? (
                     <ScalePressable
                       accessibilityRole="button"
                       accessibilityLabel={campaign.title}
