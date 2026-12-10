@@ -11779,10 +11779,26 @@ tự mất.
 
 **Cron `crm-outbox-every-minute` đổi sang `*/2 * * * *`** (migration
 `202612101500`). Tên job giữ nguyên vì các migration trước tìm job theo tên.
-Đổi lại, nhân viên tạo vận đơn Viettel Post trong CRM sẽ nhận mã sau tối đa
-khoảng 2 phút thay vì 1 phút. Chủ máy đã duyệt điều này. `crm.outbox` không
-có dòng nào trong 30 ngày trước khi đổi. Tiết kiệm khoảng 1.440 dòng log mỗi
-ngày.
+Tiết kiệm khoảng 1.440 dòng log mỗi ngày.
+
+Cái giá thật nhỏ hơn điều tôi báo chủ máy lúc đầu ("chờ mã vận đơn tối đa
+2 phút"). Kiểm lại trong code CRM (`TheraHOME CRM/src/lib/vtp/actions.ts`):
+tạo **một** vận đơn thì CRM tự rút hàng đợi ngay sau khi xếp
+(`drain(OUTBOX_HANDLERS, 5)`), không chờ cron. Cron chỉ làm hai việc:
+
+- thử lại khi Viettel Post hoặc Shopify lỗi (tối đa 8 lần, khoảng 4 giờ);
+- làm nốt phần còn lại khi tạo hàng loạt. CRM làm 4 việc ngay, sau đó mỗi
+  lượt cron làm 6 việc. Một lô 40 đơn giờ xong sau khoảng 12 phút thay vì
+  6 phút.
+
+Ghi chú ngày 07/11 và 04/12 cho rằng nhân viên ngồi chờ cron, và điều đó
+không đúng.
+
+**Thực tế 14 ngày tới 10/12:** CRM nhận 229 đơn Shopify qua webhook, tất cả
+vẫn ở trạng thái `new`. CRM cũng nhận 238 webhook từ Viettel Post. Nhưng từ
+30/10 chưa có vận đơn nào được tạo trong CRM, và `crm.outbox` chỉ có 9 việc,
+đều trong ngày 29/10. Nghĩa là hiện không ai dùng CRM để tạo vận đơn, nên
+cron này đang chạy để chờ sẵn.
 
 **Cố ý không đụng:** staleTime toàn cục của React Query. App tải lại khi mở
 lại (`focusManager`) là có chủ đích, để tin nhắn và cuộc gọi luôn mới (xem
