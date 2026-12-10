@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions, type FlatList, type StyleProp, type ViewStyle } from 'react-native';
@@ -17,17 +17,20 @@ import { ExpandableText } from '@/components/community/ExpandableText';
 import { OrderFormModal } from '@/components/store/OrderFormModal';
 import { StoreCartModal } from '@/components/store/StoreCartModal';
 import { StoreCampaignPopup } from '@/components/store/StoreCampaignPopup';
+import { StoreVoucherSheet } from '@/components/store/StoreVoucherSheet';
 import { ScalePressable } from '@/components/motion/ScalePressable';
 import { RemoteImage } from '@/components/ui/RemoteImage';
 import { SkeletonPulse } from '@/components/ui/Skeleton';
 import { useI18n } from '@/lib/i18n';
 import { useTabFocusFade } from '@/hooks/useTabFocusFade';
-import { useStoreCampaign, useStoreCategories, type StoreItemRow } from '@/hooks/useStore';
+import { useStoreCampaign, useStoreCategories, useStoreMember, type StoreItemRow } from '@/hooks/useStore';
 import { useMarket } from '@/hooks/useMarket';
 import { useSession } from '@/hooks/useSession';
 import { useProfile } from '@/hooks/useProfile';
 import { formatStorePrice, itemPrice } from '@/lib/storePricing';
 import { useStoreCart } from '@/store/useStoreCart';
+import { useMyVouchers } from '@/hooks/useVouchers';
+import type { GiftVoucher } from '@/lib/vouchers';
 
 const COMBO_IMAGE = require('../../assets/store/combo-theraneck.jpg');
 const THERANECK_IMAGE = require('../../assets/store/theraneck-plus.png');
@@ -121,7 +124,12 @@ export default function StoreScreen() {
   const clearCart = useStoreCart((state) => state.clearCart);
 
   const storeQuery = useStoreCategories();
-  const { data: categories, isPending } = storeQuery;
+  // Which price this customer sees (member or not) is part of loading: a
+  // page that showed the member price and then jumped to the guest one
+  // would be showing a price it was never going to charge.
+  const member = useStoreMember();
+  const isPending = storeQuery.isPending || member == null;
+  const { data: categories } = storeQuery;
   const campaign = useStoreCampaign();
   // The campaign popup opens on EVERY entry to this tab while a campaign is
   // live, and whenever a product's "Quà Tết" tag is tapped (owner,
@@ -133,6 +141,33 @@ export default function StoreScreen() {
   const [campaignOpen, setCampaignOpen] = useState(false);
   const [campaignFocus, setCampaignFocus] = useState<string | null>(null);
   const shownOnVisit = useRef(0);
+
+  // A gift-voucher notification opens this tab with `?voucher=<round id>`
+  // (app/(tabs)/_layout.tsx, app/notifications.tsx). That entry shows the
+  // voucher, not the campaign popup: the customer came for the voucher.
+  // "Dùng ngay" keeps it as `pendingVoucher` for the rest of the visit, so
+  // whichever order form opens next — pager, cart or popup — starts with the
+  // code applied. Leaving the tab forgets it; the form still lists it.
+  const params = useLocalSearchParams<{ voucher?: string }>();
+  const voucherParam = typeof params.voucher === 'string' && params.voucher ? params.voucher : null;
+  const [voucherRequest, setVoucherRequest] = useState<string | null>(null);
+  const [pendingVoucher, setPendingVoucher] = useState<GiftVoucher | null>(null);
+  const myVouchers = useMyVouchers(voucherRequest ? session?.user.id : undefined, market);
+  useEffect(() => {
+    if (!voucherParam) return;
+    setVoucherRequest(voucherParam);
+    setCampaignOpen(false);
+    // Consumed: tapping the same notification again sets it afresh.
+    router.setParams({ voucher: undefined });
+  }, [voucherParam]);
+  useEffect(() => {
+    // A failed read is not "this voucher is gone": say nothing, and the
+    // order form still offers whatever the customer has.
+    if (voucherRequest && myVouchers.isError) setVoucherRequest(null);
+  }, [voucherRequest, myVouchers.isError]);
+  const requestedVoucher = voucherRequest
+    ? (myVouchers.data ?? []).find((voucher) => voucher.campaignId === voucherRequest) ?? null
+    : null;
 
   const products = useMemo<PageProduct[]>(
     () => (categories ?? []).flatMap((category) => category.items.map((item) => ({ item, categoryTitle: category.title }))),
@@ -191,7 +226,10 @@ export default function StoreScreen() {
     setIndex(0);
     settledPage.value = 0;
     scrollX.value = 0;
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      setPendingVoucher(null);
+    };
   }, [scrollX, settledPage]));
 
   useEffect(() => {
@@ -199,9 +237,11 @@ export default function StoreScreen() {
     // Roadmap one) — "Cửa hàng – mỗi lần vào tab" in "Popup quà tặng".
     if (!campaign?.placement.storePopup || visit === 0 || shownOnVisit.current === visit) return;
     shownOnVisit.current = visit;
+    // Arrived for a voucher: this entry's popup is the voucher card.
+    if (voucherParam || voucherRequest) return;
     setCampaignFocus(null);
     setCampaignOpen(true);
-  }, [campaign, visit]);
+  }, [campaign, visit, voucherParam, voucherRequest]);
 
   // "Đặt hàng" in the popup: the ONLY way to order at the campaign's price.
   // The order form gets the campaign's own product, which the cart never
@@ -219,7 +259,7 @@ export default function StoreScreen() {
 
   const current = products[index] ?? null;
   const activeItem = current?.item ?? null;
-  const price = activeItem ? itemPrice(activeItem, market) : null;
+  const price = activeItem ? itemPrice(activeItem, market, member === true) : null;
   const shownPrice = price ? formatStorePrice(price.discounted, market) : activeItem?.priceText ?? '';
   const saving = price && price.saving > 0 ? formatStorePrice(price.saving, market) : '';
 
@@ -243,9 +283,11 @@ export default function StoreScreen() {
                     gift, and that popup's "Đặt hàng" is the only way to the
                     Quà Tết price (owner, 2026-12-08). */}
                 <View style={styles.tagRow}>
-                  {activeItem && activeItem.discountPercent > 0 ? (
+                  {/* The percent this customer actually gets: a guest's price
+                      is a smaller cut of the list price than a member's. */}
+                  {price && price.percent > 0 ? (
                     <View style={[styles.discountTag, { backgroundColor: storeColors.panel }]}>
-                      <Text style={[styles.discountTagText, { color: storeColors.actionText }]}>−{activeItem.discountPercent}%</Text>
+                      <Text style={[styles.discountTagText, { color: storeColors.actionText }]}>−{price.percent}%</Text>
                     </View>
                   ) : null}
                   {campaign?.placement.storeTag && activeItem && campaign.items.some((entry) => entry.itemId === activeItem.id) ? (
@@ -379,10 +421,17 @@ export default function StoreScreen() {
                       </View>
                       <View style={styles.memberCopy}>
                         <Text style={[styles.memberEyebrow, { color: storeColors.panelAccent }]}>{t('storeDiscountBadge')}</Text>
+                        {/* A guest is shown the price they would have as a
+                            member — the card is the one place that says
+                            activating is what makes it cheaper. */}
                         <Text style={[styles.memberTitle, { color: storeColors.panelText }]}>
-                          {t('storeDiscountOffer', { percent: activeItem.discountPercent })}
+                          {price?.memberPrice != null
+                            ? t('storeMemberPriceOffer', { price: formatStorePrice(price.memberPrice, market) })
+                            : t('storeDiscountOffer', { percent: activeItem.discountPercent })}
                         </Text>
-                        <Text style={[styles.memberBody, { color: storeColors.panelMuted }]}>{t('storeDiscountBody')}</Text>
+                        <Text style={[styles.memberBody, { color: storeColors.panelMuted }]}>
+                          {price?.memberPrice != null ? t('storeMemberPriceBody') : t('storeDiscountBody')}
+                        </Text>
                       </View>
                     </View>
                   ) : null}
@@ -433,13 +482,28 @@ export default function StoreScreen() {
         />
       ) : null}
 
+      <StoreVoucherSheet
+        visible={!!voucherRequest && myVouchers.isSuccess && !orderProduct && !cartVisible}
+        voucher={requestedVoucher}
+        market={market}
+        onUse={(voucher) => {
+          setPendingVoucher(voucher);
+          setVoucherRequest(null);
+        }}
+        onClose={() => setVoucherRequest(null)}
+      />
+
       <OrderFormModal
         product={orderProduct}
         market={market}
         initialName={profile.data?.fullName}
         initialPhone={profile.data?.phone}
+        initialVoucher={pendingVoucher}
         onClose={() => setOrderProduct(null)}
-        onOrderPlaced={removeCartProduct}
+        onOrderPlaced={(productId) => {
+          removeCartProduct(productId);
+          setPendingVoucher(null);
+        }}
       />
     </View>
   );

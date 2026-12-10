@@ -33,7 +33,7 @@ import { useI18n } from '@/lib/i18n';
 import { fadeUpEntering } from '@/lib/motion';
 import { formatStorePrice, itemPrice } from '@/lib/storePricing';
 import type { StoreMarket } from '@/hooks/useMarket';
-import { campaignProductId, type StoreCampaign, type StoreItemRow } from '@/hooks/useStore';
+import { campaignProductId, useStoreMember, type StoreCampaign, type StoreItemRow } from '@/hooks/useStore';
 import { Icon } from '@/components/icons/Icon';
 import { ScalePressable } from '@/components/motion/ScalePressable';
 import { VerticalGradient } from '@/components/home/VerticalGradient';
@@ -61,6 +61,7 @@ export function StoreCampaignPopup({
   onOrder: (product: StoreItemRow) => void;
 }) {
   const { t } = useI18n();
+  const member = useStoreMember() === true;
   const window = useWindowDimensions();
   const cardWidth = Math.min(window.width - 40, 380);
   // A third of the screen at most, so the card still fits whole on a
@@ -73,7 +74,7 @@ export function StoreCampaignPopup({
   const byId = new Map(campaign.products.map((item) => [item.id, item]));
   const tiles = campaign.items.flatMap((entry) => {
     const item = byId.get(campaignProductId(campaign.id, entry.itemId));
-    const price = item ? itemPrice(item, market) : null;
+    const price = item ? itemPrice(item, market, member) : null;
     return item && price?.campaignLabel ? [{ entry, item, price }] : [];
   });
   // Selected until the customer picks another: the gift for the product

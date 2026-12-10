@@ -8,7 +8,11 @@ import { useMutation, useQuery, type QueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import type { ThemeColors } from '@/theme/colors';
 import { useMarket, type StoreMarket } from '@/hooks/useMarket';
+import { useActivatedPrograms, useProducts } from '@/hooks/usePrograms';
+import { useProfile } from '@/hooks/useProfile';
+import { useSession } from '@/hooks/useSession';
 import { invokeFunction } from '@/lib/invokeFunction';
+import { rejectionReason, type VoucherRejection } from '@/lib/vouchers';
 
 // Kept as re-exports so older imports keep resolving; the market decision
 // itself lives in useMarket.ts.
@@ -35,6 +39,11 @@ export interface StoreItemRow {
   salePrice: number | null;
   /** That campaign's name ("Quà Tết"). */
   saleLabel: string | null;
+  /** What a customer who has not activated a device pays, in whole units,
+   * or null for "the same as members" — the catalog row's
+   * `non_member_price`, or, on a campaign's own item, the campaign entry's.
+   * Display only, like `salePrice`. */
+  nonMemberPrice: number | null;
 }
 
 /** The id a campaign's own item goes by in the store, the cart and the
@@ -47,6 +56,9 @@ export function campaignProductId(campaignId: string, itemId: string): string {
 export interface StoreCampaignItem {
   itemId: string;
   price: number;
+  /** The campaign price for customers who have not activated a device, or
+   * null for the same price as members. */
+  nonMemberPrice: number | null;
   /** The short name the popup uses ("Combo máy + gối"). */
   label: string;
   /** A ribbon on the popup's tile for this item ("Quà trọn bộ"), or null. */
@@ -110,9 +122,11 @@ function campaignItems(raw: unknown): StoreCampaignItem[] {
     const itemId = typeof row.item_id === 'string' ? row.item_id : null;
     const price = typeof row.price === 'number' ? row.price : Number(row.price);
     if (!itemId || !Number.isFinite(price) || price <= 0) return [];
+    const guest = row.non_member_price == null ? NaN : Number(row.non_member_price);
     return [{
       itemId,
       price,
+      nonMemberPrice: Number.isFinite(guest) && guest > 0 ? guest : null,
       label: typeof row.label === 'string' ? row.label : '',
       tag: typeof row.tag === 'string' && row.tag.trim() ? row.tag : null,
     }];
@@ -182,6 +196,9 @@ function campaignProducts(categories: StoreCategoryRow[], campaign: StoreCampaig
       name: `${campaign.priceLabel} · ${entry.label || base.name}`,
       salePrice: entry.price,
       saleLabel: campaign.priceLabel,
+      // The campaign's own guest price, never the catalog item's: a guest
+      // buying the Quà Tết version pays the Quà Tết guest price.
+      nonMemberPrice: entry.nonMemberPrice,
     }];
   });
 }
@@ -203,7 +220,7 @@ async function fetchStoreCategories(market: StoreMarket): Promise<StoreCategoryR
     supabase.from('store_categories').select('id, title, has_trial, is_primary, market').eq('market', market).order('sort_order'),
     supabase
       .from('store_items')
-      .select('id, category_id, name, description, price_text, discount_percent, accent_color_key, external_link, preview_url, image_url, market')
+      .select('id, category_id, name, description, price_text, discount_percent, non_member_price, accent_color_key, external_link, preview_url, image_url, market')
       .eq('market', market)
       .order('sort_order'),
   ]);
@@ -232,6 +249,7 @@ async function fetchStoreCategories(market: StoreMarket): Promise<StoreCategoryR
           campaignId: null,
           salePrice: null,
           saleLabel: null,
+          nonMemberPrice: i.non_member_price == null ? null : Number(i.non_member_price),
         })),
     }));
   }
@@ -269,6 +287,7 @@ async function fetchStoreCategories(market: StoreMarket): Promise<StoreCategoryR
         campaignId: null,
         salePrice: null,
         saleLabel: null,
+        nonMemberPrice: null,
       })),
   }));
 }
@@ -305,6 +324,34 @@ export function useStoreCampaign(): StoreCampaign | null {
   return data ?? null;
 }
 
+/**
+ * Whether this customer pays member prices ("thành viên", owner 2026-12-10):
+ * they have activated a device in the app — one `user_programs` row is
+ * enough — or theirs is an App Review account, which every gate in the app
+ * lets through. place-app-order decides the same way from its own reads, so
+ * what this shows is what the order is charged.
+ *
+ * Null while the answer is loading. A read that failed is `false`: callers
+ * then show the higher price, and the server — which decides again from its
+ * own reads — can only ever charge that or less, never more than the screen
+ * said. Both reads are the ones Home already warms under the splash, so this
+ * costs no request of its own.
+ */
+export function useStoreMember(): boolean | null {
+  const { session } = useSession();
+  const userId = session?.user.id;
+  const programs = useActivatedPrograms(userId);
+  // The programs read waits for the products read; if that one fails the
+  // programs never load, and "still loading" would hold the Store on its
+  // skeleton for good. Failed is failed: the higher price, as above.
+  const products = useProducts();
+  const profile = useProfile(userId);
+  if (profile.data?.accountType === 'review') return true;
+  if (!userId || programs.isError || products.isError) return false;
+  if (!programs.data) return null;
+  return programs.data.length > 0;
+}
+
 export interface PlaceStoreOrderInput {
   storeItemId: string;
   /** Sent only for a campaign's own item; the server then charges the
@@ -315,6 +362,28 @@ export interface PlaceStoreOrderInput {
   address: string;
   quantity: number;
   note?: string;
+  /** A gift voucher the customer applied in the form (202612102330). */
+  voucherCode?: string;
+}
+
+/** place-app-order refused the order because of its voucher — expired, used,
+ * not this customer's — before writing anything. The form says why and lets
+ * the customer order without it. */
+export class VoucherRejectedError extends Error {
+  constructor(readonly reason: VoucherRejection) {
+    super(`voucher_invalid:${reason}`);
+  }
+}
+
+async function voucherRejection(error: unknown): Promise<VoucherRejection | null> {
+  const response = (error as { context?: unknown } | null)?.context;
+  if (!(response instanceof Response) || response.status !== 409) return null;
+  try {
+    const body = (await response.clone().json()) as { error?: string; reason?: unknown };
+    return body.error === 'voucher_invalid' ? rejectionReason(body.reason) : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface PlaceStoreOrderResult {
@@ -335,8 +404,16 @@ export interface PlaceStoreOrderResult {
 export function usePlaceStoreOrder() {
   return useMutation({
     mutationFn: async (input: PlaceStoreOrderInput): Promise<PlaceStoreOrderResult> => {
-      const { data, error } = await invokeFunction<PlaceStoreOrderResult>('place-app-order', { ...input });
-      if (error || !data?.ok) throw error ?? new Error('order_failed');
+      // `pricing: 'tiered'` tells place-app-order this build shows guests
+      // their own price. Builds without it showed everyone the member price,
+      // so the server charges them that — a customer always pays what their
+      // screen said.
+      const { data, error } = await invokeFunction<PlaceStoreOrderResult>('place-app-order', { ...input, pricing: 'tiered' });
+      if (error) {
+        const reason = await voucherRejection(error);
+        throw reason ? new VoucherRejectedError(reason) : error;
+      }
+      if (!data?.ok) throw new Error('order_failed');
 
       // The staff push, the staff alert and the buyer's own receipt now all
       // come from `place-app-order` itself: firing the push from here meant

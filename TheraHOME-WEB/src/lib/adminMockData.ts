@@ -46,6 +46,9 @@ export const NAV_ADMIN: NavItem[] = [
     children: [
       { id: "notifications", label: "Mẫu hệ thống", icon: "bell" },
       { id: "notifications-upsale", label: "Upsale", icon: "megaphone" },
+      // Gift vouchers announced by notification (202612102330). Admin only:
+      // its RPCs check the admin web role, so it is not in NAV_CARE.
+      { id: "notifications-vouchers", label: "Voucher", icon: "gift" },
     ],
   },
   // content_reports RLS grants read/update to both admin and cskh — matches

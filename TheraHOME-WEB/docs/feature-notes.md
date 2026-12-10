@@ -3007,3 +3007,51 @@ Chi tiết luật hiển thị trong app ở TheraHOME-APP `docs/feature-notes.m
 
 **Thứ tự deploy:** chỉ deploy web SAU KHI migration `202612102100_app_popups`
 đã chạy. Nếu chưa, mục này báo "Database chưa có chức năng popup mở app".
+
+
+## 2026-12-10 — Hai mức giá: thành viên và khách chưa kích hoạt
+
+**Tab Sản phẩm:** trường "Giá" giờ là "Giá niêm yết", đi kèm hai ô:
+- "Thành viên (đã kích hoạt) — giảm %": cột cũ `discount_percent`;
+- "Khách chưa là thành viên — giá": cột mới `store_items.non_member_price`.
+  Để trống thì mọi người trả giá thành viên.
+
+Bên dưới mỗi ô hiện số tiền thật người đó trả. Danh sách sản phẩm ghi thêm
+"Chưa kích hoạt: …".
+
+**Tab Popup quà tặng:** mỗi sản phẩm có "Giá thành viên" và "Giá chưa kích
+hoạt" (`items[].non_member_price`).
+
+Giá chưa kích hoạt phải nằm giữa giá thành viên và giá niêm yết, nếu không
+console từ chối lưu.
+
+Cách app và `place-app-order` dùng hai giá này được ghi ở
+`TheraHOME-APP/docs/feature-notes.md`, mục cùng ngày. **Phải chạy migration
+`202612102300` trước khi push web:** trang đọc cột mới.
+
+## 2026-12-10 — Thông báo › Voucher
+
+Tab mới, chỉ Admin (các RPC kiểm vai trò admin, nên không có trong
+NAV_CARE): `src/components/views/VouchersView.tsx` + `src/lib/vouchers.ts`.
+Phía dữ liệu và app: xem `TheraHOME-APP/docs/feature-notes.md`, mục
+"2026-12-10 — Voucher tặng qua thông báo".
+
+- Tạo đợt: tên (chỉ admin thấy), mã (tự sinh, sửa được), giảm số tiền hoặc
+  %, mức giảm tối đa cho %, thị trường, bắt đầu/hết hạn, nhóm khách, nội
+  dung thông báo VN/EN/MS, gửi ngay / hẹn giờ / lưu nháp.
+- Không còn ô "mở tại": bấm thông báo voucher luôn mở thẻ voucher trong Cửa
+  hàng (chủ máy: bấm vào lại ra popup Quà Tết là "chưa hợp lý lắm").
+- Ô số tiền hiểu cách gõ tắt: "50k" = 50.000, "1tr" = 1.000.000. Trước đó
+  "50k" thành 50đ. Số tiền dưới 1.000đ bị chặn vì gần như chắc là gõ thiếu
+  số 0. Cũng chặn gửi thông báo trước ngày mã bắt đầu dùng được.
+- Mở lại một đơn đã huỷ có voucher: database lấy lại mã. Nếu mã đã dùng cho
+  đơn khác thì việc lưu bị chặn, và lời báo hiện trên toast.
+- "Đếm số khách" gọi `staff_preview_voucher_audience`, đếm tại thời điểm bấm.
+- "Điền nội dung gợi ý" viết sẵn tiêu đề và nội dung từ mã, mức giảm và hạn
+  dùng. Lời văn chỉ nói về ưu đãi, không có công dụng sức khoẻ.
+- EN/MS để trống thì được dịch nháp khi lưu (giống Upsale).
+- Sau khi gửi, đợt không sửa hay xoá được, chỉ "Tắt mã" / "Bật lại". Tắt mã
+  có hiệu lực ngay với form đặt hàng và `place-app-order`.
+- Bảng hiện số khách đã nhận, số đơn đã dùng và tổng tiền đã giảm.
+- Tab Đơn hàng thêm dòng "Voucher MÃ: −số tiền". `fetchAppOrders` chuyển sang
+  `select("*")` để không hỏng khi cột mới chưa có.

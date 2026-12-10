@@ -11969,3 +11969,202 @@ chạy tốt, theo luật không chuyển sang Reanimated của `docs/motion.md`
 **Kiểm tra:** bundle Release trên simulator, ép `useSteadyLoading` trả `true`
 và ép skeleton của Cửa hàng/Cộng đồng, chụp từng tab trước và sau.
 **Phát hành:** chỉ đổi JS, nên đi được bằng OTA cho 1.0.6/1.0.7.
+
+
+## 2026-12-10 — Hai mức giá trong Cửa hàng: thành viên và khách chưa kích hoạt
+
+**Yêu cầu của chủ app:** khách chưa kích hoạt máy trong app trả giá cao hơn
+một chút. Thành viên giữ nguyên giá cũ.
+
+| | Cửa hàng: TheraNECK+ | Cửa hàng: Combo | Quà Tết: máy | Quà Tết: combo |
+|---|---|---|---|---|
+| Thành viên (có dòng `user_programs`) | 845.000đ | 1.245.000đ | 790.000đ | 1.190.000đ |
+| Chưa kích hoạt | 890.000đ | 1.390.000đ | 845.000đ | 1.245.000đ |
+
+**Dữ liệu** (`202612102300_store_non_member_prices.sql`):
+- Cột `store_items.non_member_price` và khoá `non_member_price` trong từng
+  phần tử `store_campaigns.items`. Để null nghĩa là mọi người cùng trả giá
+  thành viên.
+- `staff_save_store_campaign` được tạo lại y hệt bản 202612101000, chỉ thêm
+  trường này. Bản trên production đã được so md5 với file trước khi thay.
+- Web console sửa ở hai nơi:
+  - tab Sản phẩm: "Thành viên — giảm %" và "Khách chưa là thành viên — giá";
+  - tab Popup quà tặng: cột "Giá thành viên" và "Giá chưa kích hoạt".
+- Console từ chối giá chưa kích hoạt nằm ngoài khoảng giữa giá thành viên
+  và giá niêm yết.
+
+**Ai là thành viên:** có ít nhất một dòng `user_programs`, hoặc tài khoản
+App Review. Tài khoản review luôn được qua mọi cổng.
+- Phía app tính bằng `useStoreMember()` trong `useStore.ts`. Hook này không
+  tốn request riêng: Home đã tải sẵn cả hai nguồn dữ liệu.
+- Phía máy chủ, `place-app-order` tính lại từ dữ liệu của chính nó.
+- Tài khoản CSKH chưa kích hoạt sẽ thấy giá của khách chưa kích hoạt. Đây
+  là chủ ý, để họ thấy đúng thứ khách thấy.
+
+**Không tính tiền khác với màn hình:**
+- `place-app-order` chỉ áp giá chưa kích hoạt khi client gửi
+  `pricing: 'tiered'`. Chỉ bản app có code này mới gửi cờ đó.
+- Build hoặc bundle cũ hiện giá thành viên cho mọi người, nên máy chủ cũng
+  tính giá thành viên cho chúng.
+- Nếu không đọc được trạng thái thành viên, app hiện giá cao hơn. Máy chủ
+  khi đó chỉ có thể tính bằng hoặc thấp hơn số đã hiện.
+- Hàm `validPrice` giống nhau ở app (`storePricing.ts`) và máy chủ:
+  - giá cửa hàng: không cao hơn giá niêm yết;
+  - giá Quà Tết: thấp hơn hẳn giá niêm yết.
+  Giá sai thì bị bỏ qua, không bao giờ bị tính tiền.
+
+**Giao diện:**
+- Thẻ "−%" ở đầu trang hiện đúng phần trăm người xem được giảm.
+- Với khách chưa kích hoạt, thẻ đặc quyền đổi thành "Giá thành viên
+  845.000đ — Dành cho khách đã kích hoạt máy TheraHOME trong app".
+- Tin nhắn đơn gửi CSKH ghi "Giá khách chưa kích hoạt" thay cho "Giá
+  thành viên".
+
+**Kiểm tra:** `npm run test:store` (6 ca, đúng các con số trên).
+**Phát hành:**
+- Thứ tự: migration → deploy `place-app-order` → push web → OTA.
+- Web và bundle mới đều đọc cột mới:
+  - web lên trước migration thì hỏng tab Sản phẩm;
+  - OTA lên trước thì app rơi vào phương án dự phòng không lọc thị trường,
+    khiến Cửa hàng hiện sản phẩm của cả ba nước.
+- Phần app đi bằng OTA cho 1.0.7; build cũ hơn vẫn thấy và trả giá thành viên.
+- `src/types/database.ts` đã được generate lại từ database (xem mục
+  "Kiểu dữ liệu sinh lại" bên dưới).
+
+## 2026-12-10 — Voucher tặng qua thông báo, nhập mã khi đặt hàng
+
+Yêu cầu của chủ máy: "bắn noti tặng voucher khi đặt hàng cho đối tượng khách
+hàng cụ thể". Chủ máy đã chọn:
+- voucher gửi trước bằng thông báo, form đặt hàng có ô nhập mã;
+- giảm theo số tiền hoặc theo %;
+- dùng cho mọi sản phẩm, kể cả Quà Tết;
+- bốn nhóm khách: chưa kích hoạt, đã kích hoạt (chủ máy), chưa từng đặt hàng
+  trong app, danh sách SĐT/email. "Tất cả khách" có sẵn.
+
+**Dữ liệu** (`202612102330_gift_vouchers.sql`):
+- `voucher_campaigns`: một đợt = một mã + mức giảm + thời hạn + nhóm khách +
+  nội dung thông báo (VN/EN/MS) + giờ gửi. Trạng thái: `draft` →
+  `scheduled` → `processing` → `sent`.
+- `voucher_grants`: ai được tặng, mỗi người một dòng, dùng tối đa một lần.
+- `app_orders.gift_voucher_*`: đơn đã dùng voucher nào, giảm bao nhiêu.
+
+**Nhóm khách** (`voucher_audience`):
+- "Khách" là `account_type = 'normal'` cùng thị trường với voucher; hồ sơ
+  không có quốc gia tính là VN.
+- Danh sách SĐT/email khớp với mọi loại tài khoản, để nhân viên tự thử bằng
+  số của mình. So khớp theo 9 số cuối của SĐT, email so chữ thường, trên
+  `profiles`, `auth.users`, `user_access_contacts` và `app_orders`.
+- Danh sách được chốt lúc gửi, không phải lúc tạo.
+
+**Gửi:** cron `dispatch-upsell-campaigns` (5 phút) gọi
+`grant_voucher_campaign`. Hàm này ghi grant và dòng thông báo (type `ad`)
+trong một transaction, rồi trả về đúng những người vừa được tặng để đẩy push.
+Chạy lại sau lỗi không tặng hay đẩy trùng ai. Push lỗi không đưa đợt về hàng
+đợi (thông báo trong app đã có); lỗi được ghi trong kết quả cron.
+
+**Dùng mã:**
+- App: ô "Mã voucher" + nút "Áp dụng" + danh sách voucher của khách để bấm
+  chọn (`my_vouchers`). Bấm Áp dụng gọi `check_voucher_code`.
+- `place-app-order` kiểm tra lại mã TRƯỚC khi ghi đơn. Mã hết hạn, đã dùng,
+  bị tắt hay không phải của khách → 409 `voucher_invalid` kèm lý do, không
+  có đơn nào được ghi; app báo lý do để khách đặt lại.
+- Sau khi ghi đơn, `apply_gift_voucher_to_order` khoá đơn và grant rồi trừ
+  tiền. Tiền do máy chủ quyết; con số trên app chỉ để hiển thị
+  (`src/lib/vouchers.ts` dùng cùng công thức với `voucher_discount()`).
+- Mỗi đơn một ưu đãi: voucher quà tặng thay cho voucher giới thiệu của chính
+  khách, voucher đó được giữ cho đơn sau. Form ghi rõ điều này. Đơn đầu của
+  người được giới thiệu VẪN gắn với lượt giới thiệu (người chia sẻ được
+  thưởng) dù có dùng voucher quà tặng (sửa 2026-12-10, xem dưới).
+- Giảm %: có thể đặt mức giảm tối đa. Không bao giờ giảm quá giá đơn. VN làm
+  tròn đến đồng.
+- Đơn bị huỷ thì voucher trở lại "chưa dùng" (nếu còn hạn).
+- Tài khoản App Review dùng được mọi mã đang bật, được tặng ngay lúc dùng.
+
+**Kiểm tra:** `npm run test:store` (13 ca: 6 giá hai mức + 7 voucher).
+
+**Phát hành:**
+- Thứ tự: migration → deploy `place-app-order` + `dispatch-upsell-campaigns`
+  → push web → OTA.
+- Web đọc đơn bằng `select("*")`, nên tab Đơn hàng không hỏng nếu web lên
+  trước migration; tab Voucher thì cần migration.
+- Build/bundle cũ không có ô nhập mã; khách vẫn nhận thông báo nhưng chỉ
+  dùng được mã sau khi có OTA.
+- `src/hooks/useVouchers.ts` gọi RPC có kiểu đầy đủ, không còn `as never`
+  (sau khi `src/types/database.ts` được generate lại).
+
+### Cùng ngày, sửa sau khi rà lại (migration `202612110000_voucher_notifications_open_the_voucher.sql`)
+
+Chủ máy bấm thông báo voucher thì app mở popup Quà Tết ("chưa hợp lý lắm").
+Giờ:
+- `notifications.voucher_campaign_id` cho biết thông báo nào là voucher. Push
+  mang `voucherCampaignId`. Bấm vào thì mở `/store?voucher=<id>`: tab Cửa
+  hàng hiện thẻ voucher (`StoreVoucherSheet`) thay cho popup Quà Tết. Nút
+  "Dùng ngay" mở form đặt hàng với mã đã điền sẵn (`initialVoucher`). Mã đã
+  dùng hoặc hết hạn thì hiện thẻ "không còn dùng được".
+- Ô voucher đã áp trong form dùng `darkColors.successTint`. Form luôn nền tối;
+  token của theme sáng làm ô thành màu bạc hà nhạt.
+
+Các lỗi agent rà ra, đã kiểm lại trong code rồi mới sửa:
+- **Mở lại đơn đã huỷ** làm một mã dùng được hai lần. Trigger nay lấy lại
+  voucher khi đơn rời trạng thái huỷ, hoặc chặn với lời báo trên console nếu
+  mã đã dùng cho đơn khác. Voucher giới thiệu (`referral_on_order_status`)
+  có cùng lỗi từ trước; đã sửa ở `202612110010` (mục bên dưới).
+- **Đơn dùng voucher bỏ qua bước gắn lượt giới thiệu,** nên người chia sẻ
+  không được thưởng. `place-app-order` nay luôn gọi
+  `apply_referral_to_order`. Hàm này bỏ qua voucher riêng của người mua khi
+  đơn đã có voucher quà tặng. Migration phải chạy TRƯỚC khi deploy hàm, nếu
+  không hai voucher sẽ cộng dồn.
+- **Mã bị mất do tranh chấp** (hai máy cùng đặt): trước đây đơn vẫn đi với
+  giá đầy đủ mà không báo. Nay đơn bị gỡ và app báo lý do.
+- **Lỗi sau khi đã trừ mã** (ghi tin nhắn đơn thất bại): đơn được chuyển sang
+  huỷ để trả lại mã, nên khách bấm gửi lại không bị báo "đã dùng".
+- `grant_voucher_campaign` trả một mảng jsonb. Kiểu trả về dạng bảng bị
+  PostgREST cắt ở 1.000 dòng, nên khách thứ 1.001 trở đi không nhận được
+  push.
+- Push voucher gửi theo từng đợt 100, một đợt lỗi không chặn các đợt sau.
+- `useStoreMember`: đọc sản phẩm lỗi thì trả về `false` (giá cao hơn), không
+  để tab Cửa hàng kẹt mãi ở màn khung xương.
+- Console: "50k"/"1tr" được hiểu đúng. Trước đây "50k" thành 50đ. Chặn số
+  tiền dưới 1.000đ, và chặn gửi thông báo trước ngày mã bắt đầu dùng được.
+
+Chưa sửa, đã báo chủ máy:
+- Giá cho khách chưa kích hoạt chỉ áp khi app gửi `pricing: 'tiered'`. Bản
+  app cũ vẫn trả giá thấp hơn. Đây là chủ ý: không bao giờ thu quá số tiền
+  màn hình đã hiện.
+- Nhóm "Danh sách SĐT" cũng khớp theo SĐT giao hàng của các đơn cũ.
+
+### Cùng ngày: mở lại đơn có voucher giới thiệu (migration `202612110010_referral_order_reopened.sql`)
+
+Huỷ đơn thì `referral_on_order_status` trả voucher giới thiệu của người mua
+về "chưa dùng" và thu lại thưởng của người chia sẻ (nếu chưa tiêu). Khi CSKH
+mở lại đơn đó, trước đây không có gì được đảo lại: đơn vẫn giữ tiền giảm
+trong khi voucher dùng lại được (một mã, hai đơn), còn người chia sẻ mất
+thưởng cho một đơn rốt cuộc vẫn giao. Giờ khi đơn rời trạng thái huỷ:
+- Voucher của người mua bị lấy lại. Nếu nó đã dùng cho đơn khác hoặc đã bị
+  vô hiệu, việc đổi trạng thái bị chặn, console hiện lời báo "Voucher giới
+  thiệu của đơn này đã được dùng cho đơn khác… Hãy tạo đơn mới cho khách."
+- Lượt giới thiệu còn đang chờ đơn đầu tiên thì được gắn lại vào đơn và
+  thưởng lại cho người chia sẻ, cùng phép kiểm trùng SĐT như lúc đặt. Lượt đã
+  được đơn sau của bạn bè lấy thì để nguyên.
+- Lượt bị đóng chỉ vì người chia sẻ đã tiêu thưởng trước khi đơn bị huỷ
+  (`order_cancelled_after_reward_spent`) thì trở về `delivered`, ghi chú
+  `order_reopened`.
+- Nhánh huỷ giữ nguyên, chỉ thêm điều kiện: chỉ trả voucher mà CHÍNH đơn này
+  đã dùng (`used_order_id = new.id`).
+
+Đã chạy thử trên production trong một khối tự huỷ (test11 làm người mua,
+uitester làm người chia sẻ), đủ bốn tình huống: huỷ → mở lại; người chia sẻ
+tiêu thưởng rồi mới huỷ → mở lại; mã đã dùng cho đơn mới → mở lại đơn cũ bị
+chặn. Lúc chạy, production chưa có voucher giới thiệu nào ở trạng thái đã
+dùng, nên điều kiện mới không đụng dữ liệu cũ.
+
+### Kiểu dữ liệu sinh lại
+
+`src/types/database.ts` được generate lại bằng MCP `generate_typescript_types`
+(bản cũ lệch khoảng 2.000 dòng so với database). Kiểu mới chặt hơn làm lộ ba
+chỗ, đều chỉ là kiểu, không đổi hành vi:
+- `useCalls.ts`: Row của `calls` giờ có trường tính `log_call_to_thread`, RPC
+  không trả về trường này; `toCallRow` nhận Row đã bỏ trường đó.
+- `useQuiz.ts`, `useTrial.ts`: cột jsonb NOT NULL không nhận `null`, nên ép
+  về `NonNullable<Json>`.
+Bỏ được `as never` ở `useVouchers.ts` và `useAppPopups.ts`.

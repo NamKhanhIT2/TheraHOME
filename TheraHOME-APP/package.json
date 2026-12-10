@@ -89,6 +89,7 @@
     "test:lesson": "node --test tests/lesson-watch.test.cjs",
     "test:ai-actions": "node --test tests/ai-actions.test.cjs",
     "test:popups": "node --test tests/app-popups.test.cjs",
+    "test:store": "node --test tests/store-pricing.test.cjs tests/vouchers.test.cjs",
     "ota:publish": "node scripts/ota-publish.mjs"
   },
   "private": true

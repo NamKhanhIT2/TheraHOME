@@ -6,7 +6,7 @@ import { Icon } from '@/components/icons/Icon';
 import { ScalePressable } from '@/components/motion/ScalePressable';
 import { useI18n } from '@/lib/i18n';
 import { formatStorePrice, itemPrice } from '@/lib/storePricing';
-import type { StoreItemRow } from '@/hooks/useStore';
+import { useStoreMember, type StoreItemRow } from '@/hooks/useStore';
 import type { StoreMarket } from '@/hooks/useMarket';
 import { modalSheet } from '@/lib/tablet';
 
@@ -22,6 +22,7 @@ interface StoreCartModalProps {
 
 export function StoreCartModal({ visible, items, market, onClose, onOrder, onRemove, onClear }: StoreCartModalProps) {
   const { t } = useI18n();
+  const member = useStoreMember() === true;
   const theme = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -74,7 +75,7 @@ export function StoreCartModal({ visible, items, market, onClose, onOrder, onRem
             <>
               <ScrollView showsVerticalScrollIndicator={false} style={styles.listScroll} contentContainerStyle={styles.list}>
                 {items.map((item) => {
-                  const price = itemPrice(item, market);
+                  const price = itemPrice(item, market, member);
                   const discounted = price ? formatStorePrice(price.discounted, market) : item.priceText;
                   return (
                     <View key={item.id} style={styles.item}>

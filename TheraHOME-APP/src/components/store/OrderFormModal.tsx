@@ -11,12 +11,15 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { homeGlassColors, storeColors, useTheme } from '@/theme';
+import { darkColors, homeGlassColors, storeColors, useTheme } from '@/theme';
 import { Icon } from '@/components/icons/Icon';
 import { ScalePressable } from '@/components/motion/ScalePressable';
 import { useI18n } from '@/lib/i18n';
 import { formatStorePrice, itemPrice } from '@/lib/storePricing';
-import { usePlaceStoreOrder, type StoreItemRow } from '@/hooks/useStore';
+import { usePlaceStoreOrder, useStoreMember, VoucherRejectedError, type StoreItemRow } from '@/hooks/useStore';
+import { checkVoucherCode, myVouchersKey, useMyVouchers } from '@/hooks/useVouchers';
+import { normaliseVoucherCode, voucherDiscount, type GiftVoucher, type VoucherRejection } from '@/lib/vouchers';
+import type { TranslationKey } from '@/lib/i18n';
 import type { StoreMarket } from '@/hooks/useMarket';
 import { modalSheet } from '@/lib/tablet';
 import { useSession } from '@/hooks/useSession';
@@ -24,11 +27,32 @@ import { useQueryClient } from '@tanstack/react-query';
 import { nextOrderVoucher, referralKey, useMyReferral } from '@/hooks/useReferral';
 import { useStoreCategories } from '@/hooks/useStore';
 
+const VOUCHER_REASON: Record<VoucherRejection, TranslationKey> = {
+  not_found: 'storeVoucherNotFound',
+  not_eligible: 'storeVoucherNotEligible',
+  used: 'storeVoucherUsed',
+  expired: 'storeVoucherExpired',
+  not_started: 'storeVoucherNotStarted',
+  wrong_market: 'storeVoucherWrongMarket',
+  failed: 'storeVoucherCheckFailed',
+};
+
+/** The last day a voucher works: its end is exclusive, so 31/12 23:59:59
+ * for one that ends at 01/01 00:00. */
+function voucherLastDay(expiresAt: string): string {
+  const day = new Date(new Date(expiresAt).getTime() - 1000);
+  return `${day.getDate()}/${day.getMonth() + 1}/${day.getFullYear()}`;
+}
+
 interface OrderFormModalProps {
   product: StoreItemRow | null;
   market: StoreMarket;
   initialName?: string | null;
   initialPhone?: string | null;
+  /** A gift voucher the form opens with already applied — the one the
+   * customer chose "Dùng ngay" on in the Store's voucher card. The server
+   * checks it again when the order is placed. */
+  initialVoucher?: GiftVoucher | null;
   onClose: () => void;
   onOrderPlaced?: (productId: string) => void;
 }
@@ -42,7 +66,7 @@ function FieldLabel({ children, trailing }: { children: React.ReactNode; trailin
   );
 }
 
-export function OrderFormModal({ product, market, initialName, initialPhone, onClose, onOrderPlaced }: OrderFormModalProps) {
+export function OrderFormModal({ product, market, initialName, initialPhone, initialVoucher, onClose, onOrderPlaced }: OrderFormModalProps) {
   const theme = useTheme();
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
@@ -62,6 +86,11 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
   const [quantity, setQuantity] = useState(1);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [reference, setReference] = useState<string | null>(null);
+  // A gift voucher (202612102330): typed, or one tap on the customer's own.
+  const [voucherInput, setVoucherInput] = useState('');
+  const [appliedVoucher, setAppliedVoucher] = useState<GiftVoucher | null>(null);
+  const [voucherError, setVoucherError] = useState<string | null>(null);
+  const [checkingVoucher, setCheckingVoucher] = useState(false);
   // A referral voucher (src/hooks/useReferral.ts) comes off this order
   // automatically: its combo/device price for the main category, its
   // pillow/patch price for anything else. Read only while the form is open;
@@ -75,6 +104,7 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
   // of its own, but the server's voucher rule reads the catalog item.
   const isDevice = !!product && (categories.data ?? []).some((c) => c.isPrimary && c.items.some((i) => i.id === product.baseItemId));
   const voucherAmount = market === 'VN' ? nextOrderVoucher(referral.data, isDevice) : 0;
+  const myVouchers = useMyVouchers(product ? userId : undefined, market);
 
   useEffect(() => {
     if (!product) return;
@@ -85,20 +115,53 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
     setQuantity(1);
     setValidationError(null);
     setReference(null);
+    setVoucherInput('');
+    setAppliedVoucher(initialVoucher && initialVoucher.market === market ? initialVoucher : null);
+    setVoucherError(null);
     placeOrder.reset();
     // `reset` is stable in TanStack Query. Depending on the whole mutation
     // object would re-run this effect on every mutation state transition.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialName, initialPhone, product?.id]);
 
+  // Unknown shows the higher price: the server can then only charge that or
+  // less. By the time this form opens the Store has waited for the answer.
+  const member = useStoreMember() === true;
   const price = useMemo(
-    () => shown ? itemPrice(shown, market) : null,
-    [market, shown],
+    () => shown ? itemPrice(shown, market, member) : null,
+    [market, member, shown],
   );
   const discountedText = price ? formatStorePrice(price.discounted, market) : shown?.priceText ?? '';
+  const subtotal = price ? price.discounted * quantity : 0;
+  // One offer per order: a gift voucher replaces the referral discount,
+  // which stays for the next order — place-app-order does the same.
+  const giftDiscount = appliedVoucher ? voucherDiscount(appliedVoucher, subtotal, market) : 0;
+  const referralAmount = appliedVoucher ? 0 : voucherAmount;
   const totalText = price
-    ? formatStorePrice(Math.max(0, price.discounted * quantity - voucherAmount), market)
+    ? formatStorePrice(Math.max(0, subtotal - (appliedVoucher ? giftDiscount : referralAmount)), market)
     : shown?.priceText ?? '';
+
+  const voucherValue = (voucher: GiftVoucher) => {
+    if (voucher.discountType === 'amount') return `−${formatStorePrice(voucher.discountValue, market)}`;
+    return voucher.maxDiscount != null
+      ? `−${t('storeVoucherPercentCap', { percent: voucher.discountValue, amount: formatStorePrice(voucher.maxDiscount, market) })}`
+      : `−${voucher.discountValue}%`;
+  };
+
+  const applyVoucher = async (rawCode: string) => {
+    const code = normaliseVoucherCode(rawCode);
+    if (!code || checkingVoucher) return;
+    setCheckingVoucher(true);
+    setVoucherError(null);
+    const result = await checkVoucherCode(code, market);
+    setCheckingVoucher(false);
+    if (result.ok) {
+      setAppliedVoucher(result.voucher);
+      setVoucherInput('');
+    } else {
+      setVoucherError(t(VOUCHER_REASON[result.reason]));
+    }
+  };
 
   const submit = async () => {
     if (!product || placeOrder.isPending) return;
@@ -124,12 +187,23 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
         address: cleanAddress,
         quantity,
         note: note.trim() || undefined,
+        voucherCode: appliedVoucher?.code,
       });
       setReference(result.reference);
       onOrderPlaced?.(product.id);
       // A friend discount or voucher may just have been spent.
       void queryClient.invalidateQueries({ queryKey: referralKey(userId) });
-    } catch {
+      void queryClient.invalidateQueries({ queryKey: myVouchersKey(userId) });
+    } catch (error) {
+      // Refused before anything was written: the voucher expired, was used
+      // on another order or was switched off. Say why; the customer can
+      // order again without it.
+      if (error instanceof VoucherRejectedError) {
+        setAppliedVoucher(null);
+        setVoucherError(t(VOUCHER_REASON[error.reason]));
+        void queryClient.invalidateQueries({ queryKey: myVouchersKey(userId) });
+        return;
+      }
       setValidationError(t('storeOrderFailed'));
       // The likeliest reason a Quà Tết order is refused is that the campaign
       // has just ended: fetch the store again so the product disappears.
@@ -189,7 +263,9 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
                     <Text style={[styles.sheetSubtitle, { color: homeGlassColors.textMuted }]}>
                       {price?.campaignLabel
                         ? t('storeOrderSubtitleSale', { label: price.campaignLabel })
-                        : t('storeOrderSubtitle', { percent: price?.percent ?? shown?.discountPercent ?? 0 })}
+                        : price?.tier === 'guest'
+                          ? t('storeOrderSubtitleGuest')
+                          : t('storeOrderSubtitle', { percent: price?.percent ?? shown?.discountPercent ?? 0 })}
                     </Text>
                   </View>
                   <ScalePressable accessibilityLabel={t('close')} onPress={onClose} style={styles.closeButton}>
@@ -233,11 +309,11 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
                   {/* Said up front, not only in the totals at the bottom: a
                       customer with a referral voucher should know before
                       filling anything in that this order costs less. */}
-                  {voucherAmount > 0 && price ? (
+                  {referralAmount > 0 && price ? (
                     <View style={[styles.voucherBanner, { backgroundColor: theme.colors.successTint, borderColor: theme.colors.success }]}>
                       <Icon name="star" size={18} color={theme.colors.success} />
                       <Text style={[styles.voucherBannerText, { color: theme.colors.success }]}>
-                        {t('storeVoucherBanner', { amount: formatStorePrice(Math.min(voucherAmount, price.discounted * quantity), market) })}
+                        {t('storeVoucherBanner', { amount: formatStorePrice(Math.min(referralAmount, price.discounted * quantity), market) })}
                       </Text>
                     </View>
                   ) : null}
@@ -325,6 +401,79 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
                     </View>
                   </View>
 
+                  {/* Gift voucher (202612102330): typed, or one tap on the
+                      customer's own. Checked on "Áp dụng"; the server checks
+                      it again and spends it when the order is placed. */}
+                  {price ? (
+                    <View style={styles.fieldGroup}>
+                      <FieldLabel>{t('storeVoucherCode')}</FieldLabel>
+                      {appliedVoucher ? (
+                        <View style={[styles.voucherApplied, { backgroundColor: darkColors.successTint, borderColor: theme.colors.success }]}>
+                          <Icon name="gift" size={18} color={theme.colors.success} />
+                          <Text style={[styles.voucherAppliedText, { color: theme.colors.success }]}>
+                            {appliedVoucher.code} · −{formatStorePrice(giftDiscount, market)}
+                          </Text>
+                          <Pressable accessibilityRole="button" hitSlop={10} onPress={() => setAppliedVoucher(null)}>
+                            <Text style={[styles.voucherRemove, { color: theme.colors.success }]}>{t('storeVoucherRemove')}</Text>
+                          </Pressable>
+                        </View>
+                      ) : (
+                        <View style={styles.voucherRow}>
+                          <TextInput
+                            value={voucherInput}
+                            onChangeText={(value) => {
+                              setVoucherInput(value);
+                              setVoucherError(null);
+                            }}
+                            autoCapitalize="characters"
+                            autoCorrect={false}
+                            returnKeyType="done"
+                            onSubmitEditing={() => void applyVoucher(voucherInput)}
+                            placeholder={t('storeVoucherPlaceholder')}
+                            placeholderTextColor={homeGlassColors.textFaint}
+                            style={[styles.input, styles.voucherInput]}
+                          />
+                          <ScalePressable
+                            disabled={!voucherInput.trim() || checkingVoucher}
+                            onPress={() => void applyVoucher(voucherInput)}
+                            style={[
+                              styles.voucherApply,
+                              { backgroundColor: homeGlassColors.surfaceNavActive, borderColor: homeGlassColors.hairlineNav },
+                              (!voucherInput.trim() || checkingVoucher) && styles.disabled,
+                            ]}
+                          >
+                            <Text style={[styles.voucherApplyText, { color: homeGlassColors.text }]}>{checkingVoucher ? '…' : t('storeVoucherApply')}</Text>
+                          </ScalePressable>
+                        </View>
+                      )}
+                      {voucherError ? <Text style={[styles.voucherHint, { color: theme.colors.error }]}>{voucherError}</Text> : null}
+                      {appliedVoucher && voucherAmount > 0 ? (
+                        <Text style={[styles.voucherHint, { color: homeGlassColors.textMuted }]}>{t('storeVoucherOneOnly')}</Text>
+                      ) : null}
+                      {!appliedVoucher && myVouchers.data && myVouchers.data.length > 0 ? (
+                        <View style={styles.voucherChips}>
+                          <Text style={[styles.voucherHint, { color: homeGlassColors.textMuted }]}>{t('storeVoucherYours')}</Text>
+                          {myVouchers.data.map((voucher) => (
+                            <ScalePressable
+                              key={voucher.code}
+                              disabled={checkingVoucher}
+                              onPress={() => void applyVoucher(voucher.code)}
+                              style={[styles.voucherChip, { borderColor: homeGlassColors.hairlineNav, backgroundColor: homeGlassColors.surfaceNavActive }]}
+                            >
+                              <Icon name="gift" size={16} color={homeGlassColors.accent} />
+                              <Text style={[styles.voucherChipText, { color: homeGlassColors.text }]}>
+                                {voucher.code} · {voucherValue(voucher)}
+                              </Text>
+                              <Text style={[styles.voucherChipMeta, { color: homeGlassColors.textMuted }]}>
+                                {t('storeVoucherUntil', { date: voucherLastDay(voucher.expiresAt) })}
+                              </Text>
+                            </ScalePressable>
+                          ))}
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
+
                   <View style={[styles.totals, { borderTopColor: homeGlassColors.hairline }]}>
                     <Text style={[styles.totalsTitle, { color: homeGlassColors.text }]}>{t('storeOrderSummary')}</Text>
                     <View style={styles.totalRow}>
@@ -344,12 +493,18 @@ export function OrderFormModal({ product, market, initialName, initialPhone, onC
                         <Text style={[styles.totalValue, { color: theme.colors.success }]}>-{price?.percent ?? shown?.discountPercent}%</Text>
                       </View>
                     )}
-                    {voucherAmount > 0 && price ? (
+                    {referralAmount > 0 && price ? (
                       <View style={styles.totalRow}>
                         <Text style={[styles.totalLabel, { color: theme.colors.success }]}>{t('storeReferralVoucher')}</Text>
                         <Text style={[styles.totalValue, { color: theme.colors.success }]}>
-                          -{formatStorePrice(Math.min(voucherAmount, price.discounted * quantity), market)}
+                          -{formatStorePrice(Math.min(referralAmount, price.discounted * quantity), market)}
                         </Text>
+                      </View>
+                    ) : null}
+                    {appliedVoucher && giftDiscount > 0 ? (
+                      <View style={styles.totalRow}>
+                        <Text style={[styles.totalLabel, { color: theme.colors.success }]}>{t('storeVoucherLine', { code: appliedVoucher.code })}</Text>
+                        <Text style={[styles.totalValue, { color: theme.colors.success }]}>-{formatStorePrice(giftDiscount, market)}</Text>
                       </View>
                     ) : null}
                     <View style={[styles.totalRow, styles.grandTotalRow]}>
@@ -400,6 +555,18 @@ const styles = StyleSheet.create({
   },
   voucherBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, marginTop: 14 },
   voucherBannerText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  voucherRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
+  voucherInput: { flex: 1, letterSpacing: 0.5 },
+  voucherApply: { minHeight: 48, borderRadius: 15, borderWidth: 1, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
+  voucherApplyText: { fontSize: 15, fontWeight: '700' },
+  voucherApplied: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 15, paddingHorizontal: 14, paddingVertical: 13 },
+  voucherAppliedText: { flex: 1, fontSize: 15, lineHeight: 21, fontWeight: '700' },
+  voucherRemove: { fontSize: 14, fontWeight: '700' },
+  voucherHint: { fontSize: 13, lineHeight: 18, marginTop: 7 },
+  voucherChips: { gap: 8 },
+  voucherChip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11 },
+  voucherChipText: { flex: 1, fontSize: 14, lineHeight: 19, fontWeight: '600' },
+  voucherChipMeta: { fontSize: 12, lineHeight: 16 },
   sheetHandle: { width: 42, height: 4, borderRadius: 2, backgroundColor: homeGlassColors.hairlineNav, alignSelf: 'center', marginTop: 10 },
   sheetHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 14, paddingBottom: 14 },
   sheetHeaderCopy: { flex: 1, paddingRight: 12 },

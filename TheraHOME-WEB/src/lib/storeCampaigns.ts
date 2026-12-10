@@ -23,8 +23,12 @@ export const CAMPAIGN_MARKETS: Array<[CampaignMarket, string]> = [
 
 export interface CampaignItemDraft {
   itemId: string;
-  /** Whole units of the market's currency (790000 = 790.000đ). */
+  /** Whole units of the market's currency (790000 = 790.000đ). The price
+   * for members — customers who have activated a device in the app. */
   price: number;
+  /** The same campaign's price for customers who have NOT activated a
+   * device (202612102300); 0 = the member price for everyone. */
+  nonMemberPrice: number;
   /** The name the popup tile shows; empty = the catalog item's name. */
   label: string;
   /** The small ribbon over the tile ("Quà trọn bộ"); empty = none. */
@@ -130,9 +134,11 @@ function itemsFrom(raw: unknown): CampaignItemDraft[] {
     const itemId = typeof e.item_id === "string" ? e.item_id : "";
     const price = Number(e.price);
     if (!itemId || !Number.isFinite(price)) return [];
+    const guest = Number(e.non_member_price);
     return [{
       itemId,
       price,
+      nonMemberPrice: Number.isFinite(guest) && guest > 0 ? guest : 0,
       label: typeof e.label === "string" ? e.label : "",
       tag: typeof e.tag === "string" ? e.tag : "",
     }];
@@ -176,7 +182,13 @@ export async function saveStoreCampaign(c: StoreCampaignAdmin): Promise<StoreCam
       starts_at: c.startsAt,
       ends_at: c.endsAt,
       price_label: c.priceLabel,
-      items: c.items.map((item) => ({ item_id: item.itemId, price: item.price, label: item.label, tag: item.tag })),
+      items: c.items.map((item) => ({
+        item_id: item.itemId,
+        price: item.price,
+        non_member_price: item.nonMemberPrice > 0 ? item.nonMemberPrice : null,
+        label: item.label,
+        tag: item.tag,
+      })),
       popup_eyebrow: c.eyebrow,
       popup_title: c.title,
       popup_body: c.body,
@@ -278,6 +290,7 @@ export function campaignErrorMessage(error: unknown): string {
   if (message.includes("invalid_roadmap_day")) return "Ngày bắt đầu hiện ở Lộ trình phải từ 1 đến 60.";
   if (message.includes("invalid_items")) return "Cần 1–6 sản phẩm, mỗi sản phẩm chỉ chọn một lần.";
   if (message.includes("unknown_item")) return "Có sản phẩm không còn trong cửa hàng của thị trường này.";
+  if (message.includes("invalid_non_member_price")) return "Giá cho khách chưa là thành viên phải lớn hơn 0, hoặc để trống.";
   if (message.includes("invalid_price")) return "Giá ưu đãi phải lớn hơn 0.";
   if (message.includes("image_too_large")) return "Ảnh quá lớn (tối đa 15 MB).";
   if (message.includes("invalid_image_type")) return "File này không phải ảnh.";

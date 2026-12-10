@@ -49,6 +49,9 @@ export interface NotificationRow {
   relatedCommentId: string | null;
   relatedParentCommentId: string | null;
   relatedChatThreadId: string | null;
+  /** Set on the inbox row a gift-voucher round writes; opening it shows that
+   * voucher in the Store instead of the Store's own campaign popup. */
+  voucherCampaignId: string | null;
   destination: string | null;
   actorId: string | null;
   actorName: string | null;
@@ -85,6 +88,7 @@ interface RawNotification {
   related_comment_id: string | null;
   related_parent_comment_id: string | null;
   related_chat_thread_id: string | null;
+  voucher_campaign_id: string | null;
   destination: string | null;
   actor_id: string | null;
   actor_name: string | null;
@@ -141,7 +145,7 @@ export function useNotifications(userId: string | undefined) {
       }
       const { data, error } = await supabase
         .from('notifications')
-        .select('id, type, title, body, read, created_at, destination, actor_id, actor_name, actor_avatar_url, actor_is_official, reaction_type, group_actor_ids, second_actor_name, related_product_id, related_post_id, related_comment_id, related_parent_comment_id, related_chat_thread_id, program_days(day_number), community_posts(image_url)')
+        .select('id, type, title, body, read, created_at, destination, actor_id, actor_name, actor_avatar_url, actor_is_official, reaction_type, group_actor_ids, second_actor_name, related_product_id, related_post_id, related_comment_id, related_parent_comment_id, related_chat_thread_id, voucher_campaign_id, program_days(day_number), community_posts(image_url)')
         .eq('user_id', userId!)
         .gte('created_at', cutoff)
         .order('created_at', { ascending: false });
@@ -160,6 +164,7 @@ export function useNotifications(userId: string | undefined) {
         relatedCommentId: r.related_comment_id,
         relatedParentCommentId: r.related_parent_comment_id,
         relatedChatThreadId: r.related_chat_thread_id,
+        voucherCampaignId: r.voucher_campaign_id ?? null,
         destination: r.destination,
         actorId: r.actor_id,
         actorName: r.actor_name,

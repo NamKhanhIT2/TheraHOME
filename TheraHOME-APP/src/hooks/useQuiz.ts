@@ -130,7 +130,7 @@ export function useSubmitQuizAttempt() {
           // for old app builds; what matters now is `answers`.
           score: 0,
           total_questions: vars.totalQuestions,
-          answers: vars.answers as unknown as Json,
+          answers: vars.answers as unknown as NonNullable<Json>,
           completed_at: new Date().toISOString(),
         },
         { onConflict: 'user_id,phase_id' },

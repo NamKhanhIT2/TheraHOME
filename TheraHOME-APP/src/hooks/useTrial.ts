@@ -139,7 +139,7 @@ export async function recordTrialDay(userId: string, day: number, score: number 
   const { error: writeError } = await supabase
     .from('trial_progress')
     .upsert(
-      { user_id: userId, product_id: TRIAL_PRODUCT_ID, day_log: log as unknown as Json, updated_at: new Date().toISOString() },
+      { user_id: userId, product_id: TRIAL_PRODUCT_ID, day_log: log as unknown as NonNullable<Json>, updated_at: new Date().toISOString() },
       { onConflict: 'user_id' },
     );
   if (writeError) throw writeError;

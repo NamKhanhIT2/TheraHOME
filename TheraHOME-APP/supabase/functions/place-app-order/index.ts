@@ -17,6 +17,12 @@ interface OrderInput {
   note?: string;
   /** Sent with a campaign's own item ("Quà Tết · Máy TheraNECK+"). */
   campaignId?: string;
+  /** 'tiered' from builds that show a customer who has not activated a
+   * device their own (higher) price. Absent from older builds, which showed
+   * everyone the member price — they are charged that. */
+  pricing?: string;
+  /** A gift voucher code typed or tapped in the order form (202612102330). */
+  voucherCode?: string;
 }
 
 interface CatalogItem {
@@ -24,6 +30,9 @@ interface CatalogItem {
   name: string;
   price_text: string;
   discount_percent: number;
+  /** What a customer who has not activated a device pays; null = the member
+   * price (202612102300). */
+  non_member_price: number | string | null;
   market: Market;
 }
 
@@ -39,6 +48,17 @@ function amountFrom(priceText: string): number | null {
   if (!digits) return null;
   const value = Number(digits);
   return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/** A positive price no higher than `ceiling` (strictly below it when
+ * `strict`), or null — the same rule the app's `itemPrice` applies, so the
+ * two can never settle on different prices for one order. */
+function validPrice(raw: unknown, ceiling: number, strict: boolean): number | null {
+  if (raw == null) return null;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  if (strict ? value >= ceiling : value > ceiling) return null;
+  return value;
 }
 
 /**
@@ -64,7 +84,7 @@ async function campaignPrice(
   campaignId: string,
   item: CatalogItem,
   listPrice: number,
-): Promise<{ price: number; label: string } | null> {
+): Promise<{ price: number; nonMemberPrice: number | null; label: string } | null> {
   const now = new Date().toISOString();
   const { data, error } = await admin
     .from('store_campaigns')
@@ -82,7 +102,7 @@ async function campaignPrice(
   const entry = (data.items as Array<Record<string, unknown>>).find((row) => row?.item_id === item.id);
   const price = Number(entry?.price);
   if (!entry || !Number.isFinite(price) || price <= 0 || price >= listPrice) return null;
-  return { price, label: String(data.price_label) };
+  return { price, nonMemberPrice: validPrice(entry.non_member_price, listPrice, true), label: String(data.price_label) };
 }
 
 function formatPrice(amount: number, market: Market): string {
@@ -99,6 +119,7 @@ function orderMessage({
   unitPrice,
   discountPercent,
   campaignLabel,
+  guest,
   quantity,
   total,
   referralLine,
@@ -117,6 +138,9 @@ function orderMessage({
   /** "Quà Tết" for a campaign's item, whose price line then reads "Quà Tết:
    * 790.000đ" instead of "Giá thành viên (-50%): 845.000đ". */
   campaignLabel: string | null;
+  /** Charged the price for customers who have not activated a device, so
+   * CSKH can tell why it is not the member price. */
+  guest: boolean;
   quantity: number;
   total: string;
   /** "Ưu đãi giới thiệu: −50.000đ", or null when no referral discount. */
@@ -128,16 +152,16 @@ function orderMessage({
 }) {
   const copy = language === 'en'
     ? {
-        title: 'IN-APP ORDER', product: 'Product', price: 'List price', discount: 'Member price',
+        title: 'IN-APP ORDER', product: 'Product', price: 'List price', discount: 'Member price', guest: 'Non-member price',
         quantity: 'Quantity', total: 'Total', customer: 'Customer', phone: 'Phone', address: 'Delivery address', note: 'Note',
       }
     : language === 'ms'
       ? {
-          title: 'PESANAN DALAM APLIKASI', product: 'Produk', price: 'Harga asal', discount: 'Harga ahli',
+          title: 'PESANAN DALAM APLIKASI', product: 'Produk', price: 'Harga asal', discount: 'Harga ahli', guest: 'Harga bukan ahli',
           quantity: 'Kuantiti', total: 'Jumlah', customer: 'Pelanggan', phone: 'Telefon', address: 'Alamat penghantaran', note: 'Nota',
         }
       : {
-          title: 'ĐƠN HÀNG TRONG ỨNG DỤNG', product: 'Sản phẩm', price: 'Giá gốc', discount: 'Giá thành viên',
+          title: 'ĐƠN HÀNG TRONG ỨNG DỤNG', product: 'Sản phẩm', price: 'Giá gốc', discount: 'Giá thành viên', guest: 'Giá khách chưa kích hoạt',
           quantity: 'Số lượng', total: 'Tổng cộng', customer: 'Khách hàng', phone: 'Điện thoại', address: 'Địa chỉ giao hàng', note: 'Ghi chú',
         };
 
@@ -145,7 +169,9 @@ function orderMessage({
     `🛒 ${copy.title} · #${reference}`,
     `${copy.product}: ${productName}`,
     `${copy.price}: ${originalPrice}`,
-    campaignLabel ? `${campaignLabel}: ${unitPrice}` : `${copy.discount} (-${discountPercent}%): ${unitPrice}`,
+    campaignLabel
+      ? `${campaignLabel}${guest ? ` (${copy.guest.toLowerCase()})` : ''}: ${unitPrice}`
+      : `${guest ? copy.guest : copy.discount} (-${discountPercent}%): ${unitPrice}`,
     `${copy.quantity}: ${quantity}`,
     ...(referralLine ? [referralLine] : []),
     `${copy.total}: ${total}`,
@@ -211,7 +237,7 @@ Deno.serve(async (request) => {
 
     const { data, error } = await admin
       .from('store_items')
-      .select('id, name, price_text, discount_percent, market')
+      .select('id, name, price_text, discount_percent, non_member_price, market')
       .eq('id', input.storeItemId)
       .maybeSingle();
     if (error) throw error;
@@ -220,7 +246,7 @@ Deno.serve(async (request) => {
 
     const { data: profile, error: profileError } = await admin
       .from('profiles')
-      .select('country, language')
+      .select('country, language, account_type')
       .eq('id', user.id)
       .maybeSingle();
     if (profileError) throw profileError;
@@ -236,14 +262,49 @@ Deno.serve(async (request) => {
     const campaign = campaignId ? await campaignPrice(admin, campaignId, item, original) : null;
     if (campaignId && !campaign) return json({ error: 'campaign_not_active' }, 409);
     const memberPercent = Math.min(100, Math.max(0, Number(item.discount_percent) || 0));
-    const discounted = campaign
+    const memberPrice = campaign
       ? campaign.price
       : Math.round(original * (1 - memberPercent / 100) * 100) / 100;
-    const discountPercent = campaign ? Math.round(((original - discounted) / original) * 100) : memberPercent;
+
+    // Two prices since 2026-12-10: a customer who has not activated a device
+    // in the app pays the item's (or the campaign entry's) non-member price.
+    // Decided the way the app's useStoreMember decides it — a user_programs
+    // row, or an App Review account — and only for builds that show that
+    // price: an older build showed the member price, and charging more than
+    // the screen said would be a different order from the one placed.
+    const guestPrice = input.pricing === 'tiered'
+      ? (campaign ? campaign.nonMemberPrice : validPrice(item.non_member_price, original, false))
+      : null;
+    let guest = false;
+    if (guestPrice != null && profile?.account_type !== 'review') {
+      const { count, error: programsError } = await admin
+        .from('user_programs')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', user.id);
+      if (programsError) throw programsError;
+      guest = (count ?? 0) === 0;
+    }
+    const discounted = guest && guestPrice != null ? guestPrice : memberPrice;
+    const discountPercent = campaign || guest ? Math.round(((original - discounted) / original) * 100) : memberPercent;
     const productName = campaign ? `${campaign.label} · ${item.name}` : item.name;
     const totalAmount = discounted * quantity;
     const originalPrice = formatPrice(original, item.market);
     const discountedPrice = formatPrice(discounted, item.market);
+
+    // A gift voucher is checked BEFORE the order is written: a code that has
+    // expired, been used or was never this customer's is refused with the
+    // reason, and the customer decides again — rather than an order quietly
+    // costing more than the form said.
+    const voucherCode = typeof input.voucherCode === 'string' ? input.voucherCode.trim().toUpperCase() : '';
+    if (voucherCode) {
+      const { data: check, error: checkError } = await admin.rpc('voucher_check_for', {
+        p_user: user.id,
+        p_code: voucherCode,
+        p_market: item.market,
+      });
+      if (checkError) throw checkError;
+      if (!check?.ok) return json({ error: 'voucher_invalid', reason: check?.reason ?? 'not_found' }, 409);
+    }
 
     const { data: existingThread, error: threadError } = await admin
       .from('chat_threads')
@@ -308,17 +369,54 @@ Deno.serve(async (request) => {
     // CSKH sees the price that was actually recorded.
     let finalTotal = totalAmount;
     let referralLine: string | null = null;
+    // One voucher per order: a gift voucher the customer chose replaces their
+    // own referral voucher, which stays for the next order.
+    let voucherDiscount = 0;
+    if (voucherCode) {
+      // The customer pressed "Gửi" on a total WITH the voucher. If it cannot
+      // be spent now — used from another device since the check above, or
+      // the call failed — the order must not quietly stand at full price.
+      // Nothing else is tied to the row yet (no referral, no message), so it
+      // is removed and the app says why; the customer can send again.
+      let applied: { ok?: boolean; reason?: string; discount?: number; total?: number } | null = null;
+      let applyFailure: unknown = null;
+      try {
+        const result = await admin.rpc('apply_gift_voucher_to_order', {
+          p_order: orderRow.id,
+          p_code: voucherCode,
+        });
+        if (result.error) throw result.error;
+        applied = result.data;
+      } catch (applyError) {
+        applyFailure = applyError;
+      }
+      if (!applied?.ok) {
+        console.error('place-app-order: voucher not applied:', applied?.reason ?? (applyFailure instanceof Error ? applyFailure.message : applyFailure));
+        const { error: dropError } = await admin.from('app_orders').delete().eq('id', orderRow.id).is('gift_voucher_id', null);
+        if (dropError) console.error('place-app-order: could not remove the order:', dropError.message);
+        return applied
+          ? json({ error: 'voucher_invalid', reason: applied.reason ?? 'not_found' }, 409)
+          : json({ error: 'order_failed' }, 500);
+      }
+      voucherDiscount = Number(applied.discount ?? 0);
+      finalTotal = Number(applied.total ?? totalAmount);
+      referralLine = `Voucher ${voucherCode}: −${formatPrice(voucherDiscount, item.market)}`;
+    }
+    // Runs with a gift voucher too: a referred friend's first order still
+    // links the referral so the sharer is rewarded; the function then skips
+    // the buyer's own voucher when a gift voucher is already on the order
+    // (202612110000_voucher_notifications_open_the_voucher.sql).
     try {
       const { data: applied, error: applyError } = await admin.rpc('apply_referral_to_order', { p_order: orderRow.id });
       if (applyError) throw applyError;
       const referralDiscount = Number(applied?.referral_discount ?? 0);
-      const voucherDiscount = Number(applied?.voucher_discount ?? 0);
-      if (referralDiscount > 0 || voucherDiscount > 0) {
+      const referralVoucher = Number(applied?.voucher_discount ?? 0);
+      if (referralDiscount > 0 || referralVoucher > 0) {
         finalTotal = Number(applied?.total ?? totalAmount);
         const label = referralDiscount > 0
           ? (language === 'en' ? 'Referral discount' : language === 'ms' ? 'Diskaun rujukan' : 'Ưu đãi bạn bè giới thiệu')
           : (language === 'en' ? 'Referral reward' : language === 'ms' ? 'Ganjaran rujukan' : 'Ưu đãi giới thiệu của bạn');
-        referralLine = `${label}: −${formatPrice(referralDiscount + voucherDiscount, item.market)}`;
+        referralLine = `${label}: −${formatPrice(referralDiscount + referralVoucher, item.market)}`;
       }
     } catch (applyError) {
       console.error('place-app-order: referral discount failed:', applyError instanceof Error ? applyError.message : applyError);
@@ -333,6 +431,7 @@ Deno.serve(async (request) => {
       unitPrice: discountedPrice,
       discountPercent,
       campaignLabel: campaign?.label ?? null,
+      guest,
       quantity,
       total,
       referralLine,
@@ -351,7 +450,14 @@ Deno.serve(async (request) => {
       })
       .select('id, created_at')
       .single();
-    if (messageError) throw messageError;
+    if (messageError) {
+      // The app is about to say "not sent, try again". Cancelling the row
+      // hands back what it spent — the gift voucher and any referral money
+      // (the status triggers) — so that retry is not refused as "đã dùng".
+      const { error: cancelError } = await admin.from('app_orders').update({ status: 'cancelled' }).eq('id', orderRow.id);
+      if (cancelError) console.error('place-app-order: could not cancel the unsent order:', cancelError.message);
+      throw messageError;
+    }
 
     // Backlink to the message, best effort: the order row is complete and
     // workable without it, so a failure here must not undo a placed order.
@@ -491,6 +597,7 @@ Deno.serve(async (request) => {
       total,
       discountPercent,
       referralLine,
+      voucherDiscount,
     });
   } catch (error) {
     console.error('place-app-order failed:', error instanceof Error ? error.message : error);

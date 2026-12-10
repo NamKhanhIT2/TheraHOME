@@ -1,6 +1,8 @@
 // Runs on a Supabase schedule (for example every five minutes). It turns due
 // `upsell_campaigns` records into per-user in-app notifications and then
 // sends Expo push notifications to the devices which have registered a token.
+// Since 2026-12-10 it also sends due gift-voucher rounds (`voucher_campaigns`,
+// 202612102330) the same way — see `dispatchVouchers` below.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -35,6 +37,16 @@ Deno.serve(async (request) => {
     const url = Deno.env.get('SUPABASE_URL')!;
     const admin = createClient(url, serviceKey!);
     const now = new Date().toISOString();
+
+    // Vouchers first and on their own: a failing upsell campaign below
+    // throws out of this run, and must not hold a voucher round back.
+    let vouchers: Awaited<ReturnType<typeof dispatchVouchers>> | { error: string };
+    try {
+      vouchers = await dispatchVouchers(admin);
+    } catch (error) {
+      console.error('dispatch vouchers failed:', error instanceof Error ? error.message : error);
+      vouchers = { error: error instanceof Error ? error.message : String(error) };
+    }
 
     // A terminated run should not permanently strand a campaign in
     // `processing`; re-queue only records that have had no progress for 15m.
@@ -156,15 +168,7 @@ Deno.serve(async (request) => {
           priority: 'high',
         }));
 
-        const accessToken = Deno.env.get('EXPO_ACCESS_TOKEN');
-        for (let index = 0; index < messages.length; index += 100) {
-          const response = await fetch('https://exp.host/--/api/v2/push/send', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
-            body: JSON.stringify(messages.slice(index, index + 100)),
-          });
-          if (!response.ok) throw new Error(`Expo push failed: ${await response.text()}`);
-        }
+        await sendExpoPushes(messages);
 
         const { error: doneError } = await admin
           .from('upsell_campaigns')
@@ -179,11 +183,136 @@ Deno.serve(async (request) => {
         throw error;
       }
     }
-    return json({ processed: results.length, results });
+    return json({ processed: results.length, results, vouchers });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : String(error) }, 500);
   }
 });
+
+async function sendExpoPushes(messages: unknown[]) {
+  const accessToken = Deno.env.get('EXPO_ACCESS_TOKEN');
+  for (let index = 0; index < messages.length; index += 100) {
+    const response = await fetch('https://exp.host/--/api/v2/push/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
+      body: JSON.stringify(messages.slice(index, index + 100)),
+    });
+    if (!response.ok) throw new Error(`Expo push failed: ${await response.text()}`);
+  }
+}
+
+/**
+ * Sends the gift-voucher rounds that are due (the console's "Voucher" tab).
+ * The database does the granting: grant_voucher_campaign() works out the
+ * audience, writes one voucher_grants row and one inbox row per customer in a
+ * single transaction, and returns only the customers it granted on THIS call,
+ * with their copy in their own language. So a round that is re-run after a
+ * crash grants nobody twice and pushes nobody twice.
+ *
+ * A push failure does not put the round back in the queue: the vouchers and
+ * the inbox rows already exist, and a re-run would push nobody (everyone is
+ * granted). It is recorded in the result and the round is marked sent.
+ */
+// deno-lint-ignore no-explicit-any
+async function dispatchVouchers(admin: any) {
+  await admin
+    .from('voucher_campaigns')
+    .update({ status: 'scheduled', processing_started_at: null })
+    .eq('status', 'processing')
+    .lt('processing_started_at', new Date(Date.now() - 15 * 60_000).toISOString());
+
+  const { data: due, error: dueError } = await admin
+    .from('voucher_campaigns')
+    .select('id, destination')
+    .eq('status', 'scheduled')
+    .eq('enabled', true)
+    .lte('send_at', new Date().toISOString())
+    .order('send_at')
+    .limit(10);
+  if (dueError) throw dueError;
+
+  const results: Array<{ id: string; granted: number; pushes: number; pushError?: string }> = [];
+  for (const round of (due ?? []) as Array<{ id: string; destination: string }>) {
+    const { data: claimed, error: claimError } = await admin
+      .from('voucher_campaigns')
+      .update({ status: 'processing', processing_started_at: new Date().toISOString() })
+      .eq('id', round.id)
+      .eq('status', 'scheduled')
+      .select('id');
+    if (claimError) throw claimError;
+    if (!claimed?.length) continue;
+
+    let granted: Array<{ user_id: string; title: string; body: string }>;
+    try {
+      const { data, error } = await admin.rpc('grant_voucher_campaign', { p_id: round.id });
+      if (error) throw error;
+      granted = (data ?? []) as typeof granted;
+    } catch (error) {
+      await admin.from('voucher_campaigns').update({ status: 'scheduled', processing_started_at: null }).eq('id', round.id);
+      throw error;
+    }
+
+    let pushes = 0;
+    let pushError: string | undefined;
+    try {
+      const copyByUser = new Map(granted.map((row) => [row.user_id, row]));
+      const userIds = [...copyByUser.keys()];
+      const tokens: Array<{ user_id: string; expo_push_token: string | null }> = [];
+      for (let index = 0; index < userIds.length; index += 200) {
+        const { data, error } = await admin
+          .from('push_tokens')
+          .select('user_id, expo_push_token')
+          .in('user_id', userIds.slice(index, index + 200));
+        if (error) throw error;
+        tokens.push(...(data ?? []));
+      }
+      const seen = new Set<string>();
+      const messages = tokens.filter((row) => {
+        if (!row.expo_push_token || seen.has(row.expo_push_token)) return false;
+        seen.add(row.expo_push_token);
+        return true;
+      }).map((row) => ({
+        to: row.expo_push_token,
+        title: copyByUser.get(row.user_id)?.title,
+        body: copyByUser.get(row.user_id)?.body,
+        data: { type: 'ad', destination: round.destination, voucherCampaignId: round.id },
+        categoryId: 'upsaleoffer',
+        sound: 'ting.wav',
+        channelId: 'default-v2',
+        priority: 'high',
+      }));
+      // Batch by batch: one batch Expo refuses must not leave the rest of
+      // the round unpushed (the round is marked sent either way).
+      const failures: string[] = [];
+      for (let index = 0; index < messages.length; index += 100) {
+        const batch = messages.slice(index, index + 100);
+        try {
+          await sendExpoPushes(batch);
+          pushes += batch.length;
+        } catch (error) {
+          failures.push(error instanceof Error ? error.message : String(error));
+        }
+      }
+      if (failures.length > 0) throw new Error(failures.join(' | '));
+    } catch (error) {
+      pushError = error instanceof Error ? error.message : String(error);
+      console.error('voucher push failed:', round.id, pushError);
+    }
+
+    const { count, error: countError } = await admin
+      .from('voucher_grants')
+      .select('id', { count: 'exact', head: true })
+      .eq('campaign_id', round.id);
+    if (countError) throw countError;
+    const { error: doneError } = await admin
+      .from('voucher_campaigns')
+      .update({ status: 'sent', processing_started_at: null, sent_at: new Date().toISOString(), recipient_count: count ?? granted.length })
+      .eq('id', round.id);
+    if (doneError) throw doneError;
+    results.push({ id: round.id, granted: granted.length, pushes, ...(pushError ? { pushError } : {}) });
+  }
+  return { processed: results.length, results };
+}
 
 function json(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });

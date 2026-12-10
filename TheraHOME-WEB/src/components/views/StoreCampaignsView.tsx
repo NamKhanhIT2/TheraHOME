@@ -272,7 +272,12 @@ export function StoreCampaignsView() {
                       {c.priceLabel} · {CAMPAIGN_MARKETS.find(([m]) => m === c.market)?.[1]} · {formatDay(c.startsAt)} → {lastDay(c.endsAt)} ({daysBetween(c.startsAt, c.endsAt)} ngày)
                     </div>
                     <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
-                      {c.items.map((item) => `${item.label || item.itemId}: ${formatCampaignPrice(item.price, c.market)}`).join(" · ")}
+                      {c.items
+                        .map((item) =>
+                          `${item.label || item.itemId}: ${formatCampaignPrice(item.price, c.market)}` +
+                          (item.nonMemberPrice > 0 ? ` (chưa kích hoạt ${formatCampaignPrice(item.nonMemberPrice, c.market)})` : ""),
+                        )
+                        .join(" · ")}
                     </div>
                     <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>Hiện ở: {placementSummary(c)}</div>
                     {orderStats?.get(c.id) ? (
@@ -392,6 +397,18 @@ function CampaignEditor({
     if (!(item.price > 0)) return [`${item.label || base.name}: chưa có giá ưu đãi`];
     if (base.listPrice !== null && item.price >= base.listPrice) {
       return [`${item.label || base.name}: giá ưu đãi phải thấp hơn giá niêm yết ${base.priceText}, nếu không đơn sẽ bị từ chối`];
+    }
+    // Empty = members' price for everyone. Otherwise it must sit between the
+    // member price and the list price: the app and place-app-order ignore a
+    // guest price that is not below the list price, and one below the member
+    // price would charge customers who have not activated less.
+    if (item.nonMemberPrice > 0) {
+      if (base.listPrice !== null && item.nonMemberPrice >= base.listPrice) {
+        return [`${item.label || base.name}: giá cho khách chưa kích hoạt phải thấp hơn giá niêm yết ${base.priceText}`];
+      }
+      if (item.nonMemberPrice < item.price) {
+        return [`${item.label || base.name}: giá cho khách chưa kích hoạt không được thấp hơn giá thành viên`];
+      }
     }
     return [];
   });
@@ -597,7 +614,7 @@ function CampaignEditor({
 
           <Section
             title="Sản phẩm và giá ưu đãi"
-            hint={`Mỗi sản phẩm thành một ô trong popup, tối đa ${MAX_CAMPAIGN_ITEMS} ô trên một hàng. Ô đầu tiên được chọn sẵn khi popup mở. Giá ưu đãi phải thấp hơn giá niêm yết.`}
+            hint={`Mỗi sản phẩm thành một ô trong popup, tối đa ${MAX_CAMPAIGN_ITEMS} ô trên một hàng. Ô đầu tiên được chọn sẵn khi popup mở. Giá thành viên là giá cho khách đã kích hoạt máy trong app; giá cho khách chưa kích hoạt để trống thì mọi người cùng một giá. Cả hai phải thấp hơn giá niêm yết.`}
           >
             {catalog === null ? (
               <div style={{ fontSize: 13, color: "var(--text-muted)" }}>Đang tải sản phẩm…</div>
@@ -606,7 +623,7 @@ function CampaignEditor({
                 {draft.items.map((item, index) => {
                   const base = catalogById.get(item.itemId);
                   return (
-                    <div key={`${item.itemId}-${index}`} style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 0.9fr 0.9fr auto", gap: 8, alignItems: "end" }}>
+                    <div key={`${item.itemId}-${index}`} style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 0.85fr 0.85fr 0.8fr auto", gap: 8, alignItems: "end" }}>
                       <div>
                         <FieldLabel>Sản phẩm</FieldLabel>
                         <select
@@ -627,7 +644,7 @@ function CampaignEditor({
                         <input value={item.label} placeholder={base?.name} onChange={(e) => updateItem(index, { label: e.target.value })} style={inputStyle} />
                       </div>
                       <div>
-                        <FieldLabel>Giá ưu đãi</FieldLabel>
+                        <FieldLabel>Giá thành viên</FieldLabel>
                         <input
                           type="number"
                           min={0}
@@ -635,6 +652,25 @@ function CampaignEditor({
                           value={item.price || ""}
                           onChange={(e) => updateItem(index, { price: Number(e.target.value) })}
                           style={{ ...inputStyle, borderColor: base?.listPrice !== null && base && item.price >= (base.listPrice ?? Infinity) ? "var(--error)" : "var(--border-input)" }}
+                        />
+                      </div>
+                      <div>
+                        <FieldLabel>Giá chưa kích hoạt</FieldLabel>
+                        <input
+                          type="number"
+                          min={0}
+                          step={draft.market === "VN" ? 1000 : 1}
+                          value={item.nonMemberPrice || ""}
+                          placeholder="Như thành viên"
+                          onChange={(e) => updateItem(index, { nonMemberPrice: Number(e.target.value) })}
+                          style={{
+                            ...inputStyle,
+                            borderColor:
+                              item.nonMemberPrice > 0 &&
+                              ((base?.listPrice != null && item.nonMemberPrice >= base.listPrice) || item.nonMemberPrice < item.price)
+                                ? "var(--error)"
+                                : "var(--border-input)",
+                          }}
                         />
                       </div>
                       <div>
@@ -672,7 +708,7 @@ function CampaignEditor({
                     <GhostBtn
                       onClick={() => {
                         const next = unusedCatalog[0];
-                        setDraft((d) => ({ ...d, items: [...d.items, { itemId: next.id, price: 0, label: "", tag: "" }] }));
+                        setDraft((d) => ({ ...d, items: [...d.items, { itemId: next.id, price: 0, nonMemberPrice: 0, label: "", tag: "" }] }));
                       }}
                     >
                       + Thêm sản phẩm
@@ -718,7 +754,7 @@ function PopupPreview({
   const picked = Math.min(selected, Math.max(0, draft.items.length - 1));
   return (
     <div style={{ position: "sticky", top: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-      <FieldLabel>Xem trước trong app (iPhone 375pt)</FieldLabel>
+      <FieldLabel>Xem trước trong app (iPhone 375pt, giá thành viên)</FieldLabel>
       <div style={{ background: "var(--campaign-scrim)", borderRadius: 24, padding: "20px 0", display: "flex", justifyContent: "center" }}>
         <div
           style={{

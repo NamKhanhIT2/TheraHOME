@@ -16,6 +16,7 @@ import { ActivationView } from "@/components/views/ActivationView";
 import { AIPromptsView } from "@/components/views/AIPromptsView";
 import { NotificationsAdminView } from "@/components/views/NotificationsAdminView";
 import { UpsaleNotificationsView } from "@/components/views/UpsaleNotificationsView";
+import { VouchersView } from "@/components/views/VouchersView";
 import { TheraAccountsView } from "@/components/views/TheraAccountsView";
 import { ReportsView } from "@/components/views/ReportsView";
 import { SiteContentView } from "@/components/views/SiteContentView";
@@ -50,6 +51,7 @@ export default function AdminPage() {
             {active === "ai" && <AIPromptsView />}
             {active === "notifications" && <NotificationsAdminView />}
             {active === "notifications-upsale" && <UpsaleNotificationsView />}
+            {active === "notifications-vouchers" && <VouchersView />}
             {active === "thera-accounts" && <TheraAccountsView />}
             {active === "reports" && <ReportsView />}
           </>

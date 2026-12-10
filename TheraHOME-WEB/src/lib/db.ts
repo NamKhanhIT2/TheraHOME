@@ -685,11 +685,15 @@ export interface StoreItemMarketFields {
   desc: string;
   price: string;
   discountPercent: number;
+  /** What a customer who has not activated a device in the app pays, digits
+   * only as typed; "" = the member price for everyone. Saved as
+   * `store_items.non_member_price` (202612102300). */
+  nonMemberPrice: string;
   link: string;
   previewLink: string;
   imageUrl: string;
 }
-const EMPTY_STORE_ITEM_MARKET_FIELDS: StoreItemMarketFields = { name: "", desc: "", price: "", discountPercent: 10, link: "", previewLink: "", imageUrl: "" };
+const EMPTY_STORE_ITEM_MARKET_FIELDS: StoreItemMarketFields = { name: "", desc: "", price: "", discountPercent: 10, nonMemberPrice: "", link: "", previewLink: "", imageUrl: "" };
 
 export interface StoreItemGroup {
   groupKey: string;
@@ -715,7 +719,7 @@ export interface StoreCategoryGroup {
 export async function fetchStoreCategoryGroups(): Promise<StoreCategoryGroup[]> {
   const [{ data: cats, error: cErr }, { data: items, error: iErr }] = await Promise.all([
     supabase.from("store_categories").select("id, title, has_trial, sort_order, market, group_key, is_primary").order("sort_order"),
-    supabase.from("store_items").select("id, category_id, name, description, price_text, discount_percent, accent_color_key, external_link, preview_url, image_url, market, group_key, product_id").order("sort_order"),
+    supabase.from("store_items").select("id, category_id, name, description, price_text, discount_percent, non_member_price, accent_color_key, external_link, preview_url, image_url, market, group_key, product_id").order("sort_order"),
   ]);
   if (cErr) throw cErr;
   if (iErr) throw iErr;
@@ -746,7 +750,7 @@ export async function fetchStoreCategoryGroups(): Promise<StoreCategoryGroup[]> 
           return [
             m,
             row
-              ? { itemId: row.id, name: row.name, desc: row.description ?? "", price: row.price_text, discountPercent: row.discount_percent, link: row.external_link ?? "", previewLink: row.preview_url ?? "", imageUrl: row.image_url ?? "" }
+              ? { itemId: row.id, name: row.name, desc: row.description ?? "", price: row.price_text, discountPercent: row.discount_percent, nonMemberPrice: row.non_member_price == null ? "" : String(Math.round(Number(row.non_member_price))), link: row.external_link ?? "", previewLink: row.preview_url ?? "", imageUrl: row.image_url ?? "" }
               : { itemId: null, ...EMPTY_STORE_ITEM_MARKET_FIELDS },
           ];
         })
@@ -863,6 +867,7 @@ export async function saveStoreItemGroup(
       description: fields.desc,
       price_text: fields.price,
       discount_percent: fields.discountPercent,
+      non_member_price: fields.nonMemberPrice.trim() ? Number(fields.nonMemberPrice.replace(/\D/g, "")) : null,
       external_link: fields.link || null,
       preview_url: fields.previewLink || null,
       image_url: fields.imageUrl || null,
@@ -3869,6 +3874,10 @@ export interface AppOrder {
   referralDiscount: number;
   /** The buyer's own earned referral voucher, spent on this order. */
   voucherDiscount: number;
+  /** A gift voucher from the console's Voucher tab (202612102330), if the
+   * customer entered one. It replaces the referral discount on that order. */
+  giftVoucherCode: string | null;
+  giftVoucherDiscount: number;
   customerName: string;
   phone: string;
   phoneDigits: string;
@@ -3895,6 +3904,8 @@ function mapAppOrder(row: Record<string, unknown>): AppOrder {
     totalAmount: Number(row.total_amount ?? 0),
     referralDiscount: Number(row.referral_discount ?? 0),
     voucherDiscount: Number(row.voucher_discount ?? 0),
+    giftVoucherCode: (row.gift_voucher_code as string) ?? null,
+    giftVoucherDiscount: Number(row.gift_voucher_discount ?? 0),
     customerName: String(row.customer_name ?? ""),
     phone: String(row.phone ?? ""),
     phoneDigits: String(row.phone_digits ?? ""),
@@ -3908,12 +3919,15 @@ function mapAppOrder(row: Record<string, unknown>): AppOrder {
   };
 }
 
+// Every column: the gift-voucher columns (202612102330) appear only once that
+// migration is applied, and a named column that does not exist yet fails the
+// whole query — `*` reads them when they are there and nothing when not.
+const APP_ORDER_COLUMNS = "*";
+
 export async function fetchAppOrders(limit = 300): Promise<AppOrder[]> {
   const { data, error } = await supabase
     .from("app_orders")
-    .select(
-      "id, reference, user_id, product_name, market, quantity, list_price, unit_price, discount_percent, total_amount, referral_discount, voucher_discount, customer_name, phone, phone_digits, address, note, status, staff_note, thread_id, handled_at, created_at",
-    )
+    .select(APP_ORDER_COLUMNS)
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw error;
@@ -3934,9 +3948,7 @@ export async function updateAppOrder(
     .from("app_orders")
     .update(payload)
     .eq("id", id)
-    .select(
-      "id, reference, user_id, product_name, market, quantity, list_price, unit_price, discount_percent, total_amount, referral_discount, voucher_discount, customer_name, phone, phone_digits, address, note, status, staff_note, thread_id, handled_at, created_at",
-    );
+    .select(APP_ORDER_COLUMNS);
   if (error) throw error;
   // PostgREST answers an RLS-filtered UPDATE with `error: null` and zero
   // rows, exactly like the DELETE case at the top of this file.

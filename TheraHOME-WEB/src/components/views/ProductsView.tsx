@@ -41,7 +41,27 @@ import { fetchActivationProducts, type ActivationProduct } from "@/lib/db";
 
 const MARKET_TABS: Array<[AdminMarket, string]> = [["VN", "VN"], ["US", "UK"], ["MALAY", "ML"]];
 const MARKET_LABEL: Record<AdminMarket, string> = { VN: "VN", US: "UK", MALAY: "ML" };
-const EMPTY_ITEM_FIELDS: StoreItemMarketFields = { name: "", desc: "", price: "", discountPercent: 10, link: "", previewLink: "", imageUrl: "" };
+const EMPTY_ITEM_FIELDS: StoreItemMarketFields = { name: "", desc: "", price: "", discountPercent: 10, nonMemberPrice: "", link: "", previewLink: "", imageUrl: "" };
+
+/** Every digit of the display text — the same reading the app and
+ * place-app-order use for the list price. */
+function listAmount(priceText: string): number | null {
+  const digits = priceText.replace(/\D/g, "");
+  const value = digits ? Number(digits) : NaN;
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/** What a member pays: the list price less the member discount. */
+function memberAmount(fields: StoreItemMarketFields): number | null {
+  const list = listAmount(fields.price);
+  return list == null ? null : Math.round(list * (1 - fields.discountPercent / 100) * 100) / 100;
+}
+
+function formatAmount(amount: number, market: AdminMarket): string {
+  if (market === "VN") return `${Math.round(amount).toLocaleString("vi-VN")}đ`;
+  if (market === "MALAY") return `RM ${amount.toLocaleString("ms-MY", { maximumFractionDigits: 2 })}`;
+  return `$${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+}
 
 /** "n/3 thị trường", plus which markets this is NOT sold in, so staff can
  * see the coverage at a glance (e.g. "1/3 thị trường · không bán: UK, ML"). */
@@ -259,7 +279,7 @@ export function ProductsView() {
     const fields = emptyItemFields();
     for (const [code] of MARKET_TABS) {
       const row = item.byMarket[code];
-      fields[code] = { name: row.name, desc: row.desc, price: row.price, discountPercent: row.discountPercent, link: row.link, previewLink: row.previewLink, imageUrl: row.imageUrl };
+      fields[code] = { name: row.name, desc: row.desc, price: row.price, discountPercent: row.discountPercent, nonMemberPrice: row.nonMemberPrice, link: row.link, previewLink: row.previewLink, imageUrl: row.imageUrl };
     }
     setItemFields(fields);
     setItemImageFiles({});
@@ -286,6 +306,22 @@ export function ProductsView() {
     if (invalidDiscount) {
       setItemTab(invalidDiscount[0]);
       setItemError(`Mức giảm giá ở ${invalidDiscount[1]} phải là số nguyên từ 0 đến 100.`);
+      return;
+    }
+    // A guest price sits between the member price and the list price: the
+    // app ignores one above the list price, and one below the member price
+    // would charge customers who have not activated less than members.
+    const invalidGuest = MARKET_TABS.find(([code]) => {
+      const fields = itemFields[code];
+      if (!filled(code) || !fields.nonMemberPrice.trim()) return false;
+      const guest = Number(fields.nonMemberPrice.replace(/\D/g, ""));
+      const list = listAmount(fields.price);
+      const member = memberAmount(fields);
+      return !(guest > 0) || (list != null && guest > list) || (member != null && guest < member);
+    });
+    if (invalidGuest) {
+      setItemTab(invalidGuest[0]);
+      setItemError(`Giá cho khách chưa là thành viên ở ${invalidGuest[1]} phải nằm giữa giá thành viên và giá niêm yết, hoặc để trống.`);
       return;
     }
     const currentItem = groups?.find((g) => g.groupKey === itemModal.categoryGroupKey)?.items.find((it) => it.groupKey === itemModal.groupKey);
@@ -431,7 +467,12 @@ export function ProductsView() {
                   </div>
                   <div style={{ textAlign: "right" }}>
                     <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--text-primary)" }}>{row.price}</div>
-                    {filled ? <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--success)", marginTop: 2 }}>Giảm {row.discountPercent}%</div> : null}
+                    {filled ? <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--success)", marginTop: 2 }}>Thành viên −{row.discountPercent}%</div> : null}
+                    {filled && row.nonMemberPrice ? (
+                      <div style={{ fontSize: 11.5, color: "var(--text-secondary)", marginTop: 2 }}>
+                        Chưa kích hoạt: {formatAmount(Number(row.nonMemberPrice), viewMarket)}
+                      </div>
+                    ) : null}
                   </div>
                   <div style={{ display: "flex", gap: 10 }}>
                     <button onClick={() => openEditItem(group.groupKey, item)} style={{ border: "none", background: "none", cursor: "pointer", display: "flex" }}>
@@ -582,25 +623,53 @@ export function ProductsView() {
             onChange={(e) => setItemFields((f) => ({ ...f, [itemTab]: { ...f[itemTab], desc: e.target.value } }))}
             style={{ ...inputStyle, marginBottom: 14 }}
           />
-          <FieldLabel>Giá</FieldLabel>
+          <FieldLabel>Giá niêm yết</FieldLabel>
           <input
             value={itemFields[itemTab].price}
             onChange={(e) => setItemFields((f) => ({ ...f, [itemTab]: { ...f[itemTab], price: e.target.value } }))}
             placeholder="Ví dụ: 1.490.000₫"
             style={{ ...inputStyle, marginBottom: 14 }}
           />
-          <FieldLabel>Giảm giá thành viên trong app (%)</FieldLabel>
-          <input
-            type="number"
-            min={0}
-            max={100}
-            step={1}
-            value={itemFields[itemTab].discountPercent}
-            onChange={(e) => setItemFields((f) => ({ ...f, [itemTab]: { ...f[itemTab], discountPercent: Number(e.target.value) } }))}
-            style={{ ...inputStyle, marginBottom: 6 }}
-          />
+          {/* Two prices in the app (owner, 2026-12-10): members — customers
+              who have activated a device — get the discount; customers who
+              have not pay the price beside it, or the member price if empty. */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 6 }}>
+            <div>
+              <FieldLabel>Thành viên (đã kích hoạt) — giảm %</FieldLabel>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                value={itemFields[itemTab].discountPercent}
+                onChange={(e) => setItemFields((f) => ({ ...f, [itemTab]: { ...f[itemTab], discountPercent: Number(e.target.value) } }))}
+                style={inputStyle}
+              />
+              <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>
+                {(() => {
+                  const member = memberAmount(itemFields[itemTab]);
+                  return member == null ? "Nhập giá niêm yết để xem giá thành viên." : `Thành viên trả ${formatAmount(member, itemTab)}`;
+                })()}
+              </div>
+            </div>
+            <div>
+              <FieldLabel>Khách chưa là thành viên — giá</FieldLabel>
+              <input
+                inputMode="numeric"
+                value={itemFields[itemTab].nonMemberPrice}
+                onChange={(e) => setItemFields((f) => ({ ...f, [itemTab]: { ...f[itemTab], nonMemberPrice: e.target.value.replace(/\D/g, "") } }))}
+                placeholder="Để trống = như thành viên"
+                style={inputStyle}
+              />
+              <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>
+                {itemFields[itemTab].nonMemberPrice
+                  ? `Chưa kích hoạt trả ${formatAmount(Number(itemFields[itemTab].nonMemberPrice), itemTab)}`
+                  : "Đang dùng giá thành viên cho mọi người."}
+              </div>
+            </div>
+          </div>
           <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 14 }}>
-            App dùng đúng mức này để hiển thị giá và tạo đơn; có thể đặt riêng cho từng thị trường.
+            App dùng đúng hai mức này để hiển thị giá và tạo đơn; đặt riêng cho từng thị trường. Giá Quà Tết sửa ở tab Popup quà tặng.
           </div>
           <FieldLabel>Link trang sản phẩm</FieldLabel>
           <input

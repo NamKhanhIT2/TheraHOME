@@ -25,12 +25,32 @@ still waiting on their phase:
   `staff_set_store_campaign_enabled` (202612101000, the console's "Popup
   quà tặng"); placement columns `show_store_popup` / `show_store_tag` /
   `show_roadmap` / `roadmap_from_day`; `place-app-order` charges the live campaign's price — see
-  feature-notes 2026-12-08), `app_popups` (202612102100: the popup shown
+  feature-notes 2026-12-08). Two prices since 202612102300:
+  `store_items.non_member_price` and `store_campaigns.items[].non_member_price`
+  are what a customer with no `user_programs` row pays (null = the member
+  price for everyone); `place-app-order` applies them only when the client
+  sends `pricing: 'tiered'`, and never to an App Review account — see
+  feature-notes 2026-12-10 "Hai mức giá". `app_popups` (202612102100: the popup shown
   when the app opens, edited in the console's Popup tab; signed-in users
   read only enabled rows inside their window; staff use `staff_app_popups` /
   `staff_save_app_popup` / `staff_set_app_popup_enabled` /
   `staff_delete_app_popup`; per-customer views/clicks in `app_popup_views`,
   written only by `record_app_popup_event` — see feature-notes 2026-12-10),
+  gift vouchers (202612102330, the console's Thông báo › Voucher, admin
+  only): `voucher_campaigns` (code, amount or percent, window, audience,
+  notification copy, `send_at`/`status`) and `voucher_grants` (one row per
+  customer given the code; `available` → `used` with the order). Admin reads
+  both tables; writes go through `staff_save_voucher_campaign` /
+  `staff_set_voucher_campaign_enabled` / `staff_delete_voucher_campaign`,
+  counts through `staff_preview_voucher_audience`. `dispatch-upsell-campaigns`
+  sends due rounds by calling `grant_voucher_campaign` (grants + inbox rows in
+  one transaction). Customers call `my_vouchers()` and
+  `check_voucher_code(code, market)`; `place-app-order` checks the code with
+  `voucher_check_for` before the insert (409 `voucher_invalid` + reason) and
+  spends it with `apply_gift_voucher_to_order` after, instead of the referral
+  discount. `app_orders.gift_voucher_id/_code/_discount` record it; a
+  cancelled order gives the grant back (trigger
+  `gift_voucher_on_order_cancel`). See feature-notes 2026-12-10 "Voucher".
   `articles` (5, not wired to a screen yet).
 - **Account** (real, Phase 6): `profiles` (auto-created by a trigger on
   `auth.users` insert from the Google profile's name/avatar). Read/written by

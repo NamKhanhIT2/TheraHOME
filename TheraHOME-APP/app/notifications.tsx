@@ -156,6 +156,10 @@ export default function NotificationInboxScreen() {
       // Jump straight to the roadmap that just got published.
       if (notification.relatedProductId) useAppStore.getState().selectProduct(notification.relatedProductId);
       router.push('/roadmap');
+    } else if (notification.type === 'ad' && notification.voucherCampaignId) {
+      // A gift voucher: the Store opens on the voucher itself, not on
+      // whatever campaign popup it would show on an ordinary entry.
+      router.push({ pathname: '/store', params: { voucher: notification.voucherCampaignId } });
     } else if (notification.type === 'ad') {
       router.push(destinationRoute(notification.destination, '/store'));
     } else if (notification.type === 'blog') {

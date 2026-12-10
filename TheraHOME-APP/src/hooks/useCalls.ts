@@ -53,7 +53,12 @@ export const RING_TIMEOUT_MS = 45_000;
 // row type. `status` is narrowed by hand: the column is a text CHECK, so the
 // generated type is a bare string and the union above is the one place the
 // allowed values are written down.
-function toCallRow(row: Database['public']['Tables']['calls']['Row']): CallRow {
+// `log_call_to_thread` is a computed field (a SQL function over a calls row),
+// listed in the generated Row type but never in what start_call/answer_call
+// return; nothing here reads it.
+type CallsTableRow = Omit<Database['public']['Tables']['calls']['Row'], 'log_call_to_thread'>;
+
+function toCallRow(row: CallsTableRow): CallRow {
   return {
     id: row.id,
     roomName: row.room_name,

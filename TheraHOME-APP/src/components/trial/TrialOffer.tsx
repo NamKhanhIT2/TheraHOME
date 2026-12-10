@@ -11,7 +11,7 @@ import { homeGlassColors, useTheme } from '@/theme';
 import { useI18n } from '@/lib/i18n';
 import { Button } from '@/components/ui/Button';
 import { OrderFormModal } from '@/components/store/OrderFormModal';
-import { useStoreCategories, type StoreItemRow } from '@/hooks/useStore';
+import { useStoreCategories, useStoreMember, type StoreItemRow } from '@/hooks/useStore';
 import { useMarket } from '@/hooks/useMarket';
 import { useSession } from '@/hooks/useSession';
 import { useProfile } from '@/hooks/useProfile';
@@ -42,9 +42,10 @@ export function TrialOffer({ from, compact }: { from: string; compact?: boolean 
   const { session } = useSession();
   const profile = useProfile(session?.user.id);
   const [ordering, setOrdering] = useState<StoreItemRow | null>(null);
+  const member = useStoreMember() === true;
 
   if (!device) return null;
-  const price = itemPrice(device, market);
+  const price = itemPrice(device, market, member);
 
   return (
     <View

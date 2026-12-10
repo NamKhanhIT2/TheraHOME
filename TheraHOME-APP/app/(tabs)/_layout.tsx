@@ -124,6 +124,10 @@ export default function TabsLayout() {
             ...(typeof data.parentCommentId === 'string' ? { parentCommentId: data.parentCommentId } : {}),
           },
         });
+      } else if (data.type === 'ad' && typeof data.voucherCampaignId === 'string') {
+        // Gift voucher push (dispatch-upsell-campaigns): open the voucher in
+        // the Store, the same as tapping its inbox row.
+        router.push({ pathname: '/store', params: { voucher: data.voucherCampaignId } });
       } else if (data.type === 'ad') {
         router.push(tabFor(data.destination, '/store'));
       } else if (data.type === 'schedule' || data.type === 'water') {

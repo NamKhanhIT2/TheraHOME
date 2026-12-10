@@ -52,7 +52,7 @@ export function useAppPopups(enabled: boolean) {
     enabled,
     queryFn: async (): Promise<AppPopup[]> => {
       const { data, error } = await supabase
-        .from('app_popups' as never)
+        .from('app_popups')
         .select(
           'id, market, audience, layout, image_url, image_aspect, title, body, cta_label, link_kind, link_target, frequency, priority, starts_at, ends_at',
         );
@@ -70,7 +70,7 @@ export function useAppPopups(enabled: boolean) {
  * console's numbers. A failure costs a count, never the customer's tap. */
 export function recordAppPopupEvent(popupId: string, kind: 'view' | 'click') {
   void supabase
-    .rpc('record_app_popup_event' as never, { p_popup_id: popupId, p_kind: kind } as never)
+    .rpc('record_app_popup_event', { p_popup_id: popupId, p_kind: kind })
     .then(({ error }) => {
       if (error && __DEV__) console.warn('app popup event not recorded:', error.message);
     });
