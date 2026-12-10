@@ -108,7 +108,10 @@ function capNhatTaiKhoan(env, h) {
      VALUES (?,?,?,?,?,?,?,?,?)
      ON CONFLICT(id) DO UPDATE SET email = excluded.email, email_thuong = excluded.email_thuong,
        ten_dang_nhap_thuong = excluded.ten_dang_nhap_thuong, ten = excluded.ten, loai = excluded.loai,
-       bi_khoa = excluded.bi_khoa, het_han = excluded.het_han, cap_nhat_luc = excluded.cap_nhat_luc`,
+       bi_khoa = excluded.bi_khoa, het_han = excluded.het_han, cap_nhat_luc = excluded.cap_nhat_luc
+     WHERE tai_khoan.email IS NOT excluded.email OR tai_khoan.ten_dang_nhap_thuong IS NOT excluded.ten_dang_nhap_thuong
+       OR tai_khoan.ten IS NOT excluded.ten OR tai_khoan.loai IS NOT excluded.loai
+       OR tai_khoan.bi_khoa IS NOT excluded.bi_khoa OR tai_khoan.het_han IS NOT excluded.het_han`,
   ).bind(
     p.id,
     p.email ?? null,
@@ -122,12 +125,20 @@ function capNhatTaiKhoan(env, h) {
   );
 }
 
+// D1 gói miễn phí cho 100.000 dòng ghi/ngày, mỗi dòng ban_sao tốn 3 (bảng +
+// 2 chỉ mục). Dòng không đổi thì không ghi: nạp lại toàn bộ (`web_nap_lai`)
+// vào một D1 đã đầy đủ chỉ tốn đúng số dòng thật sự khác — không còn ~78.000.
+const BO_QUA_NEU_GIONG =
+  "WHERE ban_sao.du_lieu IS NOT excluded.du_lieu OR ban_sao.chu IS NOT excluded.chu OR ban_sao.nhom IS NOT excluded.nhom";
+
 export async function keo(env, soTrangToiDa = SO_TRANG_TOI_DA) {
   const r = await env.DB.prepare("SELECT gia_tri FROM dong_bo_moc WHERE ten = ?").bind(MOC_KEO).first();
   let moc = Number(r?.gia_tri ?? 0);
   let tong = 0;
   for (let trang = 0; trang < soTrangToiDa; trang++) {
     const goi = await goiRpc(env, "web_keo", { p_tu: moc, p_gioi_han: CO_TRANG });
+    // Không có gì mới thì không đụng D1 (kể cả mốc): 96 lượt/ngày thành 0.
+    if (goi.hang.length === 0 && Number(goi.den) === moc) break;
     const cau = [];
     for (const h of goi.hang) {
       if (h.o === "D") {
@@ -136,7 +147,8 @@ export async function keo(env, soTrangToiDa = SO_TRANG_TOI_DA) {
         cau.push(
           env.DB.prepare(
             "INSERT INTO ban_sao (bang, khoa, chu, nhom, du_lieu) VALUES (?,?,?,?,?) " +
-              "ON CONFLICT(bang, khoa) DO UPDATE SET chu = excluded.chu, nhom = excluded.nhom, du_lieu = excluded.du_lieu",
+              "ON CONFLICT(bang, khoa) DO UPDATE SET chu = excluded.chu, nhom = excluded.nhom, du_lieu = excluded.du_lieu " +
+              BO_QUA_NEU_GIONG,
           ).bind(h.b, h.k, h.c ?? null, h.n ?? null, JSON.stringify(h.d)),
         );
       }

@@ -21,7 +21,8 @@ export async function xepHang(
     cau.push(
       d
         .prepare(
-          "INSERT INTO ban_sao (bang, khoa, chu, nhom, du_lieu) VALUES (?,?,?,?,?) ON CONFLICT(bang, khoa) DO UPDATE SET chu = excluded.chu, nhom = excluded.nhom, du_lieu = excluded.du_lieu",
+          "INSERT INTO ban_sao (bang, khoa, chu, nhom, du_lieu) VALUES (?,?,?,?,?) ON CONFLICT(bang, khoa) DO UPDATE SET chu = excluded.chu, nhom = excluded.nhom, du_lieu = excluded.du_lieu " +
+            "WHERE ban_sao.du_lieu IS NOT excluded.du_lieu OR ban_sao.chu IS NOT excluded.chu OR ban_sao.nhom IS NOT excluded.nhom",
         )
         .bind(g.bang, g.khoa, g.chu ?? null, g.nhom ?? null, JSON.stringify(g.du_lieu)),
     );

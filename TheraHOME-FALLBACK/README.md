@@ -101,8 +101,13 @@ trên `therahome-app-cron`. Sửa `wrangler.jsonc` thì chạy `npm run cf:typeg
   100–470 ms (09/12/2026) mà vẫn chạy. Chủ chọn giữ miễn phí và theo dõi:
   Workers & Pages → therahome-app → Metrics → Errors. Thấy lỗi 1102 thì tính
   tiếp (giảm việc vẽ ở máy chủ hoặc gói 5 USD/tháng).
-- D1: 5 triệu dòng đọc, 100.000 dòng ghi mỗi ngày. Nạp lại toàn bộ tốn ~78.000
-  dòng ghi — đừng nạp hai lần trong một ngày.
+- D1: 5 triệu dòng đọc, 100.000 dòng ghi mỗi ngày (theo giờ UTC). Mỗi dòng
+  `ban_sao` tốn 3 lượt ghi (bảng + 2 chỉ mục). Lần nạp đầu vào D1 trống tốn
+  78.594 (09/12/2026, Cloudflare gửi thư cảnh báo 80%). Từ 10/12 mọi lệnh ghi
+  `ban_sao`/`tai_khoan` có `WHERE … IS NOT excluded…`: dòng không đổi thì không
+  ghi, kéo về không có gì thì không đụng D1. Nạp lại vào D1 đã đầy đủ giờ chỉ
+  tốn số dòng thật sự khác. Đồng bộ thường ngày ~2.400 dòng ghi.
+  Số theo giờ: GraphQL `d1AnalyticsAdaptiveGroups`.
 - Bundle 1,34 MB gzip / giới hạn 3 MB.
 
 ## Những chỗ dễ vấp
