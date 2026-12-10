@@ -11831,3 +11831,17 @@ Webhook Shopify của CRM được đăng ký trong Shopify Admin → Settings �
 Notifications, ở cấp cửa hàng, nên Admin API không thấy được. Topic
 `orders/create` còn có webhook của app (`shopify-order-webhook` trên
 supabase.co, dùng cho kích hoạt app). Webhook đó **không được gỡ**.
+
+**Cập nhật lần 2 cùng ngày: TẮT HẲN CRM Cloudflare.** Chủ máy nói: "tôi làm crm
+cloudflare để thử nghiệm thôi, tắt đi, ghi nhớ để khi nào cần dùng để bật
+lại". Đã tắt hai thứ:
+
+- **4 cron** `crm-*` (migration `202612101800`).
+- **3 webhook Shopify** trỏ về `therahome-crm…workers.dev/api/shopify/webhook`
+  (Order creation, update, cancellation), gỡ qua Shopify Admin. Webhook của
+  app `…supabase.co/functions/v1/shopify-order-webhook` vẫn còn và đã kiểm
+  lại trên trang.
+
+Worker, schema `crm`, dữ liệu và webhook Viettel Post (khoảng 17 lượt/ngày)
+vẫn để nguyên. Các bước bật lại ghi trong migration và ở đầu README của CRM
+(`~/Documents/TheraHOME CRM`). Tiết kiệm dự kiến khoảng 11% log ghi mỗi ngày.
