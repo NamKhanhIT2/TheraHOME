@@ -1377,6 +1377,34 @@ export async function uploadStoreCampaignImage(campaignId: string, file: File) {
   return supabase.storage.from("store-images").getPublicUrl(path).data.publicUrl;
 }
 
+/** A launch popup's picture ("Popup mở app"). Under campaigns/popups/ so
+ * the existing staff upload policy on campaigns/ covers it (202612101000).
+ * A poster fills up to 360pt of a phone, so 1200px on its long side is
+ * plenty for a 3× screen; the width/height ratio comes back with it so the
+ * app can size the poster before the picture has arrived. */
+export async function uploadAppPopupImage(popupId: string, file: File): Promise<{ url: string; aspect: number | null }> {
+  if (!file.type.startsWith("image/")) throw new Error("invalid_image_type");
+  if (file.size > 15 * 1024 * 1024) throw new Error("image_too_large");
+  const blob = await downscaleImage(file, 1200);
+  if (blob.size > 5 * 1024 * 1024) throw new Error("image_too_large");
+  let aspect: number | null = null;
+  try {
+    const bitmap = await createImageBitmap(blob);
+    if (bitmap.width > 0 && bitmap.height > 0) aspect = bitmap.width / bitmap.height;
+  } catch {
+    aspect = null;
+  }
+  const safeExtension = IMAGE_EXTENSIONS[blob.type] ?? "jpg";
+  const path = `campaigns/popups/${popupId}/${Date.now()}.${safeExtension}`;
+  const { error } = await supabase.storage.from("store-images").upload(path, blob, {
+    contentType: blob.type || "image/jpeg",
+    cacheControl: "31536000",
+    upsert: false,
+  });
+  if (error) throw error;
+  return { url: supabase.storage.from("store-images").getPublicUrl(path).data.publicUrl, aspect };
+}
+
 export async function uploadPhasePromoImage(phaseId: string, kind: "cross-sell" | "unlock", file: File) {
   if (!file.type.startsWith("image/")) throw new Error("invalid_image_type");
   if (file.size > 15 * 1024 * 1024) throw new Error("image_too_large");

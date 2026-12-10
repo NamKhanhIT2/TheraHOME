@@ -33,35 +33,35 @@ const DAY = 24 * 60 * 60 * 1000;
  * same file the app bundles (assets/store/campaign-tet-2027.jpg). */
 const DEFAULT_IMAGE = "/campaigns/default-tet-2027.jpg";
 
-const STATUS_META: Record<CampaignStatus, [string, string, string]> = {
+export const STATUS_META: Record<CampaignStatus, [string, string, string]> = {
   live: ["Đang hiển thị", "var(--success)", "var(--success-tint)"],
   scheduled: ["Sắp chạy", "var(--color-primary)", "var(--color-primary-tint-10)"],
   ended: ["Đã kết thúc", "var(--text-muted)", "var(--bg-card-alt)"],
   off: ["Đang tắt", "var(--warning)", "var(--warning-tint)"],
 };
 
-function localInput(iso: string): string {
+export function localInput(iso: string): string {
   const date = new Date(iso);
   const offset = date.getTimezoneOffset() * 60_000;
   return new Date(date.getTime() - offset).toISOString().slice(0, 16);
 }
 
-function fromLocalInput(value: string): string | null {
+export function fromLocalInput(value: string): string | null {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-function formatDay(iso: string): string {
+export function formatDay(iso: string): string {
   return new Date(iso).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 /** The last day an offer is good for: the day before ends_at when it ends at
  * midnight, which is how "đến hết ngày 27/01" is stored (ends 28/01 00:00). */
-function lastDay(endsAt: string): string {
+export function lastDay(endsAt: string): string {
   return formatDay(new Date(new Date(endsAt).getTime() - 1).toISOString());
 }
 
-function daysBetween(startsAt: string, endsAt: string): number {
+export function daysBetween(startsAt: string, endsAt: string): number {
   return Math.max(1, Math.round((new Date(endsAt).getTime() - new Date(startsAt).getTime()) / DAY));
 }
 
@@ -76,7 +76,7 @@ function slug(text: string): string {
     .slice(0, 40);
 }
 
-function startOfToday(): Date {
+export function startOfToday(): Date {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
   return d;
@@ -116,7 +116,7 @@ function noteFor(endsAt: string): string {
   return `Ưu đãi đến hết ngày ${lastDay(endsAt)}`;
 }
 
-function formatStamp(iso: string): string {
+export function formatStamp(iso: string): string {
   return new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
@@ -153,7 +153,7 @@ function placementSummary(c: StoreCampaignAdmin): string {
   return parts.length ? parts.join(" · ") : "Không hiển thị ở đâu";
 }
 
-function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (next: boolean) => void; disabled?: boolean; label: string }) {
+export function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (next: boolean) => void; disabled?: boolean; label: string }) {
   return (
     <button
       type="button"
@@ -317,7 +317,7 @@ export function StoreCampaignsView() {
   );
 }
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+export function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingBottom: 16, borderBottom: "1px solid var(--divider)" }}>
       <div>
@@ -698,7 +698,7 @@ function CampaignEditor({
 const PHONE_CARD = 335;
 const PHONE_PHOTO = Math.round(PHONE_CARD * 0.75);
 
-function clamp(lines: number): CSSProperties {
+export function clamp(lines: number): CSSProperties {
   return lines === 1
     ? { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }
     : { display: "-webkit-box", WebkitLineClamp: lines, WebkitBoxOrient: "vertical", overflow: "hidden" };

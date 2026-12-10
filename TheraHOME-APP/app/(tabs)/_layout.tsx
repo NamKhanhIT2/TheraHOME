@@ -10,6 +10,7 @@ import { useAppointmentRemindersOnResume } from '@/hooks/useAppointments';
 import { reportReferralOnSignin } from '@/lib/referralSignin';
 import { ReferralIntroPopup, useReferralIntroDue } from '@/components/ReferralIntroPopup';
 import { useActivatedPrograms } from '@/hooks/usePrograms';
+import { AppPopupHost } from '@/components/AppPopup';
 
 /**
  * Every tab paints its own floating glass bar now — Home, Lộ trình, Cửa hàng
@@ -190,6 +191,14 @@ export default function TabsLayout() {
         <ReminderPopup userId={userId} onDone={() => setReminderDoneThisSession(true)} />
       ) : null}
       {referralIntroDue && !referralIntroClosed ? <ReferralIntroPopup onClose={() => setReferralIntroClosed(true)} /> : null}
+      {/* The launch popup staff write in the console's Popup tab: one per
+          launch at most, on Home, and not on a launch where either popup
+          above is due or has already been shown — never two in a row. */}
+      <AppPopupHost
+        userId={userId}
+        activated={activatedPrograms ? activatedPrograms.length > 0 : null}
+        blocked={showReminderPrompt || reminderDoneThisSession || referralIntroDue || referralIntroClosed}
+      />
     </View>
   );
 }

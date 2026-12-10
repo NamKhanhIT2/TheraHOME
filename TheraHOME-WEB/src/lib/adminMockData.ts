@@ -32,8 +32,9 @@ export const NAV_ADMIN: NavItem[] = [
   { id: "subscription-plans", label: "Gói đăng ký", icon: "star" },
   { id: "coins", label: "Xu & quà tặng", icon: "sparkles" },
   // store_campaigns — the gift popup in the app (copy, products, prices,
-  // dates, placement, on/off). Also in NAV_CARE: it was asked for there.
-  { id: "store-campaigns", label: "Popup quà tặng", icon: "megaphone" },
+  // dates, placement, on/off) — and, since 2026-12-10, app_popups, the
+  // popup shown when the app opens (PopupsView). Also in NAV_CARE.
+  { id: "store-campaigns", label: "Popup", icon: "megaphone" },
   // Per-product activation contacts, CSKH-managed — cũng có mặt ở NAV_CARE.
   { id: "activation", label: "Kích hoạt", icon: "shield" },
   {
@@ -105,7 +106,7 @@ export const NAV_CARE: NavItem[] = [
   // store_campaigns, edited through the staff_* RPCs (202612101000) —
   // owner, 2026-12-10: "làm thêm 1 mục trên web cskh có thể quản lý được
   // popup quà tặng".
-  { id: "store-campaigns", label: "Popup quà tặng", icon: "megaphone" },
+  { id: "store-campaigns", label: "Popup", icon: "megaphone" },
   { id: "users", label: "User", icon: "users" },
 ];
 

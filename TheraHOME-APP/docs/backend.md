@@ -25,7 +25,13 @@ still waiting on their phase:
   `staff_set_store_campaign_enabled` (202612101000, the console's "Popup
   quà tặng"); placement columns `show_store_popup` / `show_store_tag` /
   `show_roadmap` / `roadmap_from_day`; `place-app-order` charges the live campaign's price — see
-  feature-notes 2026-12-08), `articles` (5, not wired to a screen yet).
+  feature-notes 2026-12-08), `app_popups` (202612102100: the popup shown
+  when the app opens, edited in the console's Popup tab; signed-in users
+  read only enabled rows inside their window; staff use `staff_app_popups` /
+  `staff_save_app_popup` / `staff_set_app_popup_enabled` /
+  `staff_delete_app_popup`; per-customer views/clicks in `app_popup_views`,
+  written only by `record_app_popup_event` — see feature-notes 2026-12-10),
+  `articles` (5, not wired to a screen yet).
 - **Account** (real, Phase 6): `profiles` (auto-created by a trigger on
   `auth.users` insert from the Google profile's name/avatar). Read/written by
   `src/hooks/useProfile.ts`: `app/profile/edit.tsx` (name, phone,

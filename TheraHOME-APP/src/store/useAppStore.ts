@@ -104,6 +104,11 @@ interface AppState {
    * of it is not limited. */
   campaignPopupsSeen: string[];
   markCampaignPopupSeen: (key: string) => void;
+  /** The launch popups (src/lib/appPopups.ts): `<user id>:<app_popups.id>`
+   * → when that account was last shown it on this phone, or 'muted' after
+   * "Không hiện lại". Decides once / once a day / every launch. */
+  appPopupsSeen: Record<string, string>;
+  markAppPopupSeen: (key: string, value: string) => void;
   // True from confirming a password-reset code until the new password is
   // saved. verifyOtp('recovery') creates a live session, which would
   // otherwise drop the user straight into the app — this keeps the
@@ -214,6 +219,8 @@ export const useAppStore = create<AppState>()(
       campaignPopupsSeen: [],
       markCampaignPopupSeen: (key) =>
         set((s) => (s.campaignPopupsSeen.includes(key) ? {} : { campaignPopupsSeen: [...s.campaignPopupsSeen, key] })),
+      appPopupsSeen: {},
+      markAppPopupSeen: (key, value) => set((s) => ({ appPopupsSeen: { ...s.appPopupsSeen, [key]: value } })),
       recoveringPassword: false,
       setRecoveringPassword: (value) => set({ recoveringPassword: value }),
     }),
@@ -238,6 +245,7 @@ export const useAppStore = create<AppState>()(
         firstOpenedAt: s.firstOpenedAt,
         referralIntroSeen: s.referralIntroSeen,
         campaignPopupsSeen: s.campaignPopupsSeen,
+        appPopupsSeen: s.appPopupsSeen,
       }),
       // Re-checks the device locale against the *persisted* state once
       // rehydration actually completes (not at module-load time, before

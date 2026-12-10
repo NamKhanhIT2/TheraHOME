@@ -26,13 +26,11 @@ import { useAppStore } from '@/store/useAppStore';
 import { useAppConfig } from '@/hooks/useAppConfig';
 import { decideUpdate, openStorePage } from '@/lib/appUpdate';
 
-export function UpdateGate() {
-  const theme = useTheme();
-  const { t } = useI18n();
+/** Whether the update card is on screen, and which kind. Shared with the
+ * launch popup (src/components/AppPopup.tsx), which waits while it is. */
+export function useUpdatePrompt(): { visible: boolean; required: boolean; current: string | null } {
   const { get, isLoading } = useAppConfig();
   const dismissedAt = useAppStore((s) => s.updateNagDismissedAt);
-  const dismiss = useAppStore((s) => s.dismissUpdateNag);
-  const [opening, setOpening] = useState(false);
 
   // The version this binary was built with — app.json's `version`, which is
   // the string both stores show. Not the versionCode/build number: those
@@ -49,13 +47,21 @@ export function UpdateGate() {
   // While the config is still loading there is no evidence of anything, and
   // a wall drawn on no evidence is the one failure this feature must not
   // have. `decideUpdate` already fails open; this is the same rule one step
-  // earlier.
-  if (isLoading || state === 'none') return null;
-  // Said no to this exact build already. Only applies to the nudge — there
-  // is no dismissing a required update, which is what "required" means.
-  if (state === 'optional' && current && dismissedAt === current) return null;
+  // earlier. Said no to this exact build already: only the nudge can be
+  // dismissed — there is no dismissing a required update, which is what
+  // "required" means.
+  const hidden = isLoading || state === 'none' || (state === 'optional' && !!current && dismissedAt === current);
+  return { visible: !hidden, required: state === 'required', current };
+}
 
-  const required = state === 'required';
+export function UpdateGate() {
+  const theme = useTheme();
+  const { t } = useI18n();
+  const dismiss = useAppStore((s) => s.dismissUpdateNag);
+  const [opening, setOpening] = useState(false);
+  const { visible, required, current } = useUpdatePrompt();
+  if (!visible) return null;
+
   const close = () => { if (current) dismiss(current); };
 
   return (

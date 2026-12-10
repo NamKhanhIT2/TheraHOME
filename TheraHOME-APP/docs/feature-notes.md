@@ -11845,3 +11845,65 @@ lại". Đã tắt hai thứ:
 Worker, schema `crm`, dữ liệu và webhook Viettel Post (khoảng 17 lượt/ngày)
 vẫn để nguyên. Các bước bật lại ghi trong migration và ở đầu README của CRM
 (`~/Documents/TheraHOME CRM`). Tiết kiệm dự kiến khoảng 11% log ghi mỗi ngày.
+
+## 2026-12-10 — Popup khi mở app (in-app message)
+
+Chủ máy nói: "tham khảo 1 số mobile app thỉnh thoảng khi người dùng vào app
+là cứ thấy banner/popup ... tôi cũng muốn app therahome có tính năng vậy,
+đảm bảo trên web có thể quản lý được phần này (cho vào tab popup đang có
+luôn)". Đây là kiểu "in-app message" của Shopee, Lazada, MoMo, Firebase In-App
+Messaging. Có hai kiểu:
+
+- **Chỉ ảnh (poster):** một tấm ảnh dọc, bấm vào ảnh để mở. Nút X nằm dưới
+  ảnh.
+- **Thẻ:** ảnh (không bắt buộc), tiêu đề, nội dung, một nút.
+
+**Dữ liệu:** migration `202612102100_app_popups.sql`.
+
+- Bảng `app_popups`. Khách chỉ đọc được dòng đang bật và còn trong thời gian
+  chạy (RLS).
+- Bảng `app_popup_views`: mỗi khách mỗi popup một dòng (lượt hiện, lượt bấm).
+  Chỉ ghi qua `record_app_popup_event`, chỉ đọc qua `staff_app_popups`.
+- Console ghi qua `staff_save_app_popup` / `staff_set_app_popup_enabled` /
+  `staff_delete_app_popup`, dùng chung guard admin/cskh với popup quà tặng.
+- Ảnh nằm ở `store-images/campaigns/popups/<id>/`, dùng lại policy upload
+  của `campaigns/`.
+
+**App:**
+
+- `src/lib/appPopups.ts`: logic thuần, chọn popup nào (test:
+  `npm run test:popups`).
+- `src/hooks/useAppPopups.ts`: 1 request mỗi lần mở app, cache 30 phút.
+- `src/components/AppPopup.tsx`: giao diện và `AppPopupHost`, gắn ở
+  `app/(tabs)/_layout.tsx`.
+
+**Luật hiển thị:**
+
+- Tối đa 1 popup mỗi lần mở app, chỉ ở Trang chủ, sau khi Home hiện được 1,5
+  giây.
+- Không hiện ở lần mở mà popup nhắc giờ tập hoặc "Mời bạn bè" đã hiện hoặc
+  đang đến lượt. Không hiện khi thẻ cập nhật app đang hiện.
+- Poster chỉ hiện khi ảnh đã tải xong. Mất mạng thì không có popup.
+- Lọc theo thị trường (hoặc ALL) và đối tượng: tất cả / đã kích hoạt / chưa
+  kích hoạt. "Kích hoạt" ở đây là có ít nhất một dòng `user_programs`.
+- Tần suất: một lần / mỗi ngày một lần (theo ngày lịch) / mỗi lần mở app.
+  Hai loại lặp lại có nút "Không hiện lại", tắt hẳn popup đó cho tài khoản đó
+  trên máy đó.
+- Nhiều popup cùng đến lượt thì `priority` cao hơn thắng, bằng nhau thì
+  popup bắt đầu sau thắng.
+- Nhớ trên máy theo tài khoản (`useAppStore.appPopupsSeen`), ghi ngay lúc
+  popup mở.
+- Link: một màn trong app (`SCREEN_ROUTES`; key lạ thì không mở gì), mở sau
+  khi popup đã đóng xong; hoặc một link https mở bằng trình duyệt trong app.
+  **Link web thì ngược lại:** popup (Modal) vẫn mở, chỉ nội dung biến mất,
+  trình duyệt mở chồng lên trên, đóng trình duyệt rồi mới tắt Modal. Bản đầu
+  đóng popup trước rồi 380 ms sau mới mở trình duyệt. Trên simulator, trình
+  duyệt không hiện, log iOS báo "Attempt to present SFSafariViewController on
+  RCTFabricModalHostViewController whose view is not in the window
+  hierarchy". Cùng luật với `ExternalLinkModal.tsx`.
+
+**Thống kê trên console** chỉ đếm tài khoản `account_type = 'normal'`.
+
+**Phát hành:** cần app có `AppPopup.tsx` (OTA cho 1.0.7, hoặc build mới).
+Bản đang có trên store không đọc bảng này, nên popup tạo trước đó chỉ được
+lưu, chưa ai thấy.

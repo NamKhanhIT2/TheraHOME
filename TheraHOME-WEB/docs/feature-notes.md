@@ -2986,3 +2986,24 @@ popup".
   - số đơn trong app và doanh thu của từng chiến dịch (`fetchCampaignOrderStats`).
     `app_orders` không có cột campaign id, nên đơn được ghép theo tên
     "<tên ưu đãi> · …", cùng thị trường, đặt trong thời gian chạy.
+
+## 2026-12-10 — Tab "Popup": thêm "Popup khi mở app"
+
+Tab `store-campaigns` đổi tên thành **"Popup"** và có hai mục con
+(`src/components/views/PopupsView.tsx`):
+
+- **Popup khi mở app** (`AppPopupsView.tsx`, lớp dữ liệu
+  `src/lib/appPopups.ts`, upload `uploadAppPopupImage` trong `db.ts`):
+  - tạo, sửa, nhân bản, xoá, bật/tắt;
+  - chọn kiểu (ảnh / thẻ), thị trường, đối tượng (đã / chưa kích hoạt),
+    tần suất, độ ưu tiên, thời gian, link (màn trong app hoặc https);
+  - khung xem trước bằng đúng kích thước app;
+  - số khách đã thấy, số khách bấm, tỉ lệ bấm (chỉ đếm khách thường).
+- **Popup quà tặng:** `StoreCampaignsView.tsx` như cũ. Một số helper được
+  export để mục mới dùng lại.
+
+Chi tiết luật hiển thị trong app ở TheraHOME-APP `docs/feature-notes.md`
+(2026-12-10, "Popup khi mở app").
+
+**Thứ tự deploy:** chỉ deploy web SAU KHI migration `202612102100_app_popups`
+đã chạy. Nếu chưa, mục này báo "Database chưa có chức năng popup mở app".
