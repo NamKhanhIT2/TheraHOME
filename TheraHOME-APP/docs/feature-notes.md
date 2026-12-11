@@ -12334,5 +12334,7 @@ native mới** (1.0.8). Bản cũ chưa có module thì `useSeasonalIcon` tự b
 thật lưu vào Supabase và app đổi theo; ngày bắt đầu ở tương lai = tắt; ngày
 kết thúc đã qua = tắt; mở lại khi icon đã là Noel thì không hiện hộp thoại.
 Admin giờ báo lỗi thật khi RLS chặn lưu (trước kia "Đã lưu" giả).
-**Android chưa kiểm tra trên màn hình** (máy giả lập bị đăng xuất); manifest
-đã có `MainActivityNoel`/`MainActivityDefault`.
+Android (AVD therahome_cskh, bản release tắt OTA): bật thì Home có tuyết, đèn,
+chữ chào, mũ Noel, Lộ trình có dây đèn, icon trong ngăn ứng dụng đổi sang Noel
+sau khi app xuống nền (launcher entry = `MainActivityNoel`); tắt thì giao diện và
+icon về `MainActivityDefault`. Android không có hộp thoại như iOS.
