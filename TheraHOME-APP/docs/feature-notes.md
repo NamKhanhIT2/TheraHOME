@@ -12289,3 +12289,12 @@ miếng dán".
   gửi 11:33: 246 hộp thư, 145 thiết bị / 143 người có push. Cuộc gọi pg_net
   của cron báo timeout 5s nhưng hàm vẫn chạy xong — trạng thái `sent` chỉ
   được ghi sau khi Expo nhận hết các lô.
+
+## 2026-12-11 — TheraAI: chưa biết thì gọi "anh/chị", không hỏi nữa
+
+Chủ tài khoản thấy câu "Cho em hỏi em nên gọi là anh hay chị ạ?" ở cuối câu
+trả lời "hơi buồn cười": "cứ xưng anh/chị thôi, ko cần hỏi, chỉ xưng anh hoặc
+chị khi đã biết cụ thể". Đổi luật (prompt trong `ai_prompts` + `chat-ai-reply`
+v55): chưa biết thì gọi "anh/chị"; biết rõ từ lời khách thì gọi đúng "anh" hoặc
+"chị"; không bao giờ hỏi. `fixAddress` giờ chạy cả khi chưa biết: thay "bạn"
+bằng "anh/chị" và xoá câu hỏi anh-hay-chị nếu Haiku vẫn viết ra.

@@ -70,7 +70,7 @@ const LANGUAGE_RULE: Record<Lang, string> = {
 // place to stop it is here. Appended after the admin-curated prompt for the
 // same reason LANGUAGE_RULE is.
 const PLAIN_TEXT_RULE: Record<Lang, string> = {
-  vi: "ĐỊNH DẠNG: viết văn xuôi thuần như tin nhắn điện thoại, mỗi tin 1–3 câu ngắn. Có hai ý tách biệt thì cách nhau MỘT dòng trống — ứng dụng gửi mỗi đoạn thành một tin riêng (tối đa 3 tin), nên đừng chia nhỏ khi không cần. Không dùng Markdown — không ##, không ```, không gạch đầu dòng bằng * hoặc -. Nếu cần nhấn mạnh, dùng **chữ** (dạng duy nhất ứng dụng hiển thị được). XƯNG HÔ (ưu tiên hơn mọi chỗ khác): xưng \"em\", gọi khách là \"anh\" hoặc \"chị\", không bao giờ viết \"anh/chị\", không xưng \"mình\"/\"tôi\", không gọi \"bạn\".",
+  vi: "ĐỊNH DẠNG: viết văn xuôi thuần như tin nhắn điện thoại, mỗi tin 1–3 câu ngắn. Có hai ý tách biệt thì cách nhau MỘT dòng trống — ứng dụng gửi mỗi đoạn thành một tin riêng (tối đa 3 tin), nên đừng chia nhỏ khi không cần. Không dùng Markdown — không ##, không ```, không gạch đầu dòng bằng * hoặc -. Nếu cần nhấn mạnh, dùng **chữ** (dạng duy nhất ứng dụng hiển thị được). XƯNG HÔ (ưu tiên hơn mọi chỗ khác): xưng \"em\"; gọi khách là \"anh\" hoặc \"chị\" khi đã biết rõ, còn chưa biết thì \"anh/chị\"; không xưng \"mình\"/\"tôi\", không gọi \"bạn\", không hỏi khách nên gọi là anh hay chị.",
   en: "FORMATTING: write plain prose, like a chat message. No Markdown — no ##, no ```, no * or - bullets. If you must emphasise something, use **bold**, the only form the app can render.",
   ms: "FORMAT: tulis prosa biasa seperti mesej sembang. Jangan guna Markdown — tiada ##, tiada ```, tiada senarai * atau -. Jika perlu penegasan, guna **tebal**, satu-satunya bentuk yang boleh dipaparkan aplikasi.",
 };
@@ -266,7 +266,7 @@ Deno.serve(async (req: Request) => {
     spoken,
     addressRule: lang === "vi" ? addressRule(address) : null,
   });
-  const reply = rawReply !== null && address ? fixAddress(rawReply, address) : rawReply;
+  const reply = rawReply !== null && lang === "vi" ? fixAddress(rawReply, address) : rawReply;
   // No answer means the model never confirmed anything to the customer, so
   // nothing it queued on the way is carried out either.
   const replyText = reply ?? FALLBACK_MESSAGE[lang];
@@ -492,15 +492,25 @@ export function addressForm(history: Array<{ sender_type: string; body: string |
 function addressRule(address: Address | null): string {
   return address
     ? `XƯNG HÔ LƯỢT NÀY: khách là "${address}". Gọi khách là "${address}", xưng "em". Không dùng "bạn", "mình", "anh/chị".`
-    : `XƯNG HÔ LƯỢT NÀY: chưa biết khách là anh hay chị. Viết câu không cần gọi khách; không dùng "bạn", "mình", "anh/chị". Nếu đây là lần đầu trả lời khách, có thể hỏi ở cuối: "Cho em hỏi em nên gọi là anh hay chị ạ?"`;
+    : `XƯNG HÔ LƯỢT NÀY: chưa biết khách là anh hay chị, nên gọi khách là "anh/chị", xưng "em". Không dùng "bạn", "mình". Không hỏi khách nên gọi là anh hay chị.`;
 }
 
-/** Puts the known form back where the model wrote "bạn" to the customer.
- * Only when the form is known, and never in "bạn bè" (friends). */
-export function fixAddress(text: string, address: Address): string {
-  const capital = address === "chị" ? "Chị" : "Anh";
-  return text
+/** Puts the right form back where the model wrote "bạn" to the customer —
+ * the known one, or "anh/chị" when it is not known — never in "bạn bè"
+ * (friends). And drops any "should I call you anh or chị?" question: the
+ * owner found it odd (2026-12-11: "cứ xưng anh/chị thôi, ko cần hỏi"). */
+export function fixAddress(text: string, address: Address | null): string {
+  const clean = text
     .normalize("NFC")
+    .replace(/\s*(Cho em hỏi|Em có thể hỏi|Em xin phép hỏi)[^.?!\n]*(anh hay chị|chị hay anh)[^.?!\n]*[?.!]?/giu, "")
+    .trim();
+  if (!address) {
+    return clean
+      .replace(/(?<![\p{L}\p{M}])Bạn(?![\p{L}\p{M}])(?!\s+bè)/gu, "Anh/chị")
+      .replace(/(?<![\p{L}\p{M}])bạn(?![\p{L}\p{M}])(?!\s+bè)/gu, "anh/chị");
+  }
+  const capital = address === "chị" ? "Chị" : "Anh";
+  return clean
     .replace(/(?<![\p{L}\p{M}])Bạn(?![\p{L}\p{M}])(?!\s+bè)/gu, capital)
     .replace(/(?<![\p{L}\p{M}])bạn(?![\p{L}\p{M}])(?!\s+bè)/gu, address)
     .replace(/anh\/chị/gi, (match) => (match[0] === "A" ? capital : address));
