@@ -13,7 +13,7 @@
 import { supabase } from "./supabase";
 
 export type VoucherMarket = "VN" | "US" | "MALAY";
-export type VoucherAudience = "all" | "unactivated" | "activated" | "never_ordered" | "contacts";
+export type VoucherAudience = "all" | "unactivated" | "activated" | "never_ordered" | "contacts" | "on_activation";
 export type VoucherDiscountType = "amount" | "percent";
 export type VoucherStatus = "draft" | "scheduled" | "processing" | "sent";
 export type VoucherDestination = "store" | "home" | "roadmap" | "community";
@@ -30,6 +30,9 @@ export const VOUCHER_AUDIENCES: Array<[VoucherAudience, string]> = [
   ["activated", "Đã kích hoạt (chủ máy)"],
   ["never_ordered", "Chưa từng đặt hàng trong app"],
   ["contacts", "Danh sách SĐT / email cụ thể"],
+  // Granted by the database the moment a customer activates their first
+  // device, while the round is live (202612110200); sending it grants nobody.
+  ["on_activation", "Tặng khi khách kích hoạt máy"],
 ];
 
 export const VOUCHER_DESTINATIONS: Array<[VoucherDestination, string]> = [

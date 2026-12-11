@@ -78,33 +78,46 @@ Deno.serve(async (request) => {
       if (claimError) throw claimError;
       if (!claimed?.length) continue;
 
+      // 'unactivated' (every market), 'unactivated:VN' (one market), or
+      // undefined when the target is 'all' or a product id.
+      const unactivatedMarket = campaign.target === 'unactivated'
+        ? null
+        : campaign.target.startsWith('unactivated:') ? campaign.target.slice('unactivated:'.length) : undefined;
+      const productTarget = campaign.target === 'all' || unactivatedMarket !== undefined ? undefined : campaign.target;
+
       try {
         let recipientIds: string[] = [];
         if (campaign.target === 'all') {
           const { data, error } = await admin.from('profiles').select('id').is('deleted_at', null);
           if (error) throw error;
           recipientIds = (data ?? []).map((profile) => profile.id);
-        } else if (campaign.target === 'unactivated') {
+        } else if (unactivatedMarket !== undefined) {
           // Customers who signed up but never activated a device: the free
           // trial's audience (2026-11-30). Staff, review and tester accounts
           // are not customers and are left out.
+          // `unactivated:<MARKET>` (2026-12-11) keeps it to one market — a
+          // profile with no country counts as VN, as everywhere else — so a
+          // VN-only offer in VND never reaches a US or Malaysian account.
           // Paged: PostgREST caps a response at 1000 rows, and both lists
           // are heading past that.
-          const allIds = async (table: 'profiles' | 'user_programs', column: 'id' | 'user_id') => {
-            const ids: string[] = [];
+          const allRows = async (table: 'profiles' | 'user_programs', columns: string) => {
+            const rows: Record<string, string | null>[] = [];
             for (let from = 0; ; from += 1000) {
-              let query = admin.from(table).select(column).range(from, from + 999);
+              let query = admin.from(table).select(columns).range(from, from + 999);
               if (table === 'profiles') query = query.is('deleted_at', null).eq('account_type', 'normal');
               const { data, error } = await query;
               if (error) throw error;
-              const rows = (data ?? []) as Record<string, string>[];
-              ids.push(...rows.map((row) => row[column]));
-              if (rows.length < 1000) return ids;
+              const page = (data ?? []) as unknown as Record<string, string | null>[];
+              rows.push(...page);
+              if (page.length < 1000) return rows;
             }
           };
-          const [customers, owners] = await Promise.all([allIds('profiles', 'id'), allIds('user_programs', 'user_id')]);
-          const activated = new Set(owners);
-          recipientIds = customers.filter((id) => !activated.has(id));
+          const [customers, owners] = await Promise.all([allRows('profiles', 'id, country'), allRows('user_programs', 'user_id')]);
+          const activated = new Set(owners.map((row) => row.user_id));
+          recipientIds = customers
+            .filter((row) => unactivatedMarket === null || (row.country ?? 'VN') === unactivatedMarket)
+            .map((row) => row.id as string)
+            .filter((id) => !activated.has(id));
         } else {
           const { data, error } = await admin.from('user_programs').select('user_id').eq('product_id', campaign.target);
           if (error) throw error;
@@ -140,7 +153,7 @@ Deno.serve(async (request) => {
               type: 'ad',
               title: copyFor(user_id).title,
               body: copyFor(user_id).body,
-              related_product_id: campaign.target === 'all' || campaign.target === 'unactivated' ? null : campaign.target,
+              related_product_id: productTarget ?? null,
               upsell_campaign_id: campaign.id,
               destination: campaign.destination,
             })),
@@ -161,7 +174,7 @@ Deno.serve(async (request) => {
           to: row.expo_push_token,
           title: copyFor(row.user_id).title,
           body: copyFor(row.user_id).body,
-          data: { type: 'ad', campaignId: campaign.id, destination: campaign.destination, productId: campaign.target === 'all' || campaign.target === 'unactivated' ? undefined : campaign.target },
+          data: { type: 'ad', campaignId: campaign.id, destination: campaign.destination, productId: productTarget },
           categoryId: 'upsaleoffer',
           sound: 'ting.wav',
           channelId: 'default-v2',

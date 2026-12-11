@@ -12256,3 +12256,28 @@ ngày nên khách có thể chạy bản cũ rất lâu.
 - Màn chuyển tiếp dùng `reloadScreenOptions` màu `splashColors.field`, cùng
   màu mở đầu của splash, để không chớp trắng. Binary 1.0.7 có expo-updates
   57.0.29 (commit c72f2e8) nên hỗ trợ tham số này.
+
+### Voucher tặng khi kích hoạt máy (2026-12-11)
+
+Owner: "bắn noti đến các tài khoản đã tải app nhưng chưa kích hoạt, sau khi
+kích hoạt sẽ nhận được voucher 100k với đơn có máy và 50k với gối và 20k với
+miếng dán".
+
+- Voucher thường được tặng lúc gửi. Kiểu mới `audience = 'on_activation'`
+  (migration `202612110200_vouchers_on_activation.sql`): lúc gửi không ai
+  nhận; trigger statement-level trên `user_programs` tặng mọi đợt
+  `on_activation` còn hạn, đúng thị trường, ngay lần kích hoạt ĐẦU TIÊN của
+  khách (chưa có dòng `user_programs` nào trước câu lệnh đó), kèm một dòng
+  hộp thư cho mỗi voucher. Chủ máy cũ không bao giờ bị quét vào, kể cả khi
+  catalog có sản phẩm mới được cấp cho mọi người đã kích hoạt. Lỗi bên trong
+  bị nuốt (warning), không bao giờ chặn việc kích hoạt.
+- Thông báo mời là một upsell thường, target mới `unactivated:VN`
+  (`dispatch-upsell-campaigns`): `unactivated` cũ gửi mọi thị trường, nên ưu
+  đãi bằng VND sẽ tới cả tài khoản US/Malaysia. Không gắn voucher vào thông
+  báo mời: khách chưa giữ voucher thì bấm vào sẽ ra thẻ "Voucher không còn
+  dùng được".
+- Đã chạy thử trong một giao dịch rồi rollback: tặng đúng 1 đợt hợp lệ, bỏ
+  qua đợt US / đợt đang tắt / đợt kiểu gửi-lúc-gửi; dòng hộp thư và
+  `recipient_count` đúng; audience lúc gửi = 0. `user_programs` có unique
+  (user, product) nên "thêm dòng cho chủ máy cũ" không xảy ra với 1 sản phẩm.
+- Console: nhãn "Tặng khi khách kích hoạt máy" + chú thích trong form.

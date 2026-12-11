@@ -594,6 +594,7 @@ export function VouchersView() {
             <GhostBtn onClick={count} disabled={counting}>{counting ? "Đang đếm..." : "Đếm số khách"}</GhostBtn>
             {reach != null ? <span><b style={{ color: "var(--text-primary)" }}>{reach.toLocaleString("vi-VN")}</b> khách sẽ nhận (tính tại thời điểm này)</span> : null}
             {form.audience === "contacts" ? <span>SĐT/email phải khớp với tài khoản trong app.</span> : null}
+            {form.audience === "on_activation" ? <span>Lúc gửi không ai nhận: mỗi khách nhận voucher ngay khi kích hoạt máy lần đầu, trong thời gian voucher còn hạn.</span> : null}
           </div>
           <div style={{ color: "var(--text-muted)", fontSize: 12, marginTop: 6, lineHeight: 1.45 }}>
             Danh sách được chốt lúc gửi. Tài khoản nội bộ (admin, CSKH, tester) chỉ nhận khi có trong danh sách SĐT/email.
