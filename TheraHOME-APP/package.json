@@ -84,7 +84,7 @@
     "test:calls": "node --test tests/call-*.test.cjs",
     "test:pose": "node --test tests/pose-*.test.cjs",
     "test:neck": "node --test tests/neck-*.test.cjs",
-    "test:update": "node --test tests/app-update.test.cjs",
+    "test:update": "node --test tests/app-update.test.cjs tests/ota-reload.test.cjs",
     "test:ota": "node --test tests/ota-config.test.cjs",
     "test:lesson": "node --test tests/lesson-watch.test.cjs",
     "test:ai-actions": "node --test tests/ai-actions.test.cjs",

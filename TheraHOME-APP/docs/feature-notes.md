@@ -12213,3 +12213,46 @@ ba chỗ chưa ổn:
     trường thì bỏ các sản phẩm không thuộc thị trường mới.
   - Bảng ghi phạm vi dưới mức giảm.
   - "Điền nội dung gợi ý" viết sẵn các bước đặt hàng khớp với nút trên thẻ.
+
+### Thông báo trỏ tới một sản phẩm của Cửa hàng (2026-12-11, chiều)
+
+Owner: "bấm vào sẽ bay đến tab cửa hàng, sản phẩm Miếng dán nóng thay vì thấy
+popup quà tết".
+
+- `app/(tabs)/store.tsx` nhận `?item=<store_items.id>`: pager lật tới sản phẩm
+  đó, và lần vào tab này không bật popup Quà Tết (giống lần vào vì voucher).
+  Voucher chỉ dùng cho MỘT sản phẩm cũng lật pager tới sản phẩm đó, nên đóng
+  thẻ voucher là đứng ngay ở trang sản phẩm.
+- Bẫy thứ tự effect: khi tab được mở kèm param, effect đọc param của màn chạy
+  TRƯỚC sự kiện focus của navigator (effect của cha), và focus effect thì
+  reset pager về sản phẩm đầu. `pendingJump` (ref) là cách focus effect biết
+  để bỏ qua lần reset đó; `quietVisit` giữ "không popup" tới khi rời tab.
+- Push `type: 'ad'` có `itemId` + `destination: 'store'` mở `/store?item=`
+  (`app/(tabs)/_layout.tsx`). Máy chủ chưa gửi `itemId` cho đợt upsell nào:
+  muốn chọn sản phẩm trong console cho thông báo quảng cáo thường thì cần thêm
+  cột ở `upsell_campaigns` + `notifications` và truyền qua
+  dispatch-upsell-campaigns. Voucher thì không cần: app suy ra từ phạm vi.
+- Đã chạy trên simulator (Release): push voucher giả bằng `simctl push` (data
+  nằm ở key `body` của payload APNs), link `therahome:///store?item=…` từ
+  Trang chủ, và vào tab bình thường vẫn ra popup Quà Tết + sản phẩm đầu.
+
+### App tự khởi động lại khi bản OTA mới đã tải xong (2026-12-11)
+
+Owner: "những người dùng khác họ ko biết thì sao". Trước đây bản OTA tải về
+lúc mở app và chỉ chạy ở lần mở lạnh kế tiếp; iOS giữ app trong bộ nhớ nhiều
+ngày nên khách có thể chạy bản cũ rất lâu.
+
+- `src/hooks/useOtaAutoReload.ts` (gắn ở `RootNavigator`): bản mới tải xong
+  khi màn splash còn hiện → khởi động lại ngay (splash chạy lại, không mất
+  gì); app quay lại sau ≥ 15 phút ở nền mà có bản chờ → khởi động lại. App chỉ
+  được mở lại từ nền thì hỏi máy chủ tối đa 1 lần/giờ.
+- Không khởi động lại khi: đang có cuộc gọi đổ chuông, đang ở `/call`,
+  `/train`, `/trial`, `/community/create`, `/chat`, app không ở foreground
+  (VoIP đánh thức nền), hoặc lần mở/quay lại đến từ bấm thông báo hay deep
+  link — expo-notifications chỉ giao cú bấm cho JS context đang chạy, khởi
+  động lại là mất đích đến.
+- Chống vòng lặp: id bản đã khởi động lại vì nó được ghi vào AsyncStorage,
+  không khởi động lại lần hai cho cùng một bản.
+- Màn chuyển tiếp dùng `reloadScreenOptions` màu `splashColors.field`, cùng
+  màu mở đầu của splash, để không chớp trắng. Binary 1.0.7 có expo-updates
+  57.0.29 (commit c72f2e8) nên hỗ trợ tham số này.

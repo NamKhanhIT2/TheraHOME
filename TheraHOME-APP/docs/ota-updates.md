@@ -16,6 +16,15 @@ runtime 1.0.7 on 2026-12-10 (see "The first publish" below).
   0`); what it downloads runs on the NEXT cold start. So a fix reaches a
   customer after they have opened the app twice. Debug/dev-client builds do
   not check at all.
+- Since 2026-12-11 (owner: customers do not know an update needs the app
+  closed) `src/hooks/useOtaAutoReload.ts` restarts the JS into a downloaded
+  update at two moments only: while the launch splash is still up, or on a
+  return after 15+ minutes in the background. Never during a call, a
+  training session, a draft, or when the launch/return was a notification
+  tap or deep link (a restart loses the tap). A resumed app also asks the
+  server at most once an hour. Rules + tests: `src/lib/otaReload.ts`,
+  `tests/ota-reload.test.cjs`. It is itself delivered by OTA, so it only
+  helps from the update AFTER the one that carries it.
 - If an update crashes on launch, expo-updates falls back to the bundle that
   shipped inside the build.
 

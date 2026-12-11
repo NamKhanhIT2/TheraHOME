@@ -129,7 +129,13 @@ export default function TabsLayout() {
         // the Store, the same as tapping its inbox row.
         router.push({ pathname: '/store', params: { voucher: data.voucherCampaignId } });
       } else if (data.type === 'ad') {
-        router.push(tabFor(data.destination, '/store'));
+        // `itemId`: one product of the Store to land on (store.tsx `?item=`).
+        const tab = tabFor(data.destination, '/store');
+        if (tab === '/store' && typeof data.itemId === 'string' && data.itemId) {
+          router.push({ pathname: '/store', params: { item: data.itemId } });
+        } else {
+          router.push(tab);
+        }
       } else if (data.type === 'schedule' || data.type === 'water') {
         // The two purely device-scheduled reminders (training + water).
         // Neither had a branch of its own, so both fell through to the

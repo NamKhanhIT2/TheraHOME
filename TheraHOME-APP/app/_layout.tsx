@@ -31,6 +31,7 @@ import { supabase } from '@/lib/supabase';
 import { scheduleDailyReminder, scheduleEveningReminder, registerLocalReminderInboxSync, backfillTodaysReminders } from '@/lib/pushNotifications';
 import { Button } from '@/components/ui/Button';
 import { AppSplashScreen, SPLASH_HOLDS_BOOT } from '@/components/onboarding/AppSplashScreen';
+import { useOtaAutoReload } from '@/hooks/useOtaAutoReload';
 import { useHomeWarmup } from '@/hooks/useHomeWarmup';
 import { hydrateQueryCache, startQueryPersistence } from '@/lib/queryPersistence';
 import { SiriEdgeGlow } from '@/components/motion/SiriEdgeGlow';
@@ -151,6 +152,9 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   useEffect(() => {
     if (!bootLoading && splashPlayed) setInitialSplashDone(true);
   }, [bootLoading, splashPlayed]);
+  // A downloaded OTA update goes into use while the splash is still up, or on
+  // a return after a long absence, instead of on the next cold start.
+  useOtaAutoReload(!initialSplashDone);
   // Failsafe. `AppSplashScreen` reports in off a plain timer, so the only way
   // this does not fire is the splash subtree throwing before it mounts one —
   // in which case the app must still open rather than sit on the brand

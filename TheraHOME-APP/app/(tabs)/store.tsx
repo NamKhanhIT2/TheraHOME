@@ -151,18 +151,42 @@ export default function StoreScreen() {
   // whichever order form opens next — pager, cart or popup — starts with the
   // code applied if it works there. Leaving the tab forgets it; the form
   // still lists it.
-  const params = useLocalSearchParams<{ voucher?: string }>();
+  const params = useLocalSearchParams<{ voucher?: string; item?: string }>();
   const voucherParam = typeof params.voucher === 'string' && params.voucher ? params.voucher : null;
+  // `?item=<catalog id>` — a notification that points at one product
+  // (owner, 2026-12-11: "bấm vào sẽ bay đến … sản phẩm Miếng dán nóng thay
+  // vì thấy popup quà tết"). The pager turns to it, and like a voucher entry
+  // this entry shows no campaign popup. A voucher for one product turns the
+  // pager to that product too, so closing its card leaves the customer on it.
+  const itemParam = typeof params.item === 'string' && params.item ? params.item : null;
+  // The product to turn to, until the pager has turned. Read by the focus
+  // effect below, which otherwise resets the pager to the first product —
+  // and which runs AFTER the effect that sets this when the tab is entered
+  // with the param (the navigator's focus event is a parent effect).
+  const pendingJump = useRef<string | null>(null);
+  const [jumpTick, setJumpTick] = useState(0);
+  // This entry came from a notification: no campaign popup until the
+  // customer leaves the tab.
+  const quietVisit = useRef(false);
   const [voucherRequest, setVoucherRequest] = useState<string | null>(null);
   const [pendingVoucher, setPendingVoucher] = useState<GiftVoucher | null>(null);
   const myVouchers = useMyVouchers(voucherRequest ? session?.user.id : undefined, market);
   useEffect(() => {
     if (!voucherParam) return;
+    quietVisit.current = true;
     setVoucherRequest(voucherParam);
     setCampaignOpen(false);
     // Consumed: tapping the same notification again sets it afresh.
     router.setParams({ voucher: undefined });
   }, [voucherParam]);
+  useEffect(() => {
+    if (!itemParam) return;
+    quietVisit.current = true;
+    pendingJump.current = itemParam;
+    setJumpTick((tick) => tick + 1);
+    setCampaignOpen(false);
+    router.setParams({ item: undefined });
+  }, [itemParam]);
   useEffect(() => {
     // A failed read is not "this voucher is gone": say nothing, and the
     // order form still offers whatever the customer has.
@@ -182,6 +206,11 @@ export default function StoreScreen() {
     if (!requestedVoucher || requestedVoucher.itemIds.length !== 1) return null;
     return products.find((product) => product.item.id === requestedVoucher.itemIds[0])?.item ?? null;
   }, [products, requestedVoucher]);
+  useEffect(() => {
+    if (!voucherOrderItem) return;
+    pendingJump.current = voucherOrderItem.id;
+    setJumpTick((tick) => tick + 1);
+  }, [voucherOrderItem]);
   const cartItems = useMemo(() => {
     const itemsById = new Map(products.map((product) => [product.item.id, product.item]));
     return cartProductIds.flatMap((id) => {
@@ -228,6 +257,13 @@ export default function StoreScreen() {
 
   useFocusEffect(useCallback(() => {
     setVisit((value) => value + 1);
+    // Entered for one product: the jump below places the pager instead.
+    if (pendingJump.current) {
+      return () => {
+        quietVisit.current = false;
+        setPendingVoucher(null);
+      };
+    }
     const frame = requestAnimationFrame(() => {
       listRef.current?.scrollToOffset({ offset: 0, animated: false });
       copyRef.current?.scrollTo({ y: 0, animated: false });
@@ -237,20 +273,42 @@ export default function StoreScreen() {
     scrollX.value = 0;
     return () => {
       cancelAnimationFrame(frame);
+      quietVisit.current = false;
       setPendingVoucher(null);
     };
   }, [scrollX, settledPage]));
+
+  // Turns the pager to `pendingJump` once the catalog is there. An id the
+  // catalog does not have (another market, a product since removed) leaves
+  // the pager where it is.
+  useEffect(() => {
+    const target = pendingJump.current;
+    if (!target || products.length === 0) return;
+    pendingJump.current = null;
+    const page = products.findIndex((product) => product.item.id === target);
+    if (page < 0) return;
+    // Not cancelled on a re-run: the target has been taken, and a frame
+    // dropped by a re-render would leave the pager on the first product.
+    requestAnimationFrame(() => {
+      listRef.current?.scrollToOffset({ offset: page * width, animated: false });
+      copyRef.current?.scrollTo({ y: 0, animated: false });
+    });
+    setIndex(page);
+    settledPage.value = page;
+    scrollX.value = page * width;
+  }, [jumpTick, products, width, scrollX, settledPage]);
 
   useEffect(() => {
     // The console can turn the on-entry popup off and keep the tag (and the
     // Roadmap one) — "Cửa hàng – mỗi lần vào tab" in "Popup quà tặng".
     if (!campaign?.placement.storePopup || visit === 0 || shownOnVisit.current === visit) return;
     shownOnVisit.current = visit;
-    // Arrived for a voucher: this entry's popup is the voucher card.
-    if (voucherParam || voucherRequest) return;
+    // Arrived from a notification — for a voucher (this entry's popup is the
+    // voucher card) or for one product.
+    if (voucherParam || voucherRequest || itemParam || quietVisit.current) return;
     setCampaignFocus(null);
     setCampaignOpen(true);
-  }, [campaign, visit, voucherParam, voucherRequest]);
+  }, [campaign, visit, voucherParam, voucherRequest, itemParam]);
 
   // "Đặt hàng" in the popup: the ONLY way to order at the campaign's price.
   // The order form gets the campaign's own product, which the cart never
