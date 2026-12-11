@@ -1,16 +1,21 @@
 // What a gift-voucher notification opens (owner, 2026-12-10: landing on the
 // Quà Tết popup from a voucher notification "chưa hợp lý"). The Store tab
 // shows this card INSTEAD of its campaign popup on that entry: the voucher
-// the customer was told about — how much it takes off, its code, until when —
-// and "Dùng ngay", which closes the card and has the next order form open
-// with the code already applied (app/(tabs)/store.tsx keeps it for the visit).
+// the customer was told about — how much it takes off, its code, what it is
+// for, until when — and the notification's whole message, which the inbox
+// cuts to two lines (owner, 2026-12-11: the ordering steps were unreadable).
+//
+// The button: a voucher made for ONE product says "Đặt ngay" and opens that
+// product's order form with the code applied; any other says "Dùng ngay",
+// closes the card and has the next order form open with it
+// (app/(tabs)/store.tsx keeps it for the visit).
 //
 // A voucher that has since been used, expired or been switched off is not in
 // my_vouchers() any more; the card then says so instead of offering it.
 // Same dark material, scrim and motion as StoreCampaignPopup, so the two read
 // as one family. Colours from storeColors only.
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Reanimated from 'react-native-reanimated';
 import { storeColors } from '@/theme';
 import { useI18n } from '@/lib/i18n';
@@ -32,6 +37,7 @@ export function StoreVoucherSheet({
   visible,
   voucher,
   market,
+  opensOrder,
   onUse,
   onClose,
 }: {
@@ -39,12 +45,17 @@ export function StoreVoucherSheet({
   /** The voucher to show, or null when it can no longer be used. */
   voucher: GiftVoucher | null;
   market: StoreMarket;
+  /** The button opens the order form of the voucher's one product. */
+  opensOrder: boolean;
   onUse: (voucher: GiftVoucher) => void;
   onClose: () => void;
 }) {
   const { t } = useI18n();
   const window = useWindowDimensions();
   const cardWidth = Math.min(window.width - 40, 380);
+  // The rest of the card is about 520pt; the message scrolls in what is left,
+  // never less than a few lines.
+  const messageHeight = Math.max(120, window.height - 560);
 
   const value = voucher
     ? voucher.discountType === 'amount'
@@ -98,12 +109,29 @@ export function StoreVoucherSheet({
                 </Text>
               </View>
 
-              <Text style={[styles.line, { color: storeColors.panelMuted }]}>
-                {t('storeVoucherSheetScope')}
+              <Text style={[styles.line, { color: storeColors.panelText }]}>
+                {voucher.itemNames.length > 0
+                  ? t('storeVoucherSheetScopeItems', { items: voucher.itemNames.join(', ') })
+                  : t('storeVoucherSheetScope')}
               </Text>
               <Text style={[styles.line, { color: storeColors.panelMuted }]}>
                 {t('storeVoucherUntil', { date: lastDay(voucher.expiresAt) })}
               </Text>
+
+              {/* The notification itself, whole: its steps are the reason it
+                  was sent, and the inbox shows two lines of it. */}
+              {voucher.body ? (
+                <ScrollView
+                  style={[styles.message, { maxHeight: messageHeight, backgroundColor: storeColors.panelTrack }]}
+                  contentContainerStyle={styles.messageContent}
+                  showsVerticalScrollIndicator
+                >
+                  {voucher.title ? (
+                    <Text style={[styles.messageTitle, { color: storeColors.panelText }]}>{voucher.title}</Text>
+                  ) : null}
+                  <Text style={[styles.messageBody, { color: storeColors.panelMuted }]} selectable>{voucher.body}</Text>
+                </ScrollView>
+              ) : null}
 
               <ScalePressable
                 accessibilityRole="button"
@@ -111,10 +139,12 @@ export function StoreVoucherSheet({
                 style={[styles.cta, { backgroundColor: storeColors.panelAction }]}
               >
                 <Text style={[styles.ctaText, { color: storeColors.actionText }]} numberOfLines={1}>
-                  {t('storeVoucherSheetUse')}
+                  {t(opensOrder ? 'storeVoucherSheetOrder' : 'storeVoucherSheetUse')}
                 </Text>
               </ScalePressable>
-              <Text style={[styles.hint, { color: storeColors.panelFaint }]}>{t('storeVoucherSheetHint')}</Text>
+              <Text style={[styles.hint, { color: storeColors.panelFaint }]}>
+                {t(opensOrder ? 'storeVoucherSheetOrderHint' : 'storeVoucherSheetHint')}
+              </Text>
             </>
           ) : (
             <>
@@ -153,6 +183,10 @@ const styles = StyleSheet.create({
   codeText: { fontSize: 20, lineHeight: 25, fontWeight: '700', letterSpacing: 2 },
 
   line: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  message: { alignSelf: 'stretch', borderRadius: 16, marginTop: 14, flexGrow: 0 },
+  messageContent: { paddingHorizontal: 14, paddingVertical: 12 },
+  messageTitle: { fontSize: 14.5, lineHeight: 20, fontWeight: '700', marginBottom: 6 },
+  messageBody: { fontSize: 14, lineHeight: 21 },
   goneTitle: { fontSize: 22, lineHeight: 28, textAlign: 'center', marginTop: 16, marginBottom: 6 },
 
   cta: { alignSelf: 'stretch', height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', marginTop: 20 },

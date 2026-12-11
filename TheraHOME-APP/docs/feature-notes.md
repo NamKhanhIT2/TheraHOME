@@ -12168,3 +12168,48 @@ chỗ, đều chỉ là kiểu, không đổi hành vi:
 - `useQuiz.ts`, `useTrial.ts`: cột jsonb NOT NULL không nhận `null`, nên ép
   về `NonNullable<Json>`.
 Bỏ được `as never` ở `useVouchers.ts` và `useAppPopups.ts`.
+
+## 2026-12-11 — Voucher cho sản phẩm được chọn, thẻ voucher hiện đủ nội dung, "Xem thêm" trong hộp thư
+
+Chủ app gửi thử voucher 20.000đ "khi mua miếng dán + gel" cho test11 và gặp
+ba chỗ chưa ổn:
+- Bấm thông báo thì ra popup Quà Tết. Nguyên nhân: máy đang chạy bản JS cũ
+  (trước OTA `3c073655`). Hàm `my_vouchers()` không được gọi lần nào trong
+  lúc chủ app mở thông báo, mà bản cũ chưa có thẻ voucher nên mở thẳng tab
+  Sản Phẩm. OTA chỉ chạy từ lần mở app nguội thứ hai sau khi tải về.
+- Hộp thư cắt tiêu đề còn 1 dòng, nội dung còn 2 dòng; các bước đặt hàng
+  trong thông báo không đọc được ở đâu trong app.
+- Mã dùng được cho mọi sản phẩm, thẻ voucher còn ghi "Dùng cho mọi sản phẩm",
+  và "Dùng ngay" bắt khách tự vuốt tìm sản phẩm.
+
+Đã làm (migration `202612110100_vouchers_for_chosen_products.sql`):
+- **Server:**
+  - `voucher_campaigns.item_ids`: id sản phẩm trong catalog, cùng thị trường
+    với đợt; để trống là mọi sản phẩm.
+  - `voucher_check_for` / `check_voucher_code` nhận thêm `p_item_id` (có giá
+    trị mặc định). Sai sản phẩm thì trả `wrong_item` kèm tên sản phẩm đúng.
+  - `apply_gift_voucher_to_order` kiểm `app_orders.store_item_id` của chính
+    đơn, nên luật vẫn giữ kể cả khi bên gọi không truyền sản phẩm.
+  - Đơn Quà Tết tính theo sản phẩm catalog của nó.
+  - Tài khoản review được bỏ qua luật sản phẩm, như mọi luật khác.
+  - `my_vouchers()` trả thêm danh sách sản phẩm, cùng tiêu đề và nội dung
+    thông báo theo ngôn ngữ của khách.
+  - Hai chữ ký hàm cũ bị drop để lời gọi theo tên của bản app cũ và
+    `place-app-order` đang chạy không bị nhập nhằng.
+- **`place-app-order`:** bước kiểm trước truyền `p_item_id`.
+- **App:**
+  - Thẻ voucher ghi "Dùng cho: …", hiện nguyên thông báo (cuộn được).
+  - Voucher cho đúng một sản phẩm có nút "Đặt ngay": mở thẳng form đặt
+    sản phẩm đó (giá thành viên, dòng catalog chứ không phải dòng Quà Tết),
+    mã đã áp dụng. Voucher khác vẫn là "Dùng ngay".
+  - Form đặt hàng chỉ gợi ý voucher dùng được cho sản phẩm đang đặt. Gõ mã
+    sai sản phẩm thì báo "Mã này chỉ dùng cho …".
+  - Hộp thư: mỗi dòng có "Xem thêm" / "Thu gọn" khi tiêu đề hoặc nội dung
+    bị cắt. Việc đo dùng một bản sao vô hình, dài đủ, nằm cùng khung với
+    chữ thật, vì `onTextLayout` của Text đã giới hạn dòng báo đủ số dòng
+    trên iOS nhưng chỉ báo số dòng hiện trên Android.
+- **Console** (tab Voucher):
+  - Thêm mục "Áp dụng cho sản phẩm" (mặc định mọi sản phẩm). Đổi thị
+    trường thì bỏ các sản phẩm không thuộc thị trường mới.
+  - Bảng ghi phạm vi dưới mức giảm.
+  - "Điền nội dung gợi ý" viết sẵn các bước đặt hàng khớp với nút trên thẻ.

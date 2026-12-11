@@ -16,6 +16,15 @@ export interface GiftVoucher {
   /** The most a percentage voucher takes off, or null for no cap. */
   maxDiscount: number | null;
   expiresAt: string;
+  /** The catalog items (store_items.id) the code works on; empty = every
+   * product (202612110100). A Quà Tết product counts as its catalog item. */
+  itemIds: string[];
+  /** Those items' names, for "Dùng cho: …". */
+  itemNames: string[];
+  /** The round's notification, in the customer's language — my_vouchers()
+   * only; null from check_voucher_code(). */
+  title: string | null;
+  body: string | null;
 }
 
 /** Why a code cannot be used — the server's reason strings. */
@@ -26,9 +35,10 @@ export type VoucherRejection =
   | 'expired'
   | 'not_started'
   | 'wrong_market'
+  | 'wrong_item'
   | 'failed';
 
-const REASONS: VoucherRejection[] = ['not_found', 'not_eligible', 'used', 'expired', 'not_started', 'wrong_market'];
+const REASONS: VoucherRejection[] = ['not_found', 'not_eligible', 'used', 'expired', 'not_started', 'wrong_market', 'wrong_item'];
 
 export function rejectionReason(raw: unknown): VoucherRejection {
   return typeof raw === 'string' && (REASONS as string[]).includes(raw) ? (raw as VoucherRejection) : 'failed';
@@ -53,7 +63,25 @@ export function parseVoucher(raw: unknown): GiftVoucher | null {
     discountValue,
     maxDiscount: max != null && Number.isFinite(max) && max > 0 ? max : null,
     expiresAt,
+    itemIds: Array.isArray(row.item_ids) ? row.item_ids.filter((id): id is string => typeof id === 'string') : [],
+    itemNames: parseItemNames(row.items),
+    title: typeof row.title === 'string' && row.title.trim() ? row.title : null,
+    body: typeof row.body === 'string' && row.body.trim() ? row.body : null,
   };
+}
+
+/** The names in an `items` list ([{id, name}]) the server sends. */
+export function parseItemNames(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    const name = entry && typeof entry === 'object' ? (entry as Record<string, unknown>).name : null;
+    return typeof name === 'string' && name.trim() ? [name.trim()] : [];
+  });
+}
+
+/** Whether the voucher can go on an order for this catalog item. */
+export function voucherAppliesTo(voucher: GiftVoucher, itemId: string): boolean {
+  return voucher.itemIds.length === 0 || voucher.itemIds.includes(itemId);
 }
 
 /** What the voucher takes off `subtotal`: its amount, or its percentage

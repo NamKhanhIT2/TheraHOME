@@ -4,7 +4,8 @@
 // A round is a code worth an amount or a percentage off, valid for a window,
 // given to one group of customers and announced by an inbox notification +
 // push. The customer types or taps the code in the app's order form; it works
-// on any product, Quà Tết included, one voucher per order.
+// on every product (Quà Tết included) or only on the products chosen for it
+// (`itemIds`, 202612110100), one voucher per order.
 //
 // Everything goes through the staff_* RPCs (admin only). A round can be
 // edited or deleted only until it is sent; after that only the on/off switch
@@ -51,6 +52,8 @@ export interface VoucherCampaign {
   audience: VoucherAudience;
   audienceProductId: string | null;
   audienceContacts: string[];
+  /** Catalog items (store_items.id) the code works on; empty = every product. */
+  itemIds: string[];
   title: string;
   body: string;
   titleEn: string | null;
@@ -83,6 +86,7 @@ export interface VoucherDraft {
   audience: VoucherAudience;
   audienceProductId: string | null;
   audienceContacts: string[];
+  itemIds: string[];
   title: string;
   body: string;
   titleEn: string;
@@ -117,6 +121,7 @@ function parseCampaign(raw: Record<string, unknown>): VoucherCampaign {
     audience: (raw.audience as VoucherAudience) ?? "all",
     audienceProductId: str(raw.audience_product_id),
     audienceContacts: Array.isArray(raw.audience_contacts) ? (raw.audience_contacts as string[]) : [],
+    itemIds: Array.isArray(raw.item_ids) ? (raw.item_ids as unknown[]).filter((id): id is string => typeof id === "string") : [],
     title: String(raw.title ?? ""),
     body: String(raw.body ?? ""),
     titleEn: str(raw.title_en),
@@ -151,6 +156,7 @@ function payload(draft: VoucherDraft) {
     audience: draft.audience,
     audience_product_id: draft.audience === "activated" ? draft.audienceProductId : null,
     audience_contacts: draft.audience === "contacts" ? draft.audienceContacts : [],
+    item_ids: draft.itemIds,
     title: draft.title,
     body: draft.body,
     title_en: draft.titleEn,
@@ -176,6 +182,7 @@ const ERRORS: Record<string, string> = {
   invalid_contacts: "Hãy nhập danh sách SĐT/email (tối đa 2.000 dòng)",
   invalid_copy: "Hãy nhập tiêu đề và nội dung thông báo tiếng Việt",
   invalid_send_at: "Thời điểm gửi phải trước ngày hết hạn",
+  invalid_items: "Sản phẩm đã chọn không thuộc thị trường của voucher (hoặc đã bị xóa)",
 };
 
 export function voucherErrorMessage(error: unknown): string {
@@ -239,4 +246,18 @@ export async function fetchVoucherProducts(): Promise<Array<{ id: string; name: 
   const { data, error } = await supabase.from("products").select("id, name").order("id");
   if (error) throw error;
   return (data ?? []).map((row) => ({ id: String(row.id), name: String(row.name ?? row.id) }));
+}
+
+export interface VoucherStoreItem {
+  id: string;
+  name: string;
+  market: VoucherMarket;
+}
+
+/** The catalog, for "Áp dụng cho sản phẩm" — every market; the form shows
+ * the voucher's own. */
+export async function fetchVoucherStoreItems(): Promise<VoucherStoreItem[]> {
+  const { data, error } = await supabase.from("store_items").select("id, name, market").order("sort_order");
+  if (error) throw error;
+  return (data ?? []).map((row) => ({ id: String(row.id), name: String(row.name ?? row.id), market: (row.market as VoucherMarket) ?? "VN" }));
 }

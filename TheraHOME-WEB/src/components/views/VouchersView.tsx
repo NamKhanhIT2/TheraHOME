@@ -15,6 +15,7 @@ import {
   describeDiscount,
   fetchVoucherCampaigns,
   fetchVoucherProducts,
+  fetchVoucherStoreItems,
   parseContactList,
   previewVoucherAudience,
   saveVoucherCampaign,
@@ -27,6 +28,7 @@ import {
   type VoucherDestination,
   type VoucherDiscountType,
   type VoucherMarket,
+  type VoucherStoreItem,
 } from "@/lib/vouchers";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -51,6 +53,8 @@ type Form = {
   audience: VoucherAudience;
   audienceProductId: string;
   contactsText: string;
+  /** Empty = every product. */
+  itemIds: string[];
   title: string;
   body: string;
   titleEn: string;
@@ -94,6 +98,7 @@ function emptyForm(): Form {
     audience: "unactivated",
     audienceProductId: "",
     contactsText: "",
+    itemIds: [],
     title: "",
     body: "",
     titleEn: "",
@@ -120,6 +125,7 @@ function formFrom(campaign: VoucherCampaign): Form {
     audience: campaign.audience,
     audienceProductId: campaign.audienceProductId ?? "",
     contactsText: campaign.audienceContacts.join("\n"),
+    itemIds: campaign.itemIds,
     title: campaign.title,
     body: campaign.body,
     titleEn: campaign.titleEn ?? "",
@@ -158,6 +164,7 @@ export function VouchersView() {
   const [campaigns, setCampaigns] = useState<VoucherCampaign[] | null>(null);
   const [clock, setClock] = useState(() => Date.now());
   const [products, setProducts] = useState<Array<{ id: string; name: string }>>([]);
+  const [storeItems, setStoreItems] = useState<VoucherStoreItem[]>([]);
   const [form, setForm] = useState<Form | null>(null);
   const [langTab, setLangTab] = useState<LangKey>("vi");
   const [saving, setSaving] = useState(false);
@@ -178,7 +185,13 @@ export function VouchersView() {
   }, []);
   useEffect(() => {
     fetchVoucherProducts().then(setProducts).catch(() => {});
+    fetchVoucherStoreItems().then(setStoreItems).catch(() => pushToast("Không tải được danh sách sản phẩm"));
   }, []);
+
+  /** "Miếng dán nóng … · Gel, Gối công thái học" — the names, in the order chosen. */
+  function itemNames(ids: string[]): string[] {
+    return ids.map((id) => storeItems.find((item) => item.id === id)?.name ?? id);
+  }
 
   function update(patch: Partial<Form>) {
     setForm((current) => (current ? { ...current, ...patch } : current));
@@ -225,9 +238,21 @@ export function VouchersView() {
       market: form.market,
     }).replace("−", "");
     const until = lastDay(new Date(form.expiresAt));
+    const code = form.code.trim().toUpperCase();
+    const names = itemNames(form.itemIds);
+    // The steps follow what the app's voucher card offers: a voucher for ONE
+    // product has "Đặt ngay", which opens that product's order form with the
+    // code applied; any other has "Dùng ngay" and the customer picks.
+    const steps = names.length === 1
+      ? `Cách đặt:\n1. Bấm vào thông báo này rồi bấm "Đặt ngay".\n2. Form đặt hàng mở sẵn ${names[0]}, mã đã được áp dụng.\n3. Điền họ tên, số điện thoại, địa chỉ nhận hàng rồi bấm "Gửi đơn đặt hàng".\nCSKH sẽ gọi xác nhận trước khi giao.`
+      : `Cách đặt:\n1. Bấm vào thông báo này rồi bấm "Dùng ngay".\n2. Ở tab Sản Phẩm, chọn sản phẩm${names.length > 1 ? " được áp dụng" : ""} và bấm "Mua ngay", mã đã được điền sẵn.\n3. Điền họ tên, số điện thoại, địa chỉ nhận hàng rồi bấm "Gửi đơn đặt hàng".\nCSKH sẽ gọi xác nhận trước khi giao.`;
+    const scope = names.length > 0 ? `khi đặt ${names.join(", ")}` : "cho mọi sản phẩm, kể cả Quà Tết,";
+    const fullBody = `Mã ${code} giảm ${discount} ${scope} trong app, dùng đến hết ${until}.\n${steps}`;
+    const shortBody = `Mã ${code} giảm ${discount} ${scope} trong app, dùng đến hết ${until}. Bấm vào thông báo này để đặt hàng với mã đã áp dụng.`;
+    const title = names.length === 1 ? `TheraHOME tặng bạn voucher ${discount} cho ${names[0]}` : `TheraHOME tặng bạn voucher giảm ${discount}`;
     update({
-      title: `TheraHOME tặng bạn voucher giảm ${discount}`,
-      body: `Nhập mã ${form.code.trim().toUpperCase()} khi đặt hàng trong app để được giảm ${discount}, áp dụng cho mọi sản phẩm, kể cả Quà Tết. Hạn dùng đến hết ${until}.`,
+      title: title.length <= 120 ? title : `TheraHOME tặng bạn voucher giảm ${discount}`,
+      body: fullBody.length <= 500 ? fullBody : shortBody.slice(0, 500),
       titleEn: "",
       bodyEn: "",
       titleMs: "",
@@ -256,6 +281,9 @@ export function VouchersView() {
       return pushToast("Ngày hết hạn phải sau ngày bắt đầu và sau hiện tại");
     }
     if (form.audience === "contacts" && contacts.length === 0) return pushToast("Hãy dán danh sách SĐT/email, mỗi dòng một người");
+    if (form.itemIds.some((id) => storeItems.find((item) => item.id === id)?.market !== form.market)) {
+      return pushToast("Có sản phẩm đã chọn không thuộc thị trường này, hãy chọn lại");
+    }
     if (!form.title.trim() || !form.body.trim()) return pushToast("Hãy nhập tiêu đề và nội dung thông báo tiếng Việt");
     if (sendAt && (Number.isNaN(sendAt.getTime()) || sendAt > expiresAt)) return pushToast("Thời điểm gửi phải trước ngày hết hạn");
     if (form.sendMode === "later" && sendAt && sendAt.getTime() < Date.now() - 60_000) return pushToast("Hãy chọn giờ gửi ở tương lai, hoặc chọn Gửi ngay");
@@ -297,6 +325,7 @@ export function VouchersView() {
         audience: form.audience,
         audienceProductId: form.audienceProductId || null,
         audienceContacts: contacts,
+        itemIds: form.itemIds,
         title: form.title.trim(),
         body: form.body.trim(),
         titleEn,
@@ -358,7 +387,7 @@ export function VouchersView() {
         <div>
           <div style={{ fontSize: 18, fontWeight: 700, color: "var(--text-primary)" }}>Voucher</div>
           <div style={{ color: "var(--text-secondary)", fontSize: 13.5, marginTop: 5, maxWidth: 680 }}>
-            Tặng mã giảm giá cho một nhóm khách, báo bằng thông báo trong app và push. Khách nhập mã (hoặc bấm chọn) ở form đặt hàng; dùng cho mọi sản phẩm kể cả Quà Tết, mỗi đơn một voucher, mỗi khách dùng một lần.
+            Tặng mã giảm giá cho một nhóm khách, báo bằng thông báo trong app và push. Khách nhập mã (hoặc bấm chọn) ở form đặt hàng; dùng cho mọi sản phẩm kể cả Quà Tết, hoặc chỉ những sản phẩm được chọn. Mỗi đơn một voucher, mỗi khách dùng một lần.
           </div>
         </div>
         <PrimaryBtn icon="plus" onClick={() => open(emptyForm())}>Tạo voucher</PrimaryBtn>
@@ -403,7 +432,12 @@ export function VouchersView() {
                     <div style={{ color: "var(--text-primary)", fontWeight: 700, letterSpacing: 0.5 }}>{campaign.code}</div>
                     <div style={{ color: "var(--text-secondary)", fontSize: 12.5, marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{campaign.name}</div>
                   </td>
-                  <td style={{ padding: "12px 8px", color: "var(--text-primary)", whiteSpace: "nowrap" }}>{describeDiscount(campaign)}</td>
+                  <td style={{ padding: "12px 8px", color: "var(--text-primary)", maxWidth: 220 }}>
+                    <div style={{ whiteSpace: "nowrap" }}>{describeDiscount(campaign)}</div>
+                    <div style={{ color: "var(--text-secondary)", fontSize: 12, marginTop: 3 }}>
+                      {campaign.itemIds.length > 0 ? itemNames(campaign.itemIds).join(", ") : "Mọi sản phẩm"}
+                    </div>
+                  </td>
                   <td style={{ padding: "12px 8px", color: "var(--text-secondary)" }}>
                     {campaign.audience === "contacts" ? `${campaign.audienceContacts.length} SĐT/email` : audience}
                     {product ? ` · ${product}` : ""}
@@ -493,7 +527,14 @@ export function VouchersView() {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginTop: 14 }}>
           <div>
             <FieldLabel>Thị trường</FieldLabel>
-            <select value={form.market} onChange={(event) => update({ market: event.target.value as VoucherMarket })} style={inputStyle}>
+            <select
+              value={form.market}
+              onChange={(event) => {
+                const market = event.target.value as VoucherMarket;
+                update({ market, itemIds: form.itemIds.filter((id) => storeItems.find((item) => item.id === id)?.market === market) });
+              }}
+              style={inputStyle}
+            >
               {VOUCHER_MARKETS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </div>
@@ -504,6 +545,29 @@ export function VouchersView() {
           <div>
             <FieldLabel>Hết hạn</FieldLabel>
             <input type="datetime-local" value={form.expiresAt} onChange={(event) => update({ expiresAt: event.target.value })} style={inputStyle} />
+          </div>
+        </div>
+
+        <div style={{ marginTop: 14 }}>
+          <FieldLabel>Áp dụng cho sản phẩm</FieldLabel>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5, color: "var(--text-primary)", padding: "4px 0" }}>
+            <input type="checkbox" checked={form.itemIds.length === 0} onChange={() => update({ itemIds: [] })} />
+            Mọi sản phẩm (kể cả Quà Tết)
+          </label>
+          {storeItems.filter((item) => item.market === form.market).map((item) => (
+            <label key={item.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5, color: "var(--text-primary)", padding: "4px 0" }}>
+              <input
+                type="checkbox"
+                checked={form.itemIds.includes(item.id)}
+                onChange={(event) => update({
+                  itemIds: event.target.checked ? [...form.itemIds, item.id] : form.itemIds.filter((id) => id !== item.id),
+                })}
+              />
+              {item.name}
+            </label>
+          ))}
+          <div style={{ color: "var(--text-muted)", fontSize: 12, marginTop: 4, lineHeight: 1.45 }}>
+            Chọn đúng một sản phẩm thì thẻ voucher trong app có nút &quot;Đặt ngay&quot; mở thẳng form đặt sản phẩm đó, mã đã áp dụng. Đơn Quà Tết của sản phẩm đã chọn cũng được dùng mã.
           </div>
         </div>
 
@@ -558,7 +622,7 @@ export function VouchersView() {
               opens that voucher's card in the app's Store (owner, 2026-12-10).
               `destination` stays "store" for builds older than that card. */}
           <div style={{ color: "var(--text-secondary)", fontSize: 12.5, marginTop: 10 }}>
-            Khách bấm thông báo sẽ mở thẻ voucher trong Cửa hàng, bấm &quot;Dùng ngay&quot; là mã được điền sẵn khi đặt hàng.
+            Khách bấm thông báo sẽ mở thẻ voucher trong Cửa hàng, có đủ nội dung thông báo này. Voucher cho một sản phẩm: nút &quot;Đặt ngay&quot; mở form đặt sản phẩm đó với mã đã áp dụng. Voucher khác: nút &quot;Dùng ngay&quot;, mã được điền sẵn khi khách đặt hàng.
           </div>
           <div style={{ marginTop: 12 }}>
             <div>

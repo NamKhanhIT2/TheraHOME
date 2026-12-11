@@ -25,6 +25,85 @@ type NotificationStyle = { icon: string; color: string };
 const THERAHOME_AVATAR = require('../assets/icon.png');
 const SPECIALIST_AVATAR = require('../assets/therahome-specialist.png');
 
+/**
+ * A row's title and body, cut to one and two lines, with "Xem thêm" when that
+ * hides something (owner, 2026-12-11: a voucher notification's ordering steps
+ * could not be read in the inbox). Each line is measured by an invisible copy
+ * at full length in the same box: a clamped Text's onTextLayout reports every
+ * line on iOS but only the shown ones on Android.
+ */
+function InboxRowText({
+  title,
+  body,
+  unreadDot,
+  timeLabel,
+  accent,
+}: {
+  title: string;
+  body: string | null;
+  unreadDot: React.ReactNode;
+  timeLabel: string;
+  accent: string;
+}) {
+  const theme = useTheme();
+  const { t } = useI18n();
+  const [titleLines, setTitleLines] = useState(0);
+  const [bodyLines, setBodyLines] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const clipped = titleLines > 1 || bodyLines > 2;
+  const titleStyle = [theme.type.bodyStrong, { color: homeGlassColors.text }];
+  const bodyStyle = [theme.type.caption, { color: homeGlassColors.textMuted, lineHeight: 18 }];
+  return (
+    <>
+      <View style={styles.titleRow}>
+        <View style={styles.clampBox}>
+          <Text numberOfLines={expanded ? undefined : 1} style={titleStyle}>{title}</Text>
+          <Text
+            style={[titleStyle, styles.measure]}
+            onTextLayout={(event) => setTitleLines(event.nativeEvent.lines.length)}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            {title}
+          </Text>
+        </View>
+        {unreadDot}
+      </View>
+      {body ? (
+        <View style={styles.bodyBox}>
+          <Text numberOfLines={expanded ? undefined : 2} style={bodyStyle}>{body}</Text>
+          <Text
+            style={[bodyStyle, styles.measure]}
+            onTextLayout={(event) => setBodyLines(event.nativeEvent.lines.length)}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            {body}
+          </Text>
+        </View>
+      ) : null}
+      <View style={styles.metaRow}>
+        <Text style={[theme.type.captionSm, { color: homeGlassColors.textFaint }]}>{timeLabel}</Text>
+        {clipped || expanded ? (
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={10}
+            onPress={(event) => {
+              event.stopPropagation();
+              setExpanded((value) => !value);
+            }}
+            style={styles.moreButton}
+          >
+            <Text style={[theme.type.captionSm, { color: accent, fontFamily: theme.fontFamily.semiBold }]}>
+              {t(expanded ? 'seeLess' : 'seeMore')}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </>
+  );
+}
+
 function startOfToday() {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -290,14 +369,13 @@ export default function NotificationInboxScreen() {
                     )}
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <View style={styles.titleRow}>
-                      <Text numberOfLines={1} style={[theme.type.bodyStrong, { color: homeGlassColors.text, flexShrink: 1 }]}>{notification.type === 'schedule' && notification.relatedDayNumber != null ? t('dayUnlocked', { day: notification.relatedDayNumber }) : socialTitle(notification, t) ?? notification.title}</Text>
-                      {!notification.read ? <View style={[styles.unreadDot, { backgroundColor: accent }]} /> : null}
-                    </View>
-                    {bodyText ? <Text numberOfLines={2} style={[theme.type.caption, { color: homeGlassColors.textMuted, marginTop: 2, lineHeight: 18 }]}>{bodyText}</Text> : null}
-                    <View style={styles.metaRow}>
-                      <Text style={[theme.type.captionSm, { color: homeGlassColors.textFaint }]}>{timeAgo(notification.createdAt, t)}</Text>
-                    </View>
+                    <InboxRowText
+                      title={notification.type === 'schedule' && notification.relatedDayNumber != null ? t('dayUnlocked', { day: notification.relatedDayNumber }) : socialTitle(notification, t) ?? notification.title}
+                      body={bodyText || null}
+                      unreadDot={!notification.read ? <View style={[styles.unreadDot, { backgroundColor: accent }]} /> : null}
+                      timeLabel={timeAgo(notification.createdAt, t)}
+                      accent={accent}
+                    />
                   </View>
                   {notification.postImageUrl ? <RemoteImage uri={notification.postImageUrl} contentFit="cover" style={[styles.thumbnail, { backgroundColor: homeGlassColors.surfaceRaised }]} /> : null}
                   <Pressable onPress={(event) => { event.stopPropagation(); confirmDelete(notification); }} hitSlop={10} accessibilityLabel={t('deleteNotification')} style={styles.deleteButton}><Icon name="trash-2" size={17} color={homeGlassColors.textFaint} /></Pressable>
@@ -349,6 +427,12 @@ const styles = StyleSheet.create({
   thumbnail: { width: 40, height: 40, borderRadius: 8, flexShrink: 0, marginLeft: 4 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   metaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
+  // The visible text and its invisible full-length twin share this box, so
+  // the twin wraps at exactly the visible width.
+  clampBox: { flexShrink: 1 },
+  bodyBox: { marginTop: 2 },
+  measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
+  moreButton: { marginLeft: 10 },
   unreadDot: { width: 7, height: 7, borderRadius: 4 },
   deleteButton: { padding: 4, marginTop: 1 },
   loadEarlierButton: { alignSelf: 'center', borderWidth: 1, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10, marginTop: 12 },

@@ -4178,6 +4178,7 @@ export type Database = {
           enabled: boolean
           expires_at: string
           id: string
+          item_ids: string[]
           market: string
           max_discount: number | null
           name: string
@@ -4210,6 +4211,7 @@ export type Database = {
           enabled?: boolean
           expires_at: string
           id?: string
+          item_ids?: string[]
           market?: string
           max_discount?: number | null
           name: string
@@ -4241,6 +4243,7 @@ export type Database = {
           enabled?: boolean
           expires_at?: string
           id?: string
+          item_ids?: string[]
           market?: string
           max_discount?: number | null
           name?: string
@@ -4879,7 +4882,7 @@ export type Database = {
         }
       }
       check_voucher_code: {
-        Args: { p_code: string; p_market?: string }
+        Args: { p_code: string; p_item_id?: string; p_market?: string }
         Returns: Json
       }
       choose_referral_reward: {
@@ -5577,6 +5580,7 @@ export type Database = {
           enabled: boolean
           expires_at: string
           id: string
+          item_ids: string[]
           market: string
           max_discount: number | null
           name: string
@@ -5679,6 +5683,7 @@ export type Database = {
           enabled: boolean
           expires_at: string
           id: string
+          item_ids: string[]
           market: string
           max_discount: number | null
           name: string
@@ -5840,7 +5845,12 @@ export type Database = {
         }[]
       }
       voucher_check_for: {
-        Args: { p_code: string; p_market: string; p_user: string }
+        Args: {
+          p_code: string
+          p_item_id?: string
+          p_market: string
+          p_user: string
+        }
         Returns: Json
       }
       voucher_contact_key: { Args: { p_contact: string }; Returns: string }
@@ -5854,6 +5864,7 @@ export type Database = {
         }
         Returns: number
       }
+      voucher_items: { Args: { p_ids: string[] }; Returns: Json }
       web_ghi_ho: { Args: { p_lenh: Json }; Returns: Json }
       web_keo: { Args: { p_gioi_han?: number; p_tu: number }; Returns: Json }
       web_khoa_cua: { Args: { p_cot: string[]; p_dong: Json }; Returns: string }

@@ -18,7 +18,7 @@ import { useI18n } from '@/lib/i18n';
 import { formatStorePrice, itemPrice } from '@/lib/storePricing';
 import { usePlaceStoreOrder, useStoreMember, VoucherRejectedError, type StoreItemRow } from '@/hooks/useStore';
 import { checkVoucherCode, myVouchersKey, useMyVouchers } from '@/hooks/useVouchers';
-import { normaliseVoucherCode, voucherDiscount, type GiftVoucher, type VoucherRejection } from '@/lib/vouchers';
+import { normaliseVoucherCode, voucherAppliesTo, voucherDiscount, type GiftVoucher, type VoucherRejection } from '@/lib/vouchers';
 import type { TranslationKey } from '@/lib/i18n';
 import type { StoreMarket } from '@/hooks/useMarket';
 import { modalSheet } from '@/lib/tablet';
@@ -34,6 +34,7 @@ const VOUCHER_REASON: Record<VoucherRejection, TranslationKey> = {
   expired: 'storeVoucherExpired',
   not_started: 'storeVoucherNotStarted',
   wrong_market: 'storeVoucherWrongMarket',
+  wrong_item: 'storeVoucherWrongItemGeneric',
   failed: 'storeVoucherCheckFailed',
 };
 
@@ -50,8 +51,9 @@ interface OrderFormModalProps {
   initialName?: string | null;
   initialPhone?: string | null;
   /** A gift voucher the form opens with already applied — the one the
-   * customer chose "Dùng ngay" on in the Store's voucher card. The server
-   * checks it again when the order is placed. */
+   * customer chose "Đặt ngay"/"Dùng ngay" on in the Store's voucher card —
+   * if it works on this product. The server checks it again when the order
+   * is placed. */
   initialVoucher?: GiftVoucher | null;
   onClose: () => void;
   onOrderPlaced?: (productId: string) => void;
@@ -105,6 +107,12 @@ export function OrderFormModal({ product, market, initialName, initialPhone, ini
   const isDevice = !!product && (categories.data ?? []).some((c) => c.isPrimary && c.items.some((i) => i.id === product.baseItemId));
   const voucherAmount = market === 'VN' ? nextOrderVoucher(referral.data, isDevice) : 0;
   const myVouchers = useMyVouchers(product ? userId : undefined, market);
+  // Only the vouchers this product can take: one made for the patches is
+  // not offered on the device (202612110100).
+  const usableVouchers = useMemo(
+    () => (product ? (myVouchers.data ?? []).filter((voucher) => voucherAppliesTo(voucher, product.baseItemId)) : []),
+    [myVouchers.data, product],
+  );
 
   useEffect(() => {
     if (!product) return;
@@ -116,7 +124,9 @@ export function OrderFormModal({ product, market, initialName, initialPhone, ini
     setValidationError(null);
     setReference(null);
     setVoucherInput('');
-    setAppliedVoucher(initialVoucher && initialVoucher.market === market ? initialVoucher : null);
+    setAppliedVoucher(
+      initialVoucher && initialVoucher.market === market && voucherAppliesTo(initialVoucher, product.baseItemId) ? initialVoucher : null,
+    );
     setVoucherError(null);
     placeOrder.reset();
     // `reset` is stable in TanStack Query. Depending on the whole mutation
@@ -148,18 +158,24 @@ export function OrderFormModal({ product, market, initialName, initialPhone, ini
       : `−${voucher.discountValue}%`;
   };
 
+  /** The words for a refusal: a voucher for other products names them. */
+  const rejectionText = (reason: VoucherRejection, itemNames: string[]) =>
+    reason === 'wrong_item' && itemNames.length > 0
+      ? t('storeVoucherWrongItem', { items: itemNames.join(', ') })
+      : t(VOUCHER_REASON[reason]);
+
   const applyVoucher = async (rawCode: string) => {
     const code = normaliseVoucherCode(rawCode);
-    if (!code || checkingVoucher) return;
+    if (!code || checkingVoucher || !product) return;
     setCheckingVoucher(true);
     setVoucherError(null);
-    const result = await checkVoucherCode(code, market);
+    const result = await checkVoucherCode(code, market, product.baseItemId);
     setCheckingVoucher(false);
     if (result.ok) {
       setAppliedVoucher(result.voucher);
       setVoucherInput('');
     } else {
-      setVoucherError(t(VOUCHER_REASON[result.reason]));
+      setVoucherError(rejectionText(result.reason, result.itemNames));
     }
   };
 
@@ -199,8 +215,8 @@ export function OrderFormModal({ product, market, initialName, initialPhone, ini
       // on another order or was switched off. Say why; the customer can
       // order again without it.
       if (error instanceof VoucherRejectedError) {
+        setVoucherError(rejectionText(error.reason, appliedVoucher?.itemNames ?? []));
         setAppliedVoucher(null);
-        setVoucherError(t(VOUCHER_REASON[error.reason]));
         void queryClient.invalidateQueries({ queryKey: myVouchersKey(userId) });
         return;
       }
@@ -450,10 +466,10 @@ export function OrderFormModal({ product, market, initialName, initialPhone, ini
                       {appliedVoucher && voucherAmount > 0 ? (
                         <Text style={[styles.voucherHint, { color: homeGlassColors.textMuted }]}>{t('storeVoucherOneOnly')}</Text>
                       ) : null}
-                      {!appliedVoucher && myVouchers.data && myVouchers.data.length > 0 ? (
+                      {!appliedVoucher && usableVouchers.length > 0 ? (
                         <View style={styles.voucherChips}>
                           <Text style={[styles.voucherHint, { color: homeGlassColors.textMuted }]}>{t('storeVoucherYours')}</Text>
-                          {myVouchers.data.map((voucher) => (
+                          {usableVouchers.map((voucher) => (
                             <ScalePressable
                               key={voucher.code}
                               disabled={checkingVoucher}

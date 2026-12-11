@@ -145,9 +145,12 @@ export default function StoreScreen() {
   // A gift-voucher notification opens this tab with `?voucher=<round id>`
   // (app/(tabs)/_layout.tsx, app/notifications.tsx). That entry shows the
   // voucher, not the campaign popup: the customer came for the voucher.
-  // "Dùng ngay" keeps it as `pendingVoucher` for the rest of the visit, so
+  // A voucher for one product says "Đặt ngay" and opens that product's order
+  // form with the code applied (owner, 2026-12-11). Any other says "Dùng
+  // ngay" and keeps it as `pendingVoucher` for the rest of the visit, so
   // whichever order form opens next — pager, cart or popup — starts with the
-  // code applied. Leaving the tab forgets it; the form still lists it.
+  // code applied if it works there. Leaving the tab forgets it; the form
+  // still lists it.
   const params = useLocalSearchParams<{ voucher?: string }>();
   const voucherParam = typeof params.voucher === 'string' && params.voucher ? params.voucher : null;
   const [voucherRequest, setVoucherRequest] = useState<string | null>(null);
@@ -173,6 +176,12 @@ export default function StoreScreen() {
     () => (categories ?? []).flatMap((category) => category.items.map((item) => ({ item, categoryTitle: category.title }))),
     [categories],
   );
+  // The catalog item a one-product voucher is for — the pager's own row, so
+  // the order is at the member price (not a Quà Tết entry of the same item).
+  const voucherOrderItem = useMemo(() => {
+    if (!requestedVoucher || requestedVoucher.itemIds.length !== 1) return null;
+    return products.find((product) => product.item.id === requestedVoucher.itemIds[0])?.item ?? null;
+  }, [products, requestedVoucher]);
   const cartItems = useMemo(() => {
     const itemsById = new Map(products.map((product) => [product.item.id, product.item]));
     return cartProductIds.flatMap((id) => {
@@ -486,9 +495,11 @@ export default function StoreScreen() {
         visible={!!voucherRequest && myVouchers.isSuccess && !orderProduct && !cartVisible}
         voucher={requestedVoucher}
         market={market}
+        opensOrder={!!voucherOrderItem}
         onUse={(voucher) => {
           setPendingVoucher(voucher);
           setVoucherRequest(null);
+          if (voucherOrderItem) setOrderProduct(voucherOrderItem);
         }}
         onClose={() => setVoucherRequest(null)}
       />

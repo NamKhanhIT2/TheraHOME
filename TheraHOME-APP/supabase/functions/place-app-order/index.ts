@@ -297,10 +297,14 @@ Deno.serve(async (request) => {
     // costing more than the form said.
     const voucherCode = typeof input.voucherCode === 'string' ? input.voucherCode.trim().toUpperCase() : '';
     if (voucherCode) {
+      // The catalog item: a voucher made for chosen products refuses any
+      // other ('wrong_item', 202612110100). A Quà Tết order arrives as its
+      // catalog item too.
       const { data: check, error: checkError } = await admin.rpc('voucher_check_for', {
         p_user: user.id,
         p_code: voucherCode,
         p_market: item.market,
+        p_item_id: item.id,
       });
       if (checkError) throw checkError;
       if (!check?.ok) return json({ error: 'voucher_invalid', reason: check?.reason ?? 'not_found' }, 409);
