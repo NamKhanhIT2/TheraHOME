@@ -2882,7 +2882,7 @@ export async function fetchAppConfig(): Promise<AppConfigRow[]> {
  * and to its own built-in default if that is empty too. */
 export async function saveAppConfig(rows: AppConfigRow[]) {
   for (const row of rows) {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("app_config")
       .update({
         value_vi: row.valueVi.trim() || null,
@@ -2890,8 +2890,12 @@ export async function saveAppConfig(rows: AppConfigRow[]) {
         value_ms: row.valueMs.trim() || null,
         updated_at: new Date().toISOString(),
       })
-      .eq("key", row.key);
+      .eq("key", row.key)
+      .select("key");
     if (error) throw error;
+    // RLS refuses an update by matching no rows, not by erroring: without this
+    // a non-admin session got "Đã lưu" while nothing reached the database.
+    if (!data || data.length === 0) throw new Error(`app_config ${row.key}: not saved (no admin role?)`);
   }
 }
 

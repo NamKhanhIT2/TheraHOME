@@ -118,6 +118,26 @@ const FIELD_META: Record<string, { label: string; help: string; localized: boole
     localized: false,
     placeholder: "Ví dụ: 1.0.3",
   },
+  seasonal_theme: {
+    label: "Giao diện Noel (gõ noel để BẬT, để trống để TẮT)",
+    help:
+      "Tuyết rơi, dây đèn, mascot đội mũ Noel trên Trang chủ, Lộ trình, Cửa hàng. Để trống hoặc gõ bất kỳ chữ nào khác là app dùng giao diện thường. " +
+      "Lưu xong, app đổi trong khoảng 5 phút, không cần bản build mới. Chỉ máy đang dùng bản 1.0.6 trở lên và đã nhận bản cập nhật có giao diện Noel mới thấy.",
+    localized: false,
+    placeholder: "Để trống = tắt",
+  },
+  seasonal_theme_from: {
+    label: "Giao diện Noel — bắt đầu từ ngày (để trống = ngay khi bật)",
+    help: "Ghi dạng năm-tháng-ngày, ví dụ 2026-12-20. Tính theo giờ Việt Nam. Ghi sai định dạng thì app coi như đang tắt.",
+    localized: false,
+    placeholder: "2026-12-20",
+  },
+  seasonal_theme_until: {
+    label: "Giao diện Noel — ngày cuối cùng (để trống = đến khi tắt tay)",
+    help: "Qua hết ngày này (giờ Việt Nam) app tự về giao diện thường, không cần vào đây tắt. Ví dụ 2027-01-02.",
+    localized: false,
+    placeholder: "2027-01-02",
+  },
   home_intro_video_url: {
     label: 'Link video nút "Hướng dẫn nhanh" (Trang chủ)',
     help: "Nút nằm cạnh 'Bắt đầu hôm nay' trên Trang chủ. Có thể đặt link riêng cho từng thị trường.",
@@ -152,7 +172,7 @@ export function AppContentView() {
       await saveAppConfig(rows);
       pushToast("Đã lưu — app sẽ cập nhật trong vài phút, không cần bản build mới");
     } catch {
-      pushToast("Không thể lưu nội dung ứng dụng");
+      pushToast("Không lưu được — tài khoản này cần quyền admin để sửa nội dung ứng dụng");
     } finally {
       setSaving(false);
     }
