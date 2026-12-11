@@ -12281,3 +12281,11 @@ miếng dán".
   `recipient_count` đúng; audience lúc gửi = 0. `user_programs` có unique
   (user, product) nên "thêm dòng cho chủ máy cũ" không xảy ra với 1 sản phẩm.
 - Console: nhãn "Tặng khi khách kích hoạt máy" + chú thích trong form.
+- Đợt đầu (2026-12-11, hạn hết 12/12 23:59:59): KICHHOAT100 (máy TheraNECK+
+  hoặc Combo), KICHHOAT50 (Gối công thái học), KICHHOAT20 (Miếng dán Vinh
+  Gia). Đã thử trên production rồi rollback: trước kích hoạt `not_eligible`;
+  sau kích hoạt có 3 voucher + 3 dòng hộp thư, mã 100k bị từ chối với gối.
+  Thông báo mời (upsell `167e5161`, target `unactivated:VN`, mở tab Lộ trình)
+  gửi 11:33: 246 hộp thư, 145 thiết bị / 143 người có push. Cuộc gọi pg_net
+  của cron báo timeout 5s nhưng hàm vẫn chạy xong — trạng thái `sent` chỉ
+  được ghi sau khi Expo nhận hết các lô.
