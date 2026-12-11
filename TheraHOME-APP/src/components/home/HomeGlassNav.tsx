@@ -2,7 +2,9 @@ import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { homeGlassColors } from '@/theme';
+import { homeGlassColors, noelColors } from '@/theme';
+import { useSeason } from '@/lib/season';
+import { SnowCap } from '@/components/seasonal/SnowCap';
 import { Icon } from '@/components/icons/Icon';
 import { useTabletLayout } from '@/lib/tablet';
 import { useI18n, type TranslationKey } from '@/lib/i18n';
@@ -83,6 +85,7 @@ function NavTab({
   isActive: boolean;
   onPress: (at: { x: number; y: number }) => void;
 }) {
+  const noel = useSeason() === 'noel';
   const lit = useSharedValue(isActive ? 1 : 0);
   const press = useSharedValue(0);
 
@@ -113,7 +116,7 @@ function NavTab({
           <Icon name={icon} size={26} color={homeGlassColors.navIcon} strokeWidth={1.8} />
         </Reanimated.View>
         <Reanimated.View style={[StyleSheet.absoluteFill, styles.litIcon, litIconStyle]}>
-          <Icon name={icon} size={26} color={homeGlassColors.navIconActive} strokeWidth={2} />
+          <Icon name={icon} size={26} color={noel ? noelColors.gold : homeGlassColors.navIconActive} strokeWidth={2} />
         </Reanimated.View>
       </Reanimated.View>
     </Pressable>
@@ -127,6 +130,7 @@ export function HomeGlassNav({ active, onNavigate, trailing }: HomeGlassNavProps
   // On a tablet the bar follows the content column instead of spanning the
   // device, or its five tabs end up a hand's width apart. See src/lib/tablet.ts.
   const { gutter } = useTabletLayout();
+  const noel = useSeason() === 'noel';
 
   return (
     <View style={[styles.wrap, { bottom, left: 14 + gutter, right: 14 + gutter }]} pointerEvents="box-none">
@@ -173,6 +177,9 @@ export function HomeGlassNav({ active, onNavigate, trailing }: HomeGlassNavProps
         ))}
       </NeumorphicBox>
       {trailing}
+      {/* Noel: snow resting on the pill's top edge, inside its rounded ends
+          (the trailing button is 60pt + the 10pt gap). */}
+      {noel ? <SnowCap style={[styles.snowCap, { right: trailing ? 70 + 22 : 22 }]} /> : null}
     </View>
   );
 }
@@ -201,6 +208,11 @@ const styles = StyleSheet.create({
     right: -26,
     top: -56,
     bottom: -70,
+  },
+  snowCap: {
+    position: 'absolute',
+    left: 22,
+    top: -4,
   },
   well: {
     position: 'absolute',

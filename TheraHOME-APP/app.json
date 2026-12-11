@@ -149,6 +149,19 @@
             "com.google.android.tts"
           ]
         }
+      ],
+      [
+        "expo-alternate-app-icons",
+        [
+          {
+            "name": "Noel",
+            "ios": "./assets/seasonal/icon-noel.png",
+            "android": {
+              "foregroundImage": "./assets/seasonal/icon-noel-android.png",
+              "backgroundColor": "#0034DC"
+            }
+          }
+        ]
       ]
     ],
     "extra": {

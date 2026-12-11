@@ -48,7 +48,12 @@ export type AppConfigKey =
   | 'referral_popup_enabled'
   | 'referral_popup_title'
   | 'referral_popup_body'
-  | 'referral_popup_cta';
+  | 'referral_popup_cta'
+  // The seasonal skin (src/lib/season.ts): 'noel' turns it on, and the two
+  // dates bound it in Vietnam days. All empty = off, the shipped state.
+  | 'seasonal_theme'
+  | 'seasonal_theme_from'
+  | 'seasonal_theme_until';
 
 const DEFAULTS: Record<AppConfigKey, string> = {
   // Empty on purpose: TheraHOME has no hotline yet (2026-09-04), and a
@@ -88,6 +93,9 @@ const DEFAULTS: Record<AppConfigKey, string> = {
   referral_popup_title: '',
   referral_popup_body: '',
   referral_popup_cta: '',
+  seasonal_theme: '',
+  seasonal_theme_from: '',
+  seasonal_theme_until: '',
 };
 
 interface ConfigRow {
@@ -129,5 +137,8 @@ export function useAppConfig() {
     return (localized?.trim() || fallback?.trim() || row?.value_vi?.trim() || DEFAULTS[key]) as string;
   };
 
-  return { get, isLoading: query.isLoading };
+  // isReady: the server's rows have arrived. Before that (and offline) `get`
+  // answers with built-in defaults, which is fine for text but not for a
+  // decision with a side effect, like the seasonal app icon.
+  return { get, isLoading: query.isLoading, isReady: query.isSuccess };
 }

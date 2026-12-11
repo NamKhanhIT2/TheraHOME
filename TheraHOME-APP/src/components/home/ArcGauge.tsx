@@ -1,10 +1,13 @@
 import React, { useEffect } from 'react';
 import Animated, { useAnimatedProps, useSharedValue, withTiming, Easing } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
-import { homeGlassColors } from '@/theme';
+import { homeGlassColors, noelColors } from '@/theme';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
+import { useSeason } from '@/lib/season';
+import { useTwinkle } from '@/components/seasonal/useTwinkle';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 // Geometry straight from the prototype (home-oura.jsx's ArcGauge): a shallow
 // 70° slice off the top of a big circle whose centre sits far below the
@@ -45,6 +48,18 @@ const TICKS = [0.16, 0.36, 0.58, 0.78].map((f) => {
   const [x, y] = pointAt(A0 + (A1 - A0) * f, R + 12);
   return { x, y };
 });
+// Noel: the four beads become bulbs on a wire that sags between them.
+const NOEL_BULB_COLORS = [noelColors.gold, noelColors.red, noelColors.pine, noelColors.gold];
+const NOEL_WIRE = (() => {
+  const ends = [pointAt(A0 + (A1 - A0) * 0.04, R + 14), ...TICKS.map((t) => [t.x, t.y] as [number, number]), pointAt(A0 + (A1 - A0) * 0.96, R + 14)];
+  let d = `M${ends[0][0]},${ends[0][1] - 5}`;
+  for (let i = 1; i < ends.length; i += 1) {
+    const [px, py] = ends[i - 1];
+    const [x, y] = ends[i];
+    d += ` Q${(px + x) / 2},${(py + y) / 2 + 3} ${x},${y - (i === ends.length - 1 ? 5 : 0)}`;
+  }
+  return d;
+})();
 const [LABEL0_X, LABEL0_Y] = pointAt(A0 - 4.5, R - 2);
 const [LABEL1_X, LABEL1_Y] = pointAt(A1 + 4.5, R - 2);
 
@@ -76,6 +91,11 @@ export interface ArcGaugeProps {
  */
 export function ArcGauge({ value, max, ready = true }: ArcGaugeProps) {
   const reduceMotion = useReduceMotion();
+  const noel = useSeason() === 'noel';
+  const twinkle = useTwinkle(noel);
+  const bulbA = useAnimatedProps(() => ({ opacity: twinkle.a.value }));
+  const bulbB = useAnimatedProps(() => ({ opacity: twinkle.b.value }));
+  const arcColor = noel ? noelColors.gold : homeGlassColors.text;
   const progress = useSharedValue(0);
   const target = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
 
@@ -102,11 +122,11 @@ export function ArcGauge({ value, max, ready = true }: ArcGaugeProps) {
     <Svg width="100%" height={BAND_HEIGHT} viewBox={`0 0 ${W} ${BAND_HEIGHT}`}>
       <Defs>
         <LinearGradient id="arcFade" x1="0" y1="0" x2="1" y2="0">
-          <Stop offset="0" stopColor={homeGlassColors.text} stopOpacity={0.08} />
-          <Stop offset="0.3" stopColor={homeGlassColors.text} stopOpacity={0.28} />
-          <Stop offset="0.56" stopColor={homeGlassColors.text} stopOpacity={0.58} />
-          <Stop offset="0.78" stopColor={homeGlassColors.text} stopOpacity={0.94} />
-          <Stop offset="1" stopColor={homeGlassColors.text} stopOpacity={1} />
+          <Stop offset="0" stopColor={arcColor} stopOpacity={0.08} />
+          <Stop offset="0.3" stopColor={arcColor} stopOpacity={0.28} />
+          <Stop offset="0.56" stopColor={arcColor} stopOpacity={0.58} />
+          <Stop offset="0.78" stopColor={arcColor} stopOpacity={0.94} />
+          <Stop offset="1" stopColor={arcColor} stopOpacity={1} />
         </LinearGradient>
       </Defs>
       <G translateY={LIFT}>
@@ -124,9 +144,22 @@ export function ArcGauge({ value, max, ready = true }: ArcGaugeProps) {
           strokeDasharray={dash}
           animatedProps={sweepProps}
         />
-        {TICKS.map((tick, index) => (
-          <Circle key={index} cx={tick.x} cy={tick.y} r={1.35} fill={homeGlassColors.text} opacity={0.64} />
-        ))}
+        {noel ? (
+          <>
+            <Path d={NOEL_WIRE} fill="none" stroke={noelColors.wire} strokeWidth={0.7} />
+            {TICKS.map((tick, index) => (
+              <React.Fragment key={index}>
+                {/* Halo as faint rings, not a filter (rule 12). */}
+                <AnimatedCircle cx={tick.x} cy={tick.y} r={5.2} fill={NOEL_BULB_COLORS[index]} fillOpacity={0.14} animatedProps={index % 2 ? bulbB : bulbA} />
+                <AnimatedCircle cx={tick.x} cy={tick.y} r={2.4} fill={NOEL_BULB_COLORS[index]} animatedProps={index % 2 ? bulbB : bulbA} />
+              </React.Fragment>
+            ))}
+          </>
+        ) : (
+          TICKS.map((tick, index) => (
+            <Circle key={index} cx={tick.x} cy={tick.y} r={1.35} fill={homeGlassColors.text} opacity={0.64} />
+          ))
+        )}
         {/* A scale needs both ends to mean something. While the programme's
             length is still unknown the gauge shows the track alone rather
             than a "0" against nothing. */}

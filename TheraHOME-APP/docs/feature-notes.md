@@ -12298,3 +12298,41 @@ chị khi đã biết cụ thể". Đổi luật (prompt trong `ai_prompts` + `c
 v55): chưa biết thì gọi "anh/chị"; biết rõ từ lời khách thì gọi đúng "anh" hoặc
 "chị"; không bao giờ hỏi. `fixAddress` giờ chạy cả khi chưa biết: thay "bạn"
 bằng "anh/chị" và xoá câu hỏi anh-hay-chị nếu Haiku vẫn viết ra.
+
+## 2026-12-11 — Giao diện Noel bật/tắt từ Admin, icon Noel đổi như MB Bank
+
+Chủ tài khoản muốn "khoác áo" Noel cho Home, Lộ trình, Cửa hàng trong khoảng
+một tuần rồi trở về như cũ, không xoá giao diện hiện tại, và đổi icon app theo
+mùa như MB Bank. Noel là **một lớp riêng**: tắt thì mọi màn vẽ y hệt trước.
+
+**Công tắc** — 3 dòng `app_config` (migration `202612111500_seasonal_theme_switch`):
+`seasonal_theme` (`noel` = bật, trống = tắt), `seasonal_theme_from`,
+`seasonal_theme_until` (YYYY-MM-DD, giờ Việt Nam, cả hai đầu tính trọn ngày;
+sai định dạng = coi như tắt). Sửa ở Admin → Nội dung ứng dụng → Cấu hình chung
+(nhãn tiếng Việt). `resolveSeason` + `useSeasonStatus` ở `src/lib/season.ts`;
+app_config có staleTime 5 phút, nên đổi xong app mở lại mới thấy ngay.
+`EXPO_PUBLIC_SEASON=noel` trong `.env.local` vẫn ép bật để xem trước.
+
+**Lớp vẽ** — `src/theme/noel.ts` (token), `src/components/seasonal/`
+(Snowfall, StringLights, SantaHat, SnowCap). Home: tuyết, đèn quanh vòng cung,
+chữ chào, mũ Noel trên mascot. Lộ trình: tuyết, dây đèn, sao ở ngày cuối.
+Cửa hàng: **chỉ đổi bầu trời** sang xanh băng — chủ tài khoản bỏ tuyết rơi và
+đám tuyết dưới chân sản phẩm ("ko cần thêm đám mây/tuyết rơi"). Community không đổi.
+
+**Icon** — `expo-alternate-app-icons` 11 (plugin trong `app.json`, ảnh ở
+`assets/seasonal/`), `useSeasonalIcon()` gọi từ Home. Guard theo tên module
+`ExpoAlternateAppIcons`. Chỉ đổi khi app_config **đã tải xong** (`isReady`):
+trước đó `get()` trả giá trị rỗng, app sẽ đổi về icon thường rồi lại sang Noel —
+hai lần hộp thoại iOS "Bạn đã thay đổi biểu tượng…" (hộp thoại này của hệ
+thống, không tắt được; chỉ hiện một lần mỗi lần đổi). Android đổi
+activity-alias khi app xuống nền.
+
+**Đến tay khách**: phần vẽ đi bằng OTA cho 1.0.6/1.0.7; **icon cần bản build
+native mới** (1.0.8). Bản cũ chưa có module thì `useSeasonalIcon` tự bỏ qua.
+
+**Đã kiểm tra** (simulator iPhone + iPhone thật, bản tắt OTA): bật/tắt từ Admin
+thật lưu vào Supabase và app đổi theo; ngày bắt đầu ở tương lai = tắt; ngày
+kết thúc đã qua = tắt; mở lại khi icon đã là Noel thì không hiện hộp thoại.
+Admin giờ báo lỗi thật khi RLS chặn lưu (trước kia "Đã lưu" giả).
+**Android chưa kiểm tra trên màn hình** (máy giả lập bị đăng xuất); manifest
+đã có `MainActivityNoel`/`MainActivityDefault`.

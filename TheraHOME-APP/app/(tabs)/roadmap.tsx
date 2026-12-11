@@ -3,7 +3,10 @@ import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View, us
 import MaskedView from '@react-native-masked-view/masked-view';
 import { router, useFocusEffect } from 'expo-router';
 import Reanimated, { FadeOut } from 'react-native-reanimated';
-import { homeGlassColors, useTheme } from '@/theme';
+import { homeGlassColors, noelColors, useTheme } from '@/theme';
+import { useSeason } from '@/lib/season';
+import { Snowfall } from '@/components/seasonal/Snowfall';
+import { StringLights } from '@/components/seasonal/StringLights';
 import { columnStyle, useTabletLayout } from '@/lib/tablet';
 import { useSession } from '@/hooks/useSession';
 import { useProfile } from '@/hooks/useProfile';
@@ -62,6 +65,8 @@ export default function RoadmapScreen() {
   const theme = useTheme();
   const { t, language } = useI18n();
   const insets = useSafeAreaInsets();
+  // Noel skin (src/lib/season.ts): off = this screen draws exactly as before.
+  const noel = useSeason() === 'noel';
   const { height: windowHeight } = useWindowDimensions();
   const tablet = useTabletLayout();
   // Nothing may show through the floating bar — the same rule, and the same
@@ -382,6 +387,8 @@ export default function RoadmapScreen() {
     <View style={[styles.root, { backgroundColor: homeGlassColors.roadmapSky[2] }]}> 
       <StatusBar style="light" />
       <VerticalGradient stops={ROADMAP_STOPS} />
+      {/* Noel: snow on the sky, kept off the status bar and the nav. */}
+      {noel ? <Snowfall count={28} style={{ top: insets.top, bottom: navBottomOffset(insets.bottom) + 60 }} /> : null}
       <SafeAreaView edges={['top']} style={styles.root}>
       <MaskedView
         style={styles.root}
@@ -415,6 +422,7 @@ export default function RoadmapScreen() {
             </View>
           ) : null}
         </Reanimated.View>
+        {noel ? <StringLights style={{ marginHorizontal: 6, marginBottom: 4 }} /> : null}
 
 
         {showSkeleton ? (
@@ -601,6 +609,12 @@ export default function RoadmapScreen() {
                           }
                         }}
                       />
+                      {/* Noel: a gold star on the programme's last day. */}
+                      {noel && index === days.length - 1 ? (
+                        <View pointerEvents="none" style={styles.noelStar}>
+                          <Icon name="star" size={16} color={noelColors.gold} strokeWidth={2.2} />
+                        </View>
+                      ) : null}
                     </Reanimated.View>
                   ) : null}
                   {/* A phase's survey belongs after its last day — "đánh
@@ -732,6 +746,11 @@ const styles = StyleSheet.create({
   titleShrink: {
     flexShrink: 1,
     minWidth: 0,
+  },
+  noelStar: {
+    position: 'absolute',
+    top: 6,
+    right: 10,
   },
   header: {
     flexDirection: 'row',

@@ -5,6 +5,9 @@ import type { MascotCue, MascotMood } from './MascotFace';
 import { useGlance } from './glanceStore';
 import { useSession } from '@/hooks/useSession';
 import { useIsStaff } from '@/hooks/useWebRoles';
+import { View } from 'react-native';
+import { useSeason } from '@/lib/season';
+import { SantaHat } from '@/components/seasonal/SantaHat';
 
 export interface HomeMascotProps {
   cue: MascotCue | null;
@@ -24,7 +27,8 @@ export interface HomeMascotProps {
 export const HomeMascot = React.memo(function HomeMascot({ cue, mood, isStaff: isStaffProp }: HomeMascotProps) {
   const lookAt = useGlance();
   const isStaff = useIsStaff(useSession().session?.user.id) || isStaffProp;
-  return (
+  const noel = useSeason() === 'noel';
+  const bubble = (
     <AssistantBubble
       placement="inline"
       appearance="glass"
@@ -35,5 +39,13 @@ export const HomeMascot = React.memo(function HomeMascot({ cue, mood, isStaff: i
       onOpenAIChat={() => router.push('/chat/ai')}
       onOpenSupportChat={() => router.push(isStaff ? '/chat/admin-conversations' : '/chat/human')}
     />
+  );
+  if (!noel) return bubble;
+  // Noel: a Santa hat tipped onto the bubble's top-right. It takes no taps.
+  return (
+    <View>
+      {bubble}
+      <SantaHat size={34} style={{ position: 'absolute', top: -17, right: -8, transform: [{ rotate: '14deg' }] }} />
+    </View>
   );
 });

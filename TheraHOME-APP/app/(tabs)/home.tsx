@@ -21,7 +21,7 @@ import Reanimated, {
   useSharedValue,
 } from 'react-native-reanimated';
 import { useQueryClient } from '@tanstack/react-query';
-import { homeGlassColors, useTheme } from '@/theme';
+import { homeGlassColors, noelColors, useTheme } from '@/theme';
 import { columnStyle, useTabletLayout } from '@/lib/tablet';
 import { useTabFocusFade } from '@/hooks/useTabFocusFade';
 import { usePopOnChange } from '@/hooks/usePopOnChange';
@@ -65,6 +65,10 @@ import { NeumorphicBox } from '@/components/home/NeumorphicBox';
 import { VerticalGradient } from '@/components/home/VerticalGradient';
 import { GLASS_CARD_GAP, glassRaised, heroFont, tabularNums } from '@/components/home/glass';
 import { useI18n } from '@/lib/i18n';
+import { useSeason } from '@/lib/season';
+import { useSeasonalIcon } from '@/lib/seasonalIcon';
+import { Snowfall } from '@/components/seasonal/Snowfall';
+import { WarmGlow } from '@/components/seasonal/WarmGlow';
 import { hapticSelect } from '@/lib/haptics';
 
 const WATER_GOAL_CUPS = 8;
@@ -242,6 +246,10 @@ function deviceWordmark(name: string): string {
 export default function HomeScreen() {
   const theme = useTheme();
   const { t } = useI18n();
+  // Noel skin (src/lib/season.ts): off = this screen draws exactly as before.
+  const noel = useSeason() === 'noel';
+  // Home-screen icon follows the same switch (no-op on builds without it).
+  useSeasonalIcon();
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const tablet = useTabletLayout();
@@ -735,12 +743,18 @@ export default function HomeScreen() {
           blurRadius={18}
           style={[styles.photo, photoGeometry, photoBlurStyle]}
         />
+        {/* Noel: warm light where the photo's backlight is, moving and
+            fading with the photo. */}
+        {noel ? <WarmGlow centerY={windowHeight * 0.34} /> : null}
       </Reanimated.View>
       <VerticalGradient stops={SCRIM_STOPS} />
       <Reanimated.View
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, { backgroundColor: homeGlassColors.scrim }, scrimStyle]}
       />
+      {/* Noel: snow on the ground layer, kept to the band between the header
+          and the nav (rules 1 and 2) and behind every row of content. */}
+      {noel ? <Snowfall style={{ top: headerHeight, bottom: bottomClearance }} /> : null}
 
       <Reanimated.View style={[styles.root, focusFadeStyle]}>
         {/* The design feathers both edges of the scroller with a vertical
@@ -836,6 +850,11 @@ export default function HomeScreen() {
             </View>
 
             <View style={[styles.heroCopy, { marginTop: heroCopyTop }]}>
+              {noel ? (
+                <Text style={[styles.noelGreeting, { color: noelColors.gold, ...heroFont('500') }]}>
+                  {t('noelGreeting')}
+                </Text>
+              ) : null}
               {program && !program.product.roadmapPublished ? (
                 // Owner of a device whose roadmap Admin hasn't published yet:
                 // no day counter, no Start — those would open an empty
@@ -1189,6 +1208,18 @@ const styles = StyleSheet.create({
     // 2026-10-24) and a little further down clears her.
     alignItems: 'center',
     paddingHorizontal: 30,
+  },
+  // Sits in the open space above the numeral without moving it: the hero's
+  // rhythm is keyed to the photograph (rule 34), so this takes no layout.
+  noelGreeting: {
+    position: 'absolute',
+    top: -30,
+    left: 0,
+    right: 0,
+    textAlign: 'center',
+    fontSize: 13,
+    letterSpacing: 2,
+    textTransform: 'uppercase',
   },
   dayLine: {
     flexDirection: 'row',

@@ -5,7 +5,8 @@ import { ScrollView, StyleSheet, Text, View, useWindowDimensions, type FlatList,
 import Reanimated, { runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { storeColors, useTheme } from '@/theme';
+import { noelColors, storeColors, useTheme } from '@/theme';
+import { useSeason } from '@/lib/season';
 import { useTabletLayout } from '@/lib/tablet';
 import { HomeGlassNav, NAV_BODY_HEIGHT, navBottomOffset } from '@/components/home/HomeGlassNav';
 import { HomeMascot } from '@/components/home/HomeMascot';
@@ -221,6 +222,9 @@ export default function StoreScreen() {
 
   const focusFadeStyle = useTabFocusFade();
   const insets = useSafeAreaInsets();
+  // Noel skin (src/lib/season.ts): only the sky changes here — the owner
+  // asked for no snow or drift on the Store (2026-12-11). Off = as before.
+  const noel = useSeason() === 'noel';
   const { width, height } = useWindowDimensions();
   // The pager and its photograph stay full-bleed — only the words below
   // them are held to the column, or a product name runs the width of an iPad.
@@ -333,7 +337,7 @@ export default function StoreScreen() {
   return (
     <View style={[styles.root, { backgroundColor: storeColors.panel }]}>
       <StatusBar style="dark" />
-      <VerticalGradient stops={STORE_STOPS} style={{ height: heroHeight + insets.top + 130 }} />
+      <VerticalGradient stops={noel ? NOEL_STORE_STOPS : STORE_STOPS} style={{ height: heroHeight + insets.top + 130 }} />
       <SafeAreaView edges={['top']} style={styles.root}>
         <Reanimated.View style={[styles.root, focusFadeStyle]}>
           <View style={styles.header}>
@@ -637,6 +641,12 @@ const STORE_STOPS = [
   { offset: storeColors.skyStops[0], color: storeColors.sky[0] },
   { offset: storeColors.skyStops[1], color: storeColors.sky[1] },
   { offset: storeColors.skyStops[2], color: storeColors.sky[2] },
+];
+
+const NOEL_STORE_STOPS = [
+  { offset: storeColors.skyStops[0], color: noelColors.storeSky[0] },
+  { offset: storeColors.skyStops[1], color: noelColors.storeSky[1] },
+  { offset: storeColors.skyStops[2], color: noelColors.storeSky[2] },
 ];
 
 const styles = StyleSheet.create({
