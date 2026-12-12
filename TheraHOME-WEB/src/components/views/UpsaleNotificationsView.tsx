@@ -58,6 +58,18 @@ const DESTINATION_LABEL: Record<UpsellCampaign["destination"], string> = {
   community: "Cộng đồng",
 };
 
+// The dispatcher also takes `unactivated:<MARKET>` (2026-12-11), which the
+// compose form does not offer: without this, those rows read "Lộ trình đã chọn".
+const MARKET_LABEL: Record<string, string> = { VN: "Việt Nam", US: "Quốc tế (US)", MY: "Malaysia" };
+function targetLabel(target: string, meta: Record<string, string>): string {
+  if (meta[target]) return meta[target];
+  if (target.startsWith("unactivated:")) {
+    const market = target.slice("unactivated:".length);
+    return `Người chưa kích hoạt · ${MARKET_LABEL[market] ?? market}`;
+  }
+  return "Lộ trình đã chọn";
+}
+
 export function UpsaleNotificationsView() {
   const [campaigns, setCampaigns] = useState<UpsellCampaign[] | null>(null);
   const [clock, setClock] = useState(() => Date.now());
@@ -268,7 +280,7 @@ export function UpsaleNotificationsView() {
                     <div style={{ color: "var(--text-primary)", fontWeight: 700 }}>{campaign.title}</div>
                     <div style={{ color: "var(--text-secondary)", fontSize: 12.5, marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{campaign.body}</div>
                   </td>
-                  <td style={{ padding: "12px 8px", color: "var(--text-secondary)" }}>{targetMeta[campaign.target] ?? "Lộ trình đã chọn"}</td>
+                  <td style={{ padding: "12px 8px", color: "var(--text-secondary)" }}>{targetLabel(campaign.target, targetMeta)}</td>
                   <td style={{ padding: "12px 8px", color: "var(--text-secondary)" }}>{DESTINATION_LABEL[campaign.destination]}</td>
                   <td style={{ padding: "12px 8px", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>{formatDate(campaign.scheduledFor)}</td>
                   <td style={{ padding: "12px 8px" }}>
