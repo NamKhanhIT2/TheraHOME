@@ -14,7 +14,7 @@
 // my_vouchers() any more; the card then says so instead of offering it.
 // Same dark material, scrim and motion as StoreCampaignPopup, so the two read
 // as one family. Colours from storeColors only.
-import React from 'react';
+import React, { useRef } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Reanimated from 'react-native-reanimated';
 import { storeColors } from '@/theme';
@@ -35,7 +35,7 @@ function lastDay(expiresAt: string): string {
 
 export function StoreVoucherSheet({
   visible,
-  voucher,
+  voucher: voucherProp,
   market,
   opensOrder,
   onUse,
@@ -51,6 +51,13 @@ export function StoreVoucherSheet({
   onClose: () => void;
 }) {
   const { t } = useI18n();
+  // The parent clears the voucher in the same render that hides the card, and
+  // the Modal fades out over the next frames: drawn from the prop, the card
+  // flashed "Voucher không còn dùng được" every time "Dùng ngay" or ✕ was
+  // pressed (seen 2026-12-12). While hidden it keeps what it last showed.
+  const lastShown = useRef(voucherProp);
+  if (visible) lastShown.current = voucherProp;
+  const voucher = visible ? voucherProp : lastShown.current;
   const window = useWindowDimensions();
   const cardWidth = Math.min(window.width - 40, 380);
   // The rest of the card is about 520pt; the message scrolls in what is left,
