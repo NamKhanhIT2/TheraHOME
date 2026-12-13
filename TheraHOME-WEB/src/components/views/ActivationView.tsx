@@ -275,7 +275,10 @@ export function ActivationView() {
   /** Group whose order type is being saved, so its picker locks meanwhile. */
   const [typeBusyKey, setTypeBusyKey] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
-  const [status, setStatus] = useState<StatusFilter>("all");
+  // Opens on "Đã kích hoạt": the question CSKH actually arrives with is who
+  // is already in, not the whole 1800-row contact catalogue (owner,
+  // 2026-12-13). "Tất cả" and "Chưa sử dụng" are one click away.
+  const [status, setStatus] = useState<StatusFilter>("claimed");
   const [deleteTarget, setDeleteTarget] = useState<ContactGroup | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
@@ -505,9 +508,12 @@ export function ActivationView() {
         </div>
       </div>
 
-      {/* Nothing in the queue can be activated — it has been granted nothing
-          yet — so under that tab the card would only be an empty distraction. */}
-      {queueTotal > 0 && status !== "claimed" ? (
+      {/* Shown under every tab. It used to be hidden under "Đã kích hoạt" —
+          nothing in the queue is activated yet, so it read as a distraction.
+          That stopped being true twice over: the tab is now the default, and
+          the queue is where Shopee/TikTok orders wait for a human. Hiding it
+          would hide the one thing on this page that needs doing. */}
+      {queueTotal > 0 ? (
         <SectionCard
           title="Đơn chờ duyệt"
           action={
