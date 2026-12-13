@@ -80,14 +80,19 @@ const DIALLING_CODES = ["84", "44", "60", "1"] as const;
 const QUEUE_FIRST_PAGE = 6;
 const QUEUE_MORE = 20;
 
-/** What the database stores: E.164, no separators. The leading trunk zero of a
- * domestic number is dropped — it is not part of the international form, and a
- * contact saved as "+840912…" would match no customer. Emails pass through. */
-function toStoredContact(diallingCode: string, typed: string): string {
-  const value = typed.trim();
-  if (value.includes("@")) return value;
-  const digits = value.replace(/[^0-9]/g, "").replace(/^0+/, "");
-  return digits ? `+${diallingCode}${digits}` : "";
+/** Pass the typed value through untouched; `activation_contact_candidates()`
+ * in the database decides whether it is an email, a phone or an order code,
+ * and every caller (this box, the app, both activation RPCs) now asks that one
+ * function instead of guessing.
+ *
+ * This used to strip every non-digit and prefix a dialling code, which is how
+ * a Shopee order code "251231EXAMPLE1" became the phone number "+84251231" —
+ * silently, and able to collide with a real customer's number. Measured on
+ * production 2026-12-13. The dialling-code picker went with it: one box takes
+ * all three kinds (owner, 2026-12-13), and 1776 of 1776 stored phone numbers
+ * were +84 anyway. */
+function toStoredContact(typed: string): string {
+  return typed.trim();
 }
 
 /** Phone numbers stay in the stored E.164 form, only spaced out to be read.
@@ -97,7 +102,10 @@ function toStoredContact(diallingCode: string, typed: string): string {
  * customer has to match, so what CSKH reads is what the database compares.
  * The raw value is still one hover away (title=) and search accepts whatever
  * shape someone types. */
-function formatContact(value: string, type: "email" | "phone"): string {
+function formatContact(value: string, type: "email" | "phone" | "order_code"): string {
+  // An order code is read back to the marketplace character for character, so
+  // it is never regrouped or spaced.
+  if (type === "order_code") return value.trim().toUpperCase();
   if (type === "email" || !value.startsWith("+")) return value;
   const digits = value.slice(1);
   const code = DIALLING_CODES.find((c) => digits.startsWith(c));
@@ -130,6 +138,10 @@ interface ContactGroup {
   claimedByName: string | null;
   pending: boolean;
   purchaseType: PurchaseType | null;
+  /** "shopee" | "tiktok" when this came from the marketplace feed. CSKH has to
+   * see WHICH marketplace: the order code is the only thing the customer can
+   * quote, and it is checked against that marketplace's own order list. */
+  marketplace: string | null;
 }
 
 /** The row's order-type picker. Unknown is shown as its own muted choice
@@ -192,6 +204,7 @@ function groupContacts(rows: ActivationContact[]): ContactGroup[] {
       claimedByName: null,
       pending: row.disabled,
       purchaseType: null,
+      marketplace: null,
     };
     groups.push(group);
     if (row.sourceOrderId) byOrder.set(row.sourceOrderId, group);
@@ -199,7 +212,8 @@ function groupContacts(rows: ActivationContact[]): ContactGroup[] {
   for (const group of groups) {
     // Phone first — it is the contact the customer actually ordered with and
     // the one they are most likely to type into the app.
-    group.rows.sort((a, b) => (a.contactType === b.contactType ? 0 : a.contactType === "phone" ? -1 : 1));
+    const thuTu = { phone: 0, email: 1, order_code: 2 } as const;
+    group.rows.sort((a, b) => thuTu[a.contactType] - thuTu[b.contactType]);
     group.label = group.rows.map((r) => formatContact(r.contactValue, r.contactType)).join(" / ");
     group.rawLabel = group.rows.map((r) => r.contactValue).join(" / ");
     group.digits = group.rows.map((r) => r.contactValue.replace(/[^0-9]/g, "")).join(" ");
@@ -211,6 +225,7 @@ function groupContacts(rows: ActivationContact[]): ContactGroup[] {
     group.claimedByUserId = claimed?.claimedByUserId ?? null;
     group.claimedByName = claimed?.claimedByName ?? null;
     group.purchaseType = group.rows.find((r) => r.purchaseType)?.purchaseType ?? null;
+    group.marketplace = group.rows.find((r) => r.marketplace)?.marketplace ?? null;
   }
   return groups;
 }
@@ -248,7 +263,6 @@ export function ActivationView() {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [addingFor, setAddingFor] = useState<string | null>(null);
   const [addErrors, setAddErrors] = useState<Record<string, string>>({});
-  const [codes, setCodes] = useState<Record<string, string>>({});
   /** The order type picked for the contact being typed, per product. */
   const [draftTypes, setDraftTypes] = useState<Record<string, PurchaseType | "">>({});
   /** Group whose order type is being saved, so its picker locks meanwhile. */
@@ -328,7 +342,7 @@ export function ActivationView() {
     try {
       setAddingFor(productId);
       setAddErrors((cur) => ({ ...cur, [productId]: "" }));
-      await addProductActivationContact(productId, toStoredContact(codes[productId] ?? "84", draft), purchaseType);
+      await addProductActivationContact(productId, toStoredContact(draft), purchaseType);
       setDrafts((cur) => ({ ...cur, [productId]: "" }));
       // Cleared too: the next customer must be asked afresh, not inherit the
       // last one's answer.
@@ -338,9 +352,13 @@ export function ActivationView() {
     } catch (error) {
       console.error("Unable to add activation contact", error);
       // A duplicate is not a failure to fix, it is a row to find: point at it.
-      const stored = toStoredContact(codes[productId] ?? "84", draft);
+      const stored = toStoredContact(draft);
+      // Compare case-insensitively: an order code is stored upper-cased, so
+      // "251231example1" would otherwise look like a different row than the
+      // duplicate the database just rejected.
+      const nhuNhau = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
       const existing = errorCode(error) === "23505"
-        ? allGroups.find((g) => g.productId === productId && g.rows.some((r) => r.contactValue === stored))
+        ? allGroups.find((g) => g.productId === productId && g.rows.some((r) => nhuNhau(r.contactValue, stored)))
         : undefined;
       if (existing) {
         setAddErrors((cur) => ({ ...cur, [productId]: duplicateMessage(existing) }));
@@ -558,18 +576,6 @@ export function ActivationView() {
             }
           >
             <div style={{ display: "flex", gap: 10, marginBottom: 6 }}>
-              {!(drafts[product.id] ?? "").includes("@") ? (
-                <select
-                  value={codes[product.id] ?? "84"}
-                  onChange={(e) => setCodes((cur) => ({ ...cur, [product.id]: e.target.value }))}
-                  aria-label="Mã quốc gia"
-                  style={{ ...inputStyle, width: 92, flex: "none" }}
-                >
-                  {DIALLING_CODES.map((code) => (
-                    <option key={code} value={code}>+{code}</option>
-                  ))}
-                </select>
-              ) : null}
               <input
                 value={drafts[product.id] ?? ""}
                 onChange={(e) => {
@@ -580,7 +586,7 @@ export function ActivationView() {
                 onKeyDown={(e) => {
                   if (e.key === "Enter") void addContact(product.id);
                 }}
-                placeholder="Số điện thoại hoặc email của khách"
+                placeholder="SĐT, email hoặc mã đơn sàn (Shopee/TikTok)"
                 style={{ ...inputStyle, flex: 1 }}
               />
               {/* Required: a hand-added customer bought outside Shopify, so
@@ -621,7 +627,17 @@ export function ActivationView() {
               rows.map((group, i) => (
                 <div key={group.key} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderTop: i > 0 ? "1px solid var(--divider)" : "none" }}>
                   <Icon
-                    name={group.sourceOrderId ? "shopping-bag" : group.rows[0].contactType === "email" ? "send" : "phone"}
+                    name={
+                      group.marketplace
+                        ? "box"            // don tu san: mot kien hang, khac "shopping-bag" cua Shopify
+                        : group.sourceOrderId
+                          ? "shopping-bag"
+                          : group.rows[0].contactType === "email"
+                            ? "send"
+                            : group.rows[0].contactType === "order_code"
+                              ? "qr-code"  // ma don go tay
+                              : "phone"
+                    }
                     size={15}
                     color="var(--text-muted)"
                   />
@@ -629,6 +645,14 @@ export function ActivationView() {
                     <div title={group.rawLabel} style={{ fontWeight: 600, fontSize: 13.5, color: "var(--text-primary)", wordBreak: "break-word" }}>{group.label}</div>
                     {group.note ? <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 1 }}>{group.note}</div> : null}
                   </div>
+                  {group.marketplace ? (
+                    <Badge
+                      color={group.marketplace === "shopee" ? "#C2410C" : "#111827"}
+                      bg={group.marketplace === "shopee" ? "rgba(194,65,12,0.12)" : "rgba(17,24,39,0.10)"}
+                    >
+                      {group.marketplace === "shopee" ? "Shopee" : group.marketplace === "tiktok" ? "TikTok" : group.marketplace}
+                    </Badge>
+                  ) : null}
                   <TypeSelect value={group.purchaseType} busy={typeBusyKey === group.key} onChange={(t) => changePurchaseType(group, t)} />
                   {group.claimedByUserId ? (
                     <Badge color="#1E9E5E" bg="rgba(30,158,94,0.12)">

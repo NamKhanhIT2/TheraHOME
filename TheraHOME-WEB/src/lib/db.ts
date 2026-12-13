@@ -955,7 +955,13 @@ export interface ActivationContact {
   id: string;
   productId: string;
   contactValue: string;
-  contactType: "email" | "phone";
+  /** "order_code" is a Shopee/TikTok order number. It exists because Shopee
+   * does not hand over the customer's real phone (POS returns "0***"), so a
+   * marketplace buyer has nothing else to prove the purchase with. */
+  contactType: "email" | "phone" | "order_code";
+  /** "shopee" | "tiktok" for an order the marketplace feed queued; null for
+   * everything else. Only used to label the row for CSKH. */
+  marketplace: string | null;
   /** Copied from the Shopify order, or picked by CSKH when added by hand.
    * Null = not known yet (hand-added before 2026-12-13, or an old order). */
   purchaseType: PurchaseType | null;
@@ -986,7 +992,7 @@ export async function fetchProductActivationContacts(): Promise<ActivationContac
   for (let from = 0; ; from += ACTIVATION_CONTACTS_PAGE) {
     const { data, error } = await supabase
       .from("product_activation_contacts")
-      .select("id, product_id, contact_value, contact_type, purchase_type, claimed_by_user_id, claimed_at, note, created_at, source_order_id, disabled, approved_at")
+      .select("id, product_id, contact_value, contact_type, marketplace, purchase_type, claimed_by_user_id, claimed_at, note, created_at, source_order_id, disabled, approved_at")
       .order("created_at", { ascending: false })
       .order("id", { ascending: true })
       .range(from, from + ACTIVATION_CONTACTS_PAGE - 1);
@@ -1007,7 +1013,8 @@ export async function fetchProductActivationContacts(): Promise<ActivationContac
     id: r.id,
     productId: r.product_id,
     contactValue: r.contact_value,
-    contactType: r.contact_type as "email" | "phone",
+    contactType: r.contact_type as "email" | "phone" | "order_code",
+    marketplace: (r as { marketplace?: string | null }).marketplace ?? null,
     purchaseType: (r.purchase_type as PurchaseType | null) ?? null,
     claimedByUserId: r.claimed_by_user_id,
     claimedByName: r.claimed_by_user_id ? nameById.get(r.claimed_by_user_id) || null : null,
@@ -1027,6 +1034,9 @@ export async function fetchProductActivationContacts(): Promise<ActivationContac
 export async function addProductActivationContact(productId: string, contact: string, purchaseType: PurchaseType): Promise<void> {
   const trimmed = contact.trim();
   const isEmail = trimmed.includes("@");
+  // Never send "order_code" from here. The trigger treats that value as the
+  // caller asserting it IS an order code and stops classifying — right for the
+  // marketplace feed, wrong for a box a human types a phone number into.
   const { error } = await supabase.from("product_activation_contacts").insert({
     product_id: productId,
     contact_value: trimmed,

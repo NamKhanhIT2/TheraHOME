@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTheme } from '@/theme';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/hooks/useSession';
-import { useMarket, type StoreMarket } from '@/hooks/useMarket';
+import { useMarket } from '@/hooks/useMarket';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { BackBar } from '@/components/ui/BackBar';
 import { Card } from '@/components/ui/Card';
@@ -35,36 +35,22 @@ const BENEFIT_KEYS = ['benefitFullRoadmap', 'benefitDailySync'] as const;
 //    that product's own CSKH activation list (activate_product_by_contact),
 //    so a second device registered under a different phone/email can be
 //    redeemed without touching the account's main contact.
-/**
- * Dialling codes for the markets this app serves. The market itself cannot
- * supply one — 'US' covers "UK · Anh / EU / Mỹ", which spans +44, +1 and the
- * EU codes — so the person entering the number picks it, and the market only
- * decides which entry starts selected.
- */
-/** The dialling code each of onboarding's three country options maps to. */
-const DIALLING_CODE_BY_MARKET: Record<StoreMarket, string> = {
-  US: '1',
-  VN: '84',
-  MALAY: '60',
-};
-
-/** Listed in the order the country question lists its options — the three
- * markets the app serves — then +44 for the EU half of the 'US/EU' option.
- * Names come from the dictionary so the list is written in the language the
- * rest of the screen is in, not a fixed mix of Vietnamese and English. */
-const DIALLING_CODES: { code: string; labelKey: 'countryNameUS' | 'countryNameVN' | 'countryNameMY' | 'countryNameUK' }[] = [
-  { code: '1', labelKey: 'countryNameUS' },
-  { code: '84', labelKey: 'countryNameVN' },
-  { code: '60', labelKey: 'countryNameMY' },
-  { code: '44', labelKey: 'countryNameUK' },
-];
-
-/** Compose what the database stores: E.164, no separators. A domestic number's
- * leading trunk zero is dropped — it is not part of the international form, and
- * sending "+84 0912…" would store a number that matches no order. */
-function toE164(diallingCode: string, typed: string): string {
-  const digits = typed.replace(/[^0-9]/g, '').replace(/^0+/, '');
-  return digits ? `+${diallingCode}${digits}` : '';
+/** Send what was typed, untouched. `activation_contact_candidates()` in the
+ * database decides whether it is an email, a phone or a Shopee/TikTok order
+ * code, and it is now the only place that decision is made.
+ *
+ * This used to strip every non-digit and glue a dialling code on the front,
+ * which turned the Shopee order code "251231EXAMPLE1" into the phone number
+ * "+84251231" before it ever left the phone. Shopee hides the buyer's real
+ * number (POS returns "0***"), so the order code is the ONLY thing a Shopee
+ * customer can activate with — mangling it blocked them entirely.
+ *
+ * The dialling-code picker went with it: one box now takes all three kinds
+ * (owner, 2026-12-13). Nothing is lost for customers abroad — the server reads
+ * a bare "0900000000" as +84 and keeps an explicit "+1 555…"/"+60 12…" exactly
+ * as typed (verified against normalize_phone_vn on production 2026-12-13). */
+function toSubmittedContact(typed: string): string {
+  return typed.trim();
 }
 
 export default function ActivationScreen() {
@@ -82,21 +68,7 @@ export default function ActivationScreen() {
   const profile = useProfile(userId);
   const trialDevice = useTrialDevice();
   const [ordering, setOrdering] = useState<StoreItemRow | null>(null);
-  // Preselect the code for the country answered on the onboarding country
-  // screen. useMarket() rather than profile.country directly: it also reads
-  // the market saved locally at country-confirm, so the code is already right
-  // while the profile write is still in flight, and falls back to the UI
-  // language for TheraHOME-issued accounts that never saw that screen —
-  // reading the profile row alone showed every one of them +84.
-  // Only a preselection: 'US/EU' spans several codes, so the user can change it.
-  const defaultCode = DIALLING_CODE_BY_MARKET[useMarket()];
-  const [diallingCode, setDiallingCode] = useState<string | null>(null);
-  const activeCode = diallingCode ?? defaultCode;
-  const [codePickerOpen, setCodePickerOpen] = useState(false);
-  const submittedContact = useMemo(
-    () => (isEmail ? contact.trim() : toE164(activeCode, contact)),
-    [isEmail, contact, activeCode],
-  );
+  const submittedContact = useMemo(() => toSubmittedContact(contact), [contact]);
 
   function handleClose() {
     if (submitting) return;
@@ -200,12 +172,6 @@ export default function ActivationScreen() {
             ]}
           >
             <Icon name={isEmail ? 'mail' : 'smartphone'} size={19} color={theme.colors.textMuted} />
-            {!isEmail ? (
-              <Pressable onPress={() => setCodePickerOpen(true)} style={styles.codeBtn} hitSlop={6}>
-                <Text style={[theme.type.body, { color: theme.colors.textPrimary }]}>+{activeCode}</Text>
-                <Icon name="chevron-down" size={14} color={theme.colors.textMuted} />
-              </Pressable>
-            ) : null}
             <TextInput
               value={contact}
               onChangeText={(v) => {
@@ -257,27 +223,6 @@ export default function ActivationScreen() {
           onOrderPlaced={(item) => logEvent('order_placed', { from: 'activate', item }, false)}
         />
 
-        <Modal visible={codePickerOpen} transparent animationType="fade" onRequestClose={() => setCodePickerOpen(false)}>
-          <Pressable style={[styles.codeOverlay, { backgroundColor: theme.colors.overlayScrim }]} onPress={() => setCodePickerOpen(false)}>
-            <Pressable onPress={() => undefined} style={[styles.codeSheet, { backgroundColor: theme.colors.bgCard, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.divider }]}>
-              {DIALLING_CODES.map((entry) => {
-                const selected = entry.code === activeCode;
-                return (
-                  <Pressable
-                    key={entry.code}
-                    onPress={() => { setDiallingCode(entry.code); setCodePickerOpen(false); }}
-                    style={[styles.codeRow, { borderBottomColor: theme.colors.divider }]}
-                  >
-                    <Text style={[theme.type.bodyStrong, { color: selected ? theme.colors.primary : theme.colors.textPrimary, width: 56 }]}>+{entry.code}</Text>
-                    <Text style={[theme.type.body, { color: selected ? theme.colors.primary : theme.colors.textSecondary, flex: 1 }]}>{t(entry.labelKey)}</Text>
-                    {selected ? <Icon name="check" size={17} color={theme.colors.primary} /> : null}
-                  </Pressable>
-                );
-              })}
-            </Pressable>
-          </Pressable>
-        </Modal>
-
         <View style={styles.footerNote}>
           <Icon name="lock" size={13} color={theme.colors.textMuted} />
           <Text style={[theme.type.captionSm, { color: theme.colors.textMuted }]}>
@@ -291,29 +236,6 @@ export default function ActivationScreen() {
 }
 
 const styles = StyleSheet.create({
-  codeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  codeOverlay: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 32,
-  },
-  codeSheet: {
-    width: '100%',
-    overflow: 'hidden',
-  },
-  codeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 15,
-    paddingHorizontal: 18,
-    borderBottomWidth: 1,
-  },
   flex: { flex: 1 },
   body: {
     flexGrow: 1,
