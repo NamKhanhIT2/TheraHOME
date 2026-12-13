@@ -1086,6 +1086,36 @@ export async function approveOrderActivationContacts(sourceOrderId: string): Pro
   );
 }
 
+/** Duyệt / Bỏ qua a queued row that has no `orders` row behind it. A Shopee or
+ * TikTok order arrives straight from the Pancake POS webhook, so it has no
+ * `source_order_id` at all, and the two helpers above — which key off exactly
+ * that column — silently did nothing to it. Both are id-based instead.
+ * `disabled = true` is still required, so neither can touch a contact that is
+ * already granting access. */
+export async function approveActivationContactsByIds(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await runUpdate(
+    supabase
+      .from("product_activation_contacts")
+      .update({ disabled: false })
+      .in("id", ids)
+      .eq("disabled", true)
+      .select("id"),
+  );
+}
+
+export async function dismissActivationContactsByIds(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await runDelete(
+    supabase
+      .from("product_activation_contacts")
+      .delete()
+      .in("id", ids)
+      .eq("disabled", true)
+      .select("id"),
+  );
+}
+
 /** Duyệt cả hàng chờ in one statement rather than one request per order —
  * the queue opens at 200+ orders, so a loop would be both slow and a partial
  * failure waiting to happen. */
@@ -1094,7 +1124,11 @@ export async function approveAllQueuedActivationContacts(): Promise<number> {
     .from("product_activation_contacts")
     .update({ disabled: false })
     .eq("disabled", true)
-    .not("source_order_id", "is", null)
+    // Was `.not("source_order_id", "is", null)` alone, which excluded every
+    // marketplace order — those have no source_order_id. The filter exists to
+    // spare a hand-added row that someone disabled on purpose, so it now
+    // admits the two things the queue is actually made of.
+    .or("source_order_id.not.is.null,marketplace.not.is.null")
     .select("id");
   if (error) throw error;
   return (data ?? []).length;

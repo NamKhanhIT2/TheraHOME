@@ -18,6 +18,8 @@
 // those buyers (Messenger, Shopee, Zalo) are the ones no order describes.
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
+  approveActivationContactsByIds,
+  dismissActivationContactsByIds,
   fetchActivationProducts,
   fetchProductActivationContacts,
   addProductActivationContact,
@@ -77,6 +79,11 @@ const DIALLING_CODES = ["84", "44", "60", "1"] as const;
  * that is still the only route for a customer who did not buy on Shopify. At
  * 20 rows the queue buried them under several screens of scrolling and the
  * manual box looked like it had been removed. */
+/** How a marketplace is written for CSKH. The column stores a lowercase slug
+ * from the POS webhook; everywhere it is shown to a person it goes through
+ * here, so the brand is spelled one way. */
+const TEN_SAN: Record<string, string> = { shopee: "Shopee", tiktok: "TikTok" };
+
 const QUEUE_FIRST_PAGE = 6;
 const QUEUE_MORE = 20;
 
@@ -391,10 +398,17 @@ export function ActivationView() {
   }
 
   async function approveOrder(group: ContactGroup) {
-    if (!group.sourceOrderId || busyOrderId) return;
+    // A marketplace order has NO source_order_id — it comes straight from the
+    // POS webhook, not from `orders`. The old guard returned here, so Duyệt
+    // did nothing at all, silently, for every Shopee and TikTok order.
+    if (busyOrderId) return;
     try {
-      setBusyOrderId(group.sourceOrderId);
-      await approveOrderActivationContacts(group.sourceOrderId);
+      setBusyOrderId(group.key);
+      if (group.sourceOrderId) {
+        await approveOrderActivationContacts(group.sourceOrderId);
+      } else {
+        await approveActivationContactsByIds(group.rows.map((r) => r.id));
+      }
       pushToast("Đã duyệt · khách kích hoạt được ngay");
       reload();
     } catch (error) {
@@ -406,10 +420,14 @@ export function ActivationView() {
   }
 
   async function dismissOrder(group: ContactGroup) {
-    if (!group.sourceOrderId || busyOrderId) return;
+    if (busyOrderId) return;
     try {
-      setBusyOrderId(group.sourceOrderId);
-      await dismissOrderActivationContacts(group.sourceOrderId);
+      setBusyOrderId(group.key);
+      if (group.sourceOrderId) {
+        await dismissOrderActivationContacts(group.sourceOrderId);
+      } else {
+        await dismissActivationContactsByIds(group.rows.map((r) => r.id));
+      }
       setDismissTarget(null);
       pushToast("Đã bỏ qua đơn này");
       reload();
@@ -426,7 +444,7 @@ export function ActivationView() {
       setApprovingAll(true);
       const count = await approveAllQueuedActivationContacts();
       setApproveAllOpen(false);
-      pushToast(`Đã duyệt ${count} liên hệ từ đơn Shopify`);
+      pushToast(`Đã duyệt ${count} liên hệ từ hàng chờ`);
       reload();
     } catch (error) {
       console.error("Unable to approve the activation queue", error);
@@ -491,7 +509,7 @@ export function ActivationView() {
           yet — so under that tab the card would only be an empty distraction. */}
       {queueTotal > 0 && status !== "claimed" ? (
         <SectionCard
-          title="Đơn Shopify chờ duyệt"
+          title="Đơn chờ duyệt"
           action={
             <span style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12, color: "var(--text-muted)" }}>
               <span style={{ fontWeight: 700, color: "#B9860B", background: "rgba(185,134,11,0.12)", borderRadius: 999, padding: "2px 8px" }}>
@@ -512,8 +530,8 @@ export function ActivationView() {
           }
         >
           <div style={{ fontSize: 12.5, color: "var(--text-secondary)", marginBottom: queueOpen ? 8 : 0 }}>
-            Đơn từ Shopify về đây tự động và <strong>chưa cấp quyền gì</strong>. Bấm Duyệt thì khách kích hoạt được bằng SĐT hoặc email của đơn; nếu khách đã có tài khoản, lộ trình mở khoá ngay.{" "}
-            <strong>Khách không mua qua Shopify</strong> thì thêm tay ở ô của từng sản phẩm bên dưới, như trước nay.
+            Đơn từ <strong>Shopify</strong>, <strong>Shopee</strong> và <strong>TikTok</strong> về đây tự động và <strong>chưa cấp quyền gì</strong>. Bấm Duyệt thì khách kích hoạt được: đơn Shopify bằng SĐT hoặc email, đơn sàn bằng <strong>mã đơn trên sàn</strong> — Shopee không cho shop xem số điện thoại thật của khách, nên mã đơn là cách duy nhất. Nếu khách đã có tài khoản, lộ trình mở khoá ngay.{" "}
+            <strong>Khách mua ngoài các kênh trên</strong> thì thêm tay ở ô của từng sản phẩm bên dưới, như trước nay.
           </div>
           {queueOpen ? (
           <>
@@ -524,17 +542,32 @@ export function ActivationView() {
           ) : (
             queue.slice(0, queueShown).map((group, i) => (
               <div key={group.key} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderTop: i > 0 ? "1px solid var(--divider)" : "none" }}>
-                <Icon name="shopping-bag" size={15} color="var(--text-muted)" />
+                {/* A marketplace parcel, visibly not the Shopify bag — these
+                    two arrive by different routes and are approved against
+                    different things, so they must not look alike. */}
+                <Icon
+                  name={group.marketplace ? "box" : "shopping-bag"}
+                  size={15}
+                  color={group.marketplace ? "#C2410C" : "var(--text-muted)"}
+                />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div title={group.rawLabel} style={{ fontWeight: 600, fontSize: 13.5, color: "var(--text-primary)", wordBreak: "break-word" }}>{group.label}</div>
                   <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 1 }}>
-                    {group.note ?? "Đơn Shopify"}
+                    {group.note ?? (group.marketplace ? `Đơn ${TEN_SAN[group.marketplace] ?? group.marketplace}` : "Đơn Shopify")}
                     {products.length > 1 ? ` · ${productNameById.get(group.productId) ?? group.productId}` : ""}
                   </div>
                 </div>
+                {group.marketplace ? (
+                  <Badge color="#C2410C" bg="rgba(194,65,12,0.12)">
+                    {TEN_SAN[group.marketplace] ?? group.marketplace}
+                  </Badge>
+                ) : null}
                 <TypeSelect value={group.purchaseType} busy={typeBusyKey === group.key} onChange={(t) => changePurchaseType(group, t)} />
+                {/* Keyed on group.key, not sourceOrderId: a marketplace order
+                    has none, and `null === null` made every one of them read
+                    "Đang xử lý..." forever while nothing was running. */}
                 <PrimaryBtn icon="check" onClick={() => approveOrder(group)} disabled={busyOrderId !== null}>
-                  {busyOrderId === group.sourceOrderId ? "Đang xử lý..." : "Duyệt"}
+                  {busyOrderId === group.key ? "Đang xử lý..." : "Duyệt"}
                 </PrimaryBtn>
                 <GhostBtn color="var(--error)" onClick={() => setDismissTarget(group)} disabled={busyOrderId !== null}>
                   Bỏ qua
@@ -689,7 +722,7 @@ export function ActivationView() {
         <ConfirmModal
           title="Duyệt toàn bộ hàng chờ"
           message={
-            `Duyệt tất cả ${queueTotal} đơn Shopify đang chờ? Mọi SĐT/email trong đó sẽ kích hoạt được ngay, ` +
+            `Duyệt tất cả ${queueTotal} đơn đang chờ? Mọi SĐT/email/mã đơn trong đó sẽ kích hoạt được ngay, ` +
             "và khách nào đã có tài khoản sẽ được mở lộ trình lập tức. Đơn huỷ hoặc đơn thử nghiệm (nếu có) cũng được duyệt theo — " +
             "nên bỏ qua chúng trước nếu bạn muốn lọc."
           }
