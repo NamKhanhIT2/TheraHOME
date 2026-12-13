@@ -941,11 +941,24 @@ export async function fetchActivationProducts(): Promise<ActivationProduct[]> {
   return (data ?? []).map((p) => ({ id: p.id, name: p.name, roadmapPublished: p.roadmap_published !== false }));
 }
 
+/** What the customer bought (202612131600). `single` = the machine alone, so
+ * no pillow yet; `combo` = machine + pillow. */
+export type PurchaseType = "single" | "combo" | "other";
+
+export const PURCHASE_TYPES: [PurchaseType, string][] = [
+  ["single", "Đơn lẻ"],
+  ["combo", "Combo"],
+  ["other", "Khác"],
+];
+
 export interface ActivationContact {
   id: string;
   productId: string;
   contactValue: string;
   contactType: "email" | "phone";
+  /** Copied from the Shopify order, or picked by CSKH when added by hand.
+   * Null = not known yet (hand-added before 2026-12-13, or an old order). */
+  purchaseType: PurchaseType | null;
   claimedByUserId: string | null;
   claimedByName: string | null;
   claimedAt: string | null;
@@ -959,17 +972,35 @@ export interface ActivationContact {
   approvedAt: string | null;
 }
 
+/** PostgREST hands back at most 1000 rows per request and says nothing when it
+ * stops there. A single unpaged select here showed only the newest 1000 of
+ * 2610 rows (2026-12-13): every contact added before 2026-11-03 was missing,
+ * 339 activated customers among them, so search could not find them and an
+ * order type could not be set on them. Pages are read until a short one. */
+const ACTIVATION_CONTACTS_PAGE = 1000;
+/** Ids per `profiles` lookup, so the `in (...)` filter stays a sane URL length. */
+const PROFILE_NAME_CHUNK = 150;
+
 export async function fetchProductActivationContacts(): Promise<ActivationContact[]> {
-  const { data, error } = await supabase
-    .from("product_activation_contacts")
-    .select("id, product_id, contact_value, contact_type, claimed_by_user_id, claimed_at, note, created_at, source_order_id, disabled, approved_at")
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  const rows = data ?? [];
+  const rows = [];
+  for (let from = 0; ; from += ACTIVATION_CONTACTS_PAGE) {
+    const { data, error } = await supabase
+      .from("product_activation_contacts")
+      .select("id, product_id, contact_value, contact_type, purchase_type, claimed_by_user_id, claimed_at, note, created_at, source_order_id, disabled, approved_at")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, from + ACTIVATION_CONTACTS_PAGE - 1);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if (!data || data.length < ACTIVATION_CONTACTS_PAGE) break;
+  }
   const userIds = [...new Set(rows.map((r) => r.claimed_by_user_id).filter(Boolean))] as string[];
   const nameById = new Map<string, string>();
-  if (userIds.length) {
-    const { data: profiles } = await supabase.from("profiles").select("id, full_name").in("id", userIds);
+  for (let i = 0; i < userIds.length; i += PROFILE_NAME_CHUNK) {
+    const { data: profiles } = await supabase
+      .from("profiles")
+      .select("id, full_name")
+      .in("id", userIds.slice(i, i + PROFILE_NAME_CHUNK));
     for (const p of profiles ?? []) nameById.set(p.id, p.full_name ?? "");
   }
   return rows.map((r) => ({
@@ -977,6 +1008,7 @@ export async function fetchProductActivationContacts(): Promise<ActivationContac
     productId: r.product_id,
     contactValue: r.contact_value,
     contactType: r.contact_type as "email" | "phone",
+    purchaseType: (r.purchase_type as PurchaseType | null) ?? null,
     claimedByUserId: r.claimed_by_user_id,
     claimedByName: r.claimed_by_user_id ? nameById.get(r.claimed_by_user_id) || null : null,
     claimedAt: r.claimed_at,
@@ -992,12 +1024,15 @@ export async function fetchProductActivationContacts(): Promise<ActivationContac
  * passed here just have to satisfy the NOT NULL columns. If the contact
  * already belongs to a signed-up account, a second DB trigger immediately
  * unlocks this product for that account. */
-export async function addProductActivationContact(productId: string, contact: string): Promise<void> {
+export async function addProductActivationContact(productId: string, contact: string, purchaseType: PurchaseType): Promise<void> {
   const trimmed = contact.trim();
   const isEmail = trimmed.includes("@");
   const { error } = await supabase.from("product_activation_contacts").insert({
     product_id: productId,
     contact_value: trimmed,
+    // Required for a hand-added contact: these are the Messenger/Shopee/Zalo
+    // buyers, the one group no Shopify order can describe (owner, 2026-12-13).
+    purchase_type: purchaseType,
     // Both are overwritten by the BEFORE trigger from contact_value; they are
     // here only because the columns are NOT NULL. (This used to compute a
     // legacy "0912…" normalized_value, which read as if the web stored the
@@ -1006,6 +1041,19 @@ export async function addProductActivationContact(productId: string, contact: st
     normalized_value: trimmed,
   });
   if (error) throw error;
+}
+
+/** Set or correct the order type of one customer — every row of the group
+ * (an order's phone and its email) at once, so the two never disagree. */
+export async function setActivationContactsPurchaseType(ids: string[], purchaseType: PurchaseType): Promise<void> {
+  if (ids.length === 0) return;
+  await runUpdate(
+    supabase
+      .from("product_activation_contacts")
+      .update({ purchase_type: purchaseType })
+      .in("id", ids)
+      .select("id"),
+  );
 }
 
 export async function deleteProductActivationContact(id: string): Promise<void> {

@@ -27,6 +27,12 @@ const SHOPIFY_WEBHOOK_SECRET = Deno.env.get("SHOPIFY_WEBHOOK_SECRET");
 // Shopify products worth mapping individually.
 const DEFAULT_PRODUCT_ID = "neck-plus";
 
+interface ShopifyLineItem {
+  title?: string | null;
+  name?: string | null;
+  sku?: string | null;
+}
+
 interface ShopifyOrder {
   id: number;
   order_number: number;
@@ -35,7 +41,10 @@ interface ShopifyOrder {
   email?: string | null;
   customer?: { phone?: string | null; email?: string | null } | null;
   shipping_address?: { phone?: string | null } | null;
+  line_items?: ShopifyLineItem[] | null;
 }
+
+type PurchaseType = "single" | "combo" | "other";
 
 // Bound to Shopify's "Order creation" webhook event (Settings ->
 // Notifications -> Webhooks in Shopify Admin), not "Order fulfillment" —
@@ -108,6 +117,10 @@ Deno.serve(async (req: Request) => {
       product_id: DEFAULT_PRODUCT_ID,
       activation_code: `TH-${order.order_number}`,
       order_date: orderDate,
+      // Copied onto the order's activation contacts by the queueing trigger
+      // (202612131600), so the console and a pillow offer can tell a combo
+      // buyer from someone who bought the machine alone.
+      purchase_type: purchaseTypeOf(order.line_items),
     },
     { onConflict: "shopify_order_id", ignoreDuplicates: true },
   );
@@ -141,6 +154,29 @@ function normalizePhone(raw: string | null | undefined): string | null {
   if (digits.startsWith("0")) return "+84" + digits.slice(1);
   if (digits.startsWith("84")) return "+" + digits;
   return "+84" + digits;
+}
+
+// The store has sold the combo two ways: as its own product ("Combo Phục Hồi
+// Toàn Diện", sku TH02) and — far more often — as the machine and the pillow
+// side by side in one cart. Both count as a combo. SKUs were only added around
+// September 2026 and the machine has been renamed once ("Bộ giải pháp Trị Liệu
+// Cổ" / "Máy trị liệu cổ TheraNECK+"), so titles are matched as well as SKUs.
+// Null when the payload has no line items at all: unknown, not "other".
+function purchaseTypeOf(items: ShopifyLineItem[] | null | undefined): PurchaseType | null {
+  if (!items || items.length === 0) return null;
+  let machine = false;
+  let pillow = false;
+  let combo = false;
+  for (const item of items) {
+    const sku = (item.sku ?? "").trim().toUpperCase();
+    const title = `${item.title ?? ""} ${item.name ?? ""}`.normalize("NFC").toLowerCase();
+    if (sku === "TH02" || title.includes("combo")) combo = true;
+    if (sku === "TH01" || title.includes("trị liệu cổ") || title.includes("theraneck")) machine = true;
+    if (sku === "TH03" || title.includes("gối") || title.includes("pillow")) pillow = true;
+  }
+  if (combo || (machine && pillow)) return "combo";
+  if (machine) return "single";
+  return "other";
 }
 
 function normalizeEmail(raw: string | null | undefined): string | null {

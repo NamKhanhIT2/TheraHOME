@@ -3055,3 +3055,11 @@ Phía dữ liệu và app: xem `TheraHOME-APP/docs/feature-notes.md`, mục
 - Bảng hiện số khách đã nhận, số đơn đã dùng và tổng tiền đã giảm.
 - Tab Đơn hàng thêm dòng "Voucher MÃ: −số tiền". `fetchAppOrders` chuyển sang
   `select("*")` để không hỏng khi cột mới chưa có.
+
+## 2026-12-13 — Kích hoạt: loại đơn (Đơn lẻ / Combo / Khác)
+
+- Thêm SĐT/email tay bắt buộc chọn loại đơn. Nút Thêm vẫn bấm được, nhưng nếu chưa chọn loại đơn thì hiện lời nhắc thay vì bị khoá mà không giải thích.
+- Mỗi dòng (cả hàng chờ duyệt lẫn danh sách đã duyệt) có ô chọn loại đơn. Đổi loại đơn sẽ cập nhật cả SĐT lẫn email của cùng một đơn, và sửa ngay trên danh sách đang hiển thị, không tải lại 2.600 dòng.
+- Ô tìm kiếm khớp cả loại đơn: gõ "đơn lẻ", "combo" hoặc "chưa rõ".
+- Cột `purchase_type`: xem `TheraHOME-APP/supabase/migrations/202612131600_order_purchase_type.sql`. Console đọc cột mới, nên **chỉ deploy WEB sau khi migration đã chạy**.
+- Sửa lỗi có từ trước: tab Kích hoạt chỉ đọc một lần `select`, mà PostgREST trả tối đa 1000 dòng và không báo gì. Bảng có 2.610 dòng, nên console chỉ hiện 701 trên 1.796 khách. Mọi liên hệ thêm trước 03/11 đều bị thiếu, trong đó có 339 khách đã kích hoạt: tìm không ra, và không chọn được loại đơn. Giờ `fetchProductActivationContacts` đọc từng trang 1000 dòng cho đến hết, và tra tên khách theo từng nhóm 150 id. Đã kiểm trên localhost: Tất cả 1.796, Đã kích hoạt 634, khớp với database.

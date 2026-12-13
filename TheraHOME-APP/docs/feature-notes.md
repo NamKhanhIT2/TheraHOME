@@ -12338,3 +12338,17 @@ Android (AVD therahome_cskh, bản release tắt OTA): bật thì Home có tuy�
 chữ chào, mũ Noel, Lộ trình có dây đèn, icon trong ngăn ứng dụng đổi sang Noel
 sau khi app xuống nền (launcher entry = `MainActivityNoel`); tắt thì giao diện và
 icon về `MainActivityDefault`. Android không có hộp thoại như iOS.
+
+## 2026-12-13 — Loại đơn: Đơn lẻ / Combo / Khác
+
+Theo yêu cầu chủ máy: mỗi khách mua phải lưu lại loại đơn, để biết ai mua máy lẻ (chưa có gối) mà mời mua gối.
+
+- Migration `202612131600_order_purchase_type.sql` thêm cột `purchase_type` (`single` / `combo` / `other`) vào `orders` và `product_activation_contacts`.
+- `shopify-order-webhook` tự tính loại đơn từ `line_items`. Combo từng được bán theo hai cách: sản phẩm "Combo Phục Hồi Toàn Diện" (TH02), và phổ biến hơn là máy + gối nằm chung một đơn. Cả hai đều tính là combo. Đơn cũ không có SKU, còn máy từng đổi tên, nên hàm khớp cả SKU lẫn tên sản phẩm.
+- Trigger xếp hàng chép loại đơn sang liên hệ kích hoạt. Khi loại đơn của một đơn được điền sau (bổ sung dữ liệu cũ), các liên hệ còn trống cũng được điền theo. Loại do CSKH chọn tay thì không bị ghi đè.
+- Console → Kích hoạt:
+  - thêm SĐT tay (khách mua qua Messenger, Shopee, Zalo) bắt buộc chọn loại đơn;
+  - mỗi dòng khách có ô chọn loại đơn để sửa hoặc điền;
+  - gõ "chưa rõ" vào ô tìm kiếm để lọc ra những khách chưa có loại đơn.
+- Dữ liệu cũ: 506 chủ máy kích hoạt bằng đơn Shopify đã được phân loại bằng cách đọc từng đơn trên Shopify (198 combo, 308 máy lẻ). Các đơn Shopify cũ chưa kích hoạt để trống, vì webhook không có quyền đọc Shopify Admin API để tự bổ sung. 114 chủ máy được thêm tay trước ngày này cũng để trống, CSKH điền dần (thêm 4 chủ máy không có dòng liên hệ nào, nên không điền được trên console).
+- Đã chạy trên production ngày 13/12: migration, webhook v39, bổ sung dữ liệu cho 506 đơn. Kiểm tra lại cho thấy 198 combo, 308 máy lẻ, 118 chưa rõ.

@@ -81,7 +81,15 @@ still waiting on their phase:
   and email into `product_activation_contacts` with `disabled = true` (listed
   in the WEB Kích hoạt tab, granting nothing until CSKH approves) — migration
   `202609151000_shopify_orders_feed_activation_queue.sql`. The trigger
-  swallows its own errors, so nothing it does can fail an order insert. **No client RLS policy at all
+  swallows its own errors, so nothing it does can fail an order insert.
+  Since 2026-12-13 (`202612131600_order_purchase_type.sql`) `orders.purchase_type`
+  says what was bought — `single` (machine alone, no pillow), `combo` (machine +
+  pillow, or the Combo product) or `other` — set by the webhook from
+  `line_items`, and copied onto the queued contacts
+  (`product_activation_contacts.purchase_type`). A later update of an order's
+  type fills in only contacts still null (`d_purchase_type_to_contacts`), so a
+  type CSKH picked by hand is never overwritten. Hand-added contacts get their
+  type from the console, where picking one is required. **No client RLS policy at all
   on this table by design** — reachable only through `SECURITY DEFINER`
   functions. The three that used to serve that role — `lookup_order(p_phone,
   p_email)`, `lookup_order_by_code(p_code)` and

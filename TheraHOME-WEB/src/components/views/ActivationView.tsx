@@ -11,7 +11,12 @@
 // someone presses Duyệt). An order's phone and email share a `sourceOrderId`,
 // which is what lets one customer show as one line, "+84…/ khach@gmail.com",
 // instead of two rows for the same person.
-import { useEffect, useMemo, useState } from "react";
+//
+// Every customer also carries what they bought — Đơn lẻ (machine alone, so no
+// pillow), Combo or Khác (202612131600). A Shopify order brings its own; a
+// contact typed in by hand must have one picked before it can be added, since
+// those buyers (Messenger, Shopee, Zalo) are the ones no order describes.
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   fetchActivationProducts,
   fetchProductActivationContacts,
@@ -20,8 +25,11 @@ import {
   approveOrderActivationContacts,
   approveAllQueuedActivationContacts,
   dismissOrderActivationContacts,
+  setActivationContactsPurchaseType,
+  PURCHASE_TYPES,
   type ActivationProduct,
   type ActivationContact,
+  type PurchaseType,
 } from "@/lib/db";
 import { SectionCard, PrimaryBtn, GhostBtn, Badge, PillTabs, inputStyle } from "@/components/ui/primitives";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
@@ -121,6 +129,45 @@ interface ContactGroup {
   claimedByUserId: string | null;
   claimedByName: string | null;
   pending: boolean;
+  purchaseType: PurchaseType | null;
+}
+
+/** The row's order-type picker. Unknown is shown as its own muted choice
+ * rather than a blank, so a gap reads as a gap and can be filled in place. */
+const typeSelectStyle: CSSProperties = {
+  ...inputStyle,
+  width: 150,
+  flex: "none",
+  padding: "6px 8px",
+  fontSize: 12.5,
+};
+
+function TypeSelect({
+  value,
+  busy,
+  onChange,
+}: {
+  value: PurchaseType | null;
+  busy: boolean;
+  onChange: (type: PurchaseType) => void;
+}) {
+  return (
+    <select
+      value={value ?? ""}
+      disabled={busy}
+      onChange={(e) => {
+        if (e.target.value) onChange(e.target.value as PurchaseType);
+      }}
+      aria-label="Loại đơn"
+      title="Khách mua gì: Đơn lẻ (chỉ máy, chưa có gối), Combo (máy + gối) hay Khác"
+      style={{ ...typeSelectStyle, color: value ? "var(--text-primary)" : "var(--text-muted)" }}
+    >
+      {value ? null : <option value="">Chưa rõ loại đơn</option>}
+      {PURCHASE_TYPES.map(([type, label]) => (
+        <option key={type} value={type}>{label}</option>
+      ))}
+    </select>
+  );
 }
 
 function groupContacts(rows: ActivationContact[]): ContactGroup[] {
@@ -144,6 +191,7 @@ function groupContacts(rows: ActivationContact[]): ContactGroup[] {
       claimedByUserId: null,
       claimedByName: null,
       pending: row.disabled,
+      purchaseType: null,
     };
     groups.push(group);
     if (row.sourceOrderId) byOrder.set(row.sourceOrderId, group);
@@ -162,6 +210,7 @@ function groupContacts(rows: ActivationContact[]): ContactGroup[] {
     const claimed = group.rows.find((r) => r.claimedByUserId);
     group.claimedByUserId = claimed?.claimedByUserId ?? null;
     group.claimedByName = claimed?.claimedByName ?? null;
+    group.purchaseType = group.rows.find((r) => r.purchaseType)?.purchaseType ?? null;
   }
   return groups;
 }
@@ -172,6 +221,9 @@ function matchesFilter(group: ContactGroup, needle: string): boolean {
   if (group.label.toLowerCase().includes(needle)) return true;
   if ((group.claimedByName ?? "").toLowerCase().includes(needle)) return true;
   if ((group.note ?? "").toLowerCase().includes(needle)) return true;
+  // "đơn lẻ", "combo", or "chưa rõ" to find the customers still to be asked.
+  const typeLabel = PURCHASE_TYPES.find(([t]) => t === group.purchaseType)?.[1] ?? "Chưa rõ loại đơn";
+  if (typeLabel.toLowerCase().includes(needle)) return true;
   // Typing a number in any shape should find it: "0902846888", "902 846 888"
   // and "+84902846888" all reduce to the same digits, minus the trunk zero
   // that the E.164 form never carries.
@@ -197,6 +249,10 @@ export function ActivationView() {
   const [addingFor, setAddingFor] = useState<string | null>(null);
   const [addErrors, setAddErrors] = useState<Record<string, string>>({});
   const [codes, setCodes] = useState<Record<string, string>>({});
+  /** The order type picked for the contact being typed, per product. */
+  const [draftTypes, setDraftTypes] = useState<Record<string, PurchaseType | "">>({});
+  /** Group whose order type is being saved, so its picker locks meanwhile. */
+  const [typeBusyKey, setTypeBusyKey] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [deleteTarget, setDeleteTarget] = useState<ContactGroup | null>(null);
@@ -264,11 +320,19 @@ export function ActivationView() {
     // Was `|| addingFor`: adding a contact to product B while product A's
     // add was in flight was silently dropped.
     if (!draft || addingFor === productId) return;
+    const purchaseType = draftTypes[productId];
+    if (!purchaseType) {
+      setAddErrors((cur) => ({ ...cur, [productId]: "Chọn loại đơn trước khi thêm: Đơn lẻ, Combo hoặc Khác." }));
+      return;
+    }
     try {
       setAddingFor(productId);
       setAddErrors((cur) => ({ ...cur, [productId]: "" }));
-      await addProductActivationContact(productId, toStoredContact(codes[productId] ?? "84", draft));
+      await addProductActivationContact(productId, toStoredContact(codes[productId] ?? "84", draft), purchaseType);
       setDrafts((cur) => ({ ...cur, [productId]: "" }));
+      // Cleared too: the next customer must be asked afresh, not inherit the
+      // last one's answer.
+      setDraftTypes((cur) => ({ ...cur, [productId]: "" }));
       pushToast("Đã thêm vào danh sách kích hoạt");
       reload();
     } catch (error) {
@@ -287,6 +351,24 @@ export function ActivationView() {
       }
     } finally {
       setAddingFor(null);
+    }
+  }
+
+  async function changePurchaseType(group: ContactGroup, purchaseType: PurchaseType) {
+    if (typeBusyKey || purchaseType === group.purchaseType) return;
+    const ids = new Set(group.rows.map((r) => r.id));
+    try {
+      setTypeBusyKey(group.key);
+      await setActivationContactsPurchaseType([...ids], purchaseType);
+      // Patched in place rather than reloaded: a reload re-fetches every
+      // contact (2,600+) just to change one label.
+      setContacts((cur) => (cur ?? []).map((r) => (ids.has(r.id) ? { ...r, purchaseType } : r)));
+      pushToast(`Đã lưu loại đơn: ${PURCHASE_TYPES.find(([t]) => t === purchaseType)?.[1] ?? purchaseType}`);
+    } catch (error) {
+      console.error("Unable to save purchase type", error);
+      pushToast("Không thể lưu loại đơn. Vui lòng thử lại.");
+    } finally {
+      setTypeBusyKey(null);
     }
   }
 
@@ -432,6 +514,7 @@ export function ActivationView() {
                     {products.length > 1 ? ` · ${productNameById.get(group.productId) ?? group.productId}` : ""}
                   </div>
                 </div>
+                <TypeSelect value={group.purchaseType} busy={typeBusyKey === group.key} onChange={(t) => changePurchaseType(group, t)} />
                 <PrimaryBtn icon="check" onClick={() => approveOrder(group)} disabled={busyOrderId !== null}>
                   {busyOrderId === group.sourceOrderId ? "Đang xử lý..." : "Duyệt"}
                 </PrimaryBtn>
@@ -500,6 +583,23 @@ export function ActivationView() {
                 placeholder="Số điện thoại hoặc email của khách"
                 style={{ ...inputStyle, flex: 1 }}
               />
+              {/* Required: a hand-added customer bought outside Shopify, so
+                  this is the only place their order type can come from. */}
+              <select
+                value={draftTypes[product.id] ?? ""}
+                onChange={(e) => {
+                  const value = e.target.value as PurchaseType | "";
+                  setDraftTypes((cur) => ({ ...cur, [product.id]: value }));
+                  setAddErrors((cur) => ({ ...cur, [product.id]: "" }));
+                }}
+                aria-label="Loại đơn"
+                style={{ ...inputStyle, width: 150, flex: "none", color: draftTypes[product.id] ? "var(--text-primary)" : "var(--text-muted)" }}
+              >
+                <option value="" disabled>Loại đơn…</option>
+                {PURCHASE_TYPES.map(([type, label]) => (
+                  <option key={type} value={type}>{label}</option>
+                ))}
+              </select>
               <PrimaryBtn icon="plus" onClick={() => addContact(product.id)} disabled={addingFor === product.id || !(drafts[product.id] ?? "").trim()}>
                 {addingFor === product.id ? "Đang thêm..." : "Thêm"}
               </PrimaryBtn>
@@ -529,6 +629,7 @@ export function ActivationView() {
                     <div title={group.rawLabel} style={{ fontWeight: 600, fontSize: 13.5, color: "var(--text-primary)", wordBreak: "break-word" }}>{group.label}</div>
                     {group.note ? <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 1 }}>{group.note}</div> : null}
                   </div>
+                  <TypeSelect value={group.purchaseType} busy={typeBusyKey === group.key} onChange={(t) => changePurchaseType(group, t)} />
                   {group.claimedByUserId ? (
                     <Badge color="#1E9E5E" bg="rgba(30,158,94,0.12)">
                       Đã kích hoạt{group.claimedByName ? ` · ${group.claimedByName}` : ""}
