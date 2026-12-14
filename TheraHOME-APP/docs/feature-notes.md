@@ -6,6 +6,59 @@
 > `docs/` (`backend.md`, `auth-and-activation.md`, `motion.md`,
 > `feature-notes.md`, `manual-setup.md`, `roadmap.md`).
 
+## Day completion has two rules on purpose, and days 8-14 keep the simple one (2026-12-14)
+
+Started from a customer message saying he had trained but the app still said
+he had not. Three separate faults came out of it; this note is the decision
+that closed the thread, because it is the one a future session is most likely
+to "fix" by mistake.
+
+**The roadmap credits a day two different ways, and that is deliberate.**
+
+| Days | Player | Counts as done when |
+|---|---|---|
+| 1-7 | Mux (`mux_playback_id_vn` set) | **5 minutes watched**, measured server-side |
+| 8-14 | YouTube webview | **play is pressed** (`onChangeState === 'playing'` → `recordWatch()`) |
+
+Owner confirmed on 2026-12-14: **days 8-14 stay on the webview with
+press-play crediting.** Do not move them to Mux, and do not "unify" the two
+rules, without him asking. The switch is per-day and data-driven — a day
+takes the Mux path only while its `mux_playback_id_vn` is set, and
+`onError` falls back to the YouTube embed — so this costs no build either
+way, which is exactly why it is tempting to change and why it should not be.
+
+Cost is **not** the reason days 8-14 are on YouTube. Measured the same day:
+delivery is ~15,900 min/month against a **100,000 min/month free
+allowance** (~16%), and storage is 199 min ≈ 0.60 USD/month, under the
+20 USD monthly credit. All 28 lessons on Mux would be ~2.35 USD/month of
+storage. The ~150 GB/month figure that once justified YouTube was Supabase
+egress, which has no free allowance — different economics. Keep the webview
+because the owner chose it, not because Mux is expensive.
+
+Consequences worth knowing before touching any of this:
+
+- **Days 8-14 have no watch tracking at all.** `day_video_watch` rows only
+  exist for Mux days, so `reconcile_watched_days()` cannot repair a missed
+  credit there — there is nothing to reconcile from. A completion bug on
+  those days is invisible and unfixable after the fact. That is the price of
+  the simple rule, and it is accepted.
+- **Reading "sessions watched" across days 1-7 and 8-14 compares two
+  different bars.** The drop-off curve ticks *up* from day 7 (18.4%) to
+  day 8 (21.8%) for this reason alone, not because anyone trains more on
+  day 8. Any adherence report that mixes the ranges is misleading.
+- `products.total_days` is **14** while `program_days` holds **28** days
+  with Vietnamese videos for all of them. Days 15-28 are provisioned (9,100
+  `user_program_days` rows) but have **never** been completed by anyone,
+  because the calendar never unlocks them. Not a bug to fix silently — ask
+  the owner whether the cap or the content is wrong.
+
+See also the two fixes from the same investigation:
+`202612141000_credit_days_watched_before_their_calendar_day.sql` (a lesson
+watched ahead of its calendar day is credited once the day arrives, swept
+hourly) and
+`202612141200_weekly_report_stops_reading_the_dead_current_day_column.sql`
+(the weekly report had been telling 647 of 651 customers they were on day 1).
+
 ## Community expansion (reports, richer notifications, progress-share, challenges)
 
 Four migrations (`community_moderation_and_notifications`,
