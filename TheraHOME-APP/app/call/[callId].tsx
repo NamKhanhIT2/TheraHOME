@@ -19,8 +19,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { SafeAreaView, initialWindowMetrics } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme';
+import { useModalSafeArea } from '@/lib/modalSafeArea';
 import { useSession } from '@/hooks/useSession';
 import { useIsStaff } from '@/hooks/useWebRoles';
 import { AvatarImg } from '@/components/AvatarImg';
@@ -29,7 +29,7 @@ import { SpecialistAvatar } from '@/components/call/SpecialistAvatar';
 import { useVisitCall } from '@/hooks/useVisitCall';
 import { hapticConfirm } from '@/lib/haptics';
 import { CallVideo, useCallVideoTracks } from '@/components/call/CallVideo';
-import { CallPip } from '@/components/call/CallPip';
+import { CallPip, PIP_WIDTH } from '@/components/call/CallPip';
 import { setCallScreenAwake } from '@/lib/callScreen';
 import { useI18n } from '@/lib/i18n';
 import {
@@ -62,6 +62,9 @@ export default function CallScreen() {
   const { callId } = useLocalSearchParams<{ callId: string }>();
   const userId = useSession().session?.user.id;
   const isStaff = useIsStaff(userId);
+  // This route is a fullScreenModal, where the safe-area context reports a
+  // top inset of 0 — see src/lib/modalSafeArea.ts.
+  const safe = useModalSafeArea();
 
   const callQuery = useCall(callId);
   const call = callQuery.data ?? null;
@@ -295,17 +298,17 @@ export default function CallScreen() {
     // TWO LAYERS, and the split matters.
     //
     // The picture is a child of the OUTER view, which has no padding, so it
-    // reaches every edge of the screen. It used to be a child of the padded
-    // SafeAreaView, and an absolutely positioned child is laid out inside
-    // its parent's padding — so the video sat in a box inset by 24pt each
-    // side and 32pt top and bottom. Against a black background nobody could
-    // see the inset; it just looked like a video that did not quite fill
-    // the phone.
+    // reaches every edge of the screen.
     //
-    // Everything a finger or an eye needs — the buttons, the name, the
-    // minimise control — lives in the inner SafeAreaView, where the padding
-    // and the notch are respected. `box-none` on it lets a tap that lands
-    // on none of those fall through to the picture underneath, which is
+    // The flowing content — the identity card and the control row — lives
+    // in the inner padded view, where the notch and the home indicator are
+    // respected. The ABSOLUTELY positioned chrome (minimise, the name over
+    // the video, the network warning) does not: Yoga places a child with
+    // explicit insets against its parent's border, ignoring padding
+    // (AbsoluteLayout.cpp, positionAbsoluteChild), so inside the padded view
+    // `top: 0` was the screen corner. That chrome is a sibling of the padded
+    // view and adds the inset itself. `box-none` on both lets a tap that
+    // lands on no control fall through to the picture underneath, which is
     // what hides the controls.
     <View style={[styles.root, { backgroundColor: videoStage ? '#000' : theme.colors.bgApp }]}>
       {videoStage ? (
@@ -345,26 +348,24 @@ export default function CallScreen() {
 
       {/* This route is a fullScreenModal, where the safe-area context
           reports insets.top === 0 — the same trap `community/create` hit on
-          2026-10-26. `SafeAreaView` alone leaves the caller's name under the
-          notch, so the top padding is taken from the window metrics read at
-          launch, which know how tall this phone's status bar is (QA pass,
-          2026-10-30). */}
-      <SafeAreaView
+          2026-10-26. The padding comes from `useModalSafeArea()`, which
+          falls back to the window metrics read at launch (QA pass,
+          2026-10-30). A plain View rather than a SafeAreaView, so the inset
+          is applied exactly once on every platform. */}
+      <View
         pointerEvents="box-none"
         style={[
           styles.content,
-          { paddingTop: Math.max(32, (initialWindowMetrics?.insets.top ?? 0) + 12) },
+          {
+            paddingTop: Math.max(32, safe.top + 12),
+            paddingBottom: Math.max(32, safe.bottom + 12),
+            paddingLeft: 24 + safe.left,
+            paddingRight: 24 + safe.right,
+          },
           { justifyContent: videoStage ? 'flex-end' : 'space-between' },
         ]}
       >
-      {videoStage ? (
-        showControls ? (
-          <View pointerEvents="none" style={styles.videoTopBar}>
-            <Text style={[theme.type.bodyStrong, styles.videoText]}>{peerName}</Text>
-            <Text style={[theme.type.captionSm, styles.videoText]}>{statusLine}</Text>
-          </View>
-        ) : null
-      ) : (
+      {videoStage ? null : (
         <View style={styles.identity}>
           {peerIsSupport ? (
             <SpecialistAvatar size={104} />
@@ -379,44 +380,6 @@ export default function CallScreen() {
           {hint ? <Text style={[theme.type.captionSm, styles.hint, { color: theme.colors.textMuted }]}>{hint}</Text> : null}
         </View>
       )}
-
-      {/* The shell keeps ringing/connecting even after this view is closed.
-          NOT subject to the auto-hide above, unlike every other control, and
-          the asymmetry is the point: on iOS this button is the only way off
-          this screen. The route is a fullScreenModal with
-          `gestureEnabled: false`, so there is no swipe back, and iOS has no
-          hardware Back — so hiding it after four seconds of video left an
-          iPhone with no exit at all until the user happened to tap the
-          picture. Android never showed the bug because its Back button goes
-          through the same `minimise()` whether the chrome is up or not.
-          Reported 2026-10-15: "android nếu thoát ra vẫn thấy thanh nổi còn
-          iphone thì không". One 40pt chevron in a corner is a smaller price
-          than a call screen that cannot be left. */}
-      {canMinimiseRef.current ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Thu nhỏ cuộc gọi"
-          onPress={minimise}
-          hitSlop={12}
-          style={[styles.minimise, {
-            backgroundColor: videoStage ? 'rgba(255,255,255,0.22)' : theme.colors.bgCard,
-          }]}
-        >
-          <Icon name="chevron-down" size={24} color={videoStage ? '#fff' : theme.colors.textPrimary} />
-        </Pressable>
-      ) : null}
-
-      {/* A weak line is otherwise indistinguishable from a broken app: the
-          voice breaks up, the picture freezes, and nothing admits anything
-          is wrong. LiveKit's own measure of both ends, worse one wins. */}
-      {weakNetwork ? (
-        <View style={[styles.quality, { backgroundColor: quality === 'lost' ? theme.colors.error : theme.colors.warning }]}>
-          <Icon name="wifi-off" size={14} color="#fff" />
-          <Text style={[theme.type.captionSm, styles.qualityText]}>
-            {quality === 'lost' ? t('callNetworkLost') : t('callNetworkWeak')}
-          </Text>
-        </View>
-      ) : null}
 
       {showControls ? (
       <View pointerEvents="box-none" style={[styles.controls, videoStage ? styles.controlsOverVideo : null]}>
@@ -472,7 +435,78 @@ export default function CallScreen() {
         )}
       </View>
       ) : null}
-      </SafeAreaView>
+      </View>
+
+      {/* THE TOP CHROME, in screen coordinates, outside the padded layer.
+          It used to sit inside that layer with `top: 0, left: 0`, on the
+          assumption that the padding would push it down. It does not: an
+          absolutely positioned child with explicit insets is placed against
+          its parent's padding box, so the chevron was drawn in the very
+          corner of the screen, under the clock and cut off by the rounded
+          corner, and the name over the video ran into the notch or the
+          Dynamic Island (owner, 2026-12-14, iPhone 11 Pro Max and iPhone 15
+          Pro: "nút back phía trên bị che khuyết"). Here the parent has no
+          padding, so `top` means the same thing on every phone. */}
+      <View
+        pointerEvents="box-none"
+        style={[styles.topChrome, { top: safe.top + 8, left: 16 + safe.left, right: 16 + safe.right }]}
+      >
+        {/* The shell keeps ringing/connecting even after this view is closed.
+            NOT subject to the auto-hide above, unlike every other control,
+            and the asymmetry is the point: on iOS this button is the only way
+            off this screen. The route is a fullScreenModal with
+            `gestureEnabled: false`, so there is no swipe back, and iOS has no
+            hardware Back — so hiding it after four seconds of video left an
+            iPhone with no exit at all until the user happened to tap the
+            picture. Android never showed the bug because its Back button goes
+            through the same `minimise()` whether the chrome is up or not.
+            Reported 2026-10-15: "android nếu thoát ra vẫn thấy thanh nổi còn
+            iphone thì không". One 40pt chevron in a corner is a smaller price
+            than a call screen that cannot be left. */}
+        {canMinimiseRef.current ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Thu nhỏ cuộc gọi"
+            onPress={minimise}
+            hitSlop={12}
+            style={[styles.minimise, {
+              backgroundColor: videoStage ? 'rgba(255,255,255,0.22)' : theme.colors.bgCard,
+            }]}
+          >
+            <Icon name="chevron-down" size={24} color={videoStage ? '#fff' : theme.colors.textPrimary} />
+          </Pressable>
+        ) : null}
+        {videoStage && showControls ? (
+          // Stops short of the self-view, which starts in the top-right
+          // corner at the same height.
+          <View pointerEvents="none" style={[styles.videoTitle, { marginRight: pipTrack ? PIP_WIDTH + 8 : 0 }]}>
+            <Text numberOfLines={1} style={[theme.type.bodyStrong, styles.videoText]}>{peerName}</Text>
+            <Text numberOfLines={1} style={[theme.type.captionSm, styles.videoText]}>{statusLine}</Text>
+          </View>
+        ) : null}
+      </View>
+
+      {/* A weak line is otherwise indistinguishable from a broken app: the
+          voice breaks up, the picture freezes, and nothing admits anything
+          is wrong. LiveKit's own measure of both ends, worse one wins. Below
+          the top chrome, in the same screen coordinates. */}
+      {weakNetwork ? (
+        <View
+          pointerEvents="none"
+          style={[styles.quality, {
+            top: safe.top + 60,
+            left: 24 + safe.left,
+            // Clear of the self-view in the top-right corner.
+            right: 24 + safe.right + (videoStage && pipTrack ? PIP_WIDTH + 8 : 0),
+            backgroundColor: quality === 'lost' ? theme.colors.error : theme.colors.warning,
+          }]}
+        >
+          <Icon name="wifi-off" size={14} color="#fff" />
+          <Text style={[theme.type.captionSm, styles.qualityText]}>
+            {quality === 'lost' ? t('callNetworkLost') : t('callNetworkWeak')}
+          </Text>
+        </View>
+      ) : null}
 
       {/* Last, so it floats over everything — and outside the padded layer,
           because it moves in screen coordinates. Its own bounds keep it
@@ -547,12 +581,14 @@ const styles = StyleSheet.create({
   roundWrap: { alignItems: 'center', gap: 8 },
   round: { width: 68, height: 68, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   toggle: { width: 58, height: 58, borderRadius: 999, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
+  // Placed in screen coordinates by the component (top inset + 8).
+  topChrome: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 12 },
   minimise: {
-    position: 'absolute', top: 0, left: 0,
     width: 40, height: 40, borderRadius: 999, alignItems: 'center', justifyContent: 'center',
   },
+  videoTitle: { flex: 1, minWidth: 0, gap: 2 },
   quality: {
-    position: 'absolute', top: 52, left: 0, right: 0,
+    position: 'absolute',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999,
   },
@@ -560,7 +596,6 @@ const styles = StyleSheet.create({
   // Their side of the call when they have no camera: the big frame still
   // belongs to them.
   peerStage: { alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: '#111' },
-  videoTopBar: { position: 'absolute', top: Math.max(4, (initialWindowMetrics?.insets.top ?? 0) - 16), left: 52, right: 120, gap: 2 },
   videoText: { color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6 },
   videoTextDim: { color: 'rgba(255,255,255,0.65)' },
 });

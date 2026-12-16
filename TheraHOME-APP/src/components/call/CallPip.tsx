@@ -13,7 +13,7 @@
 // so it can never be left half off the screen or on top of the controls.
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useModalSafeArea } from '@/lib/modalSafeArea';
 
 export const PIP_WIDTH = 108;
 export const PIP_HEIGHT = 160;
@@ -32,7 +32,9 @@ export function CallPip({ onPress, children }: {
   children: React.ReactNode;
 }) {
   const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  // The call screen is a fullScreenModal, where useSafeAreaInsets() reports
+  // a top of 0 and the window started under the clock (2026-12-14).
+  const insets = useModalSafeArea();
 
   const corners = useMemo(() => {
     const top = insets.top + TOP_GAP;
