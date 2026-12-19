@@ -286,9 +286,13 @@ export default function DayDetailScreen() {
   // it here. Refresh what shows the day's status, then celebrate as before.
   function lessonDone(newly: boolean) {
     if (!program) return;
-    queryClient.invalidateQueries({ queryKey: ['user_program_days', program.userProgramId] });
-    queryClient.invalidateQueries({ queryKey: ['catalog_program_days'] });
-    queryClient.invalidateQueries({ queryKey: ['user_programs'] });
+    // The server also answers "done" for a day finished earlier; re-watching
+    // one changes nothing the roadmap shows.
+    if (newly || d?.status !== 'done') {
+      queryClient.invalidateQueries({ queryKey: ['user_program_days', program.userProgramId] });
+      queryClient.invalidateQueries({ queryKey: ['catalog_program_days'] });
+      queryClient.invalidateQueries({ queryKey: ['user_programs'] });
+    }
     celebrateIfMilestone(newly);
   }
 
