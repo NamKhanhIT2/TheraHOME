@@ -12442,5 +12442,5 @@ Chủ app test cuộc gọi video trên iPhone 11 Pro Max (test14) và iPhone 15
 - **Không được đặt `staleTime` cho query đi cùng `useRealtimeSync`** (chat, cuộc gọi, thông báo). Hook đó dựa vào mặc định 0.
 - **iOS `inactive` không còn tính là rời app** (`app/_layout.tsx`): thanh thông báo, Control Center, bảng hỏi quyền đều bắn `inactive`. `useRealtimeSync` đổi theo: chỉ bỏ qua lần đọc bù khi app thật sự từ `background` quay lại.
 - **Trang chủ** gọi `useCommunityPosts(undefined, { live: false })`: nó chỉ lấy bài chính thức, trước đây nghe mọi lượt thả tim của cả cộng đồng.
-- **Video bài tập (Mux)** báo tiến độ mỗi 3 phút thay vì 1 phút, và chỉ báo khi tạm dừng quá 5 giây (mạng khựng và tua cũng bắn "tạm dừng"). Rời màn hình, rời app, hết bài và mốc 5 phút vẫn báo ngay.
+- **Video bài tập (Mux)** báo tiến độ mỗi 3 phút thay vì 1 phút, và chỉ báo khi tạm dừng quá 5 giây (mạng khựng và tua cũng bắn "tạm dừng"). Rời màn hình, rời app, hết bài và mốc 5 phút vẫn báo ngay. iOS bắn `inactive` rồi `background` cho một lần rời app; chỉ lần đầu được gửi. Xem lại bài đã hoàn thành không còn làm tải lại lộ trình.
 - **Test:** `npm run test:freshness`.
