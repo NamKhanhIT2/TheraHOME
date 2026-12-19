@@ -2,6 +2,7 @@
 // `water`/`setWater`. See CLAUDE.md.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { ownDataStaleTime } from '@/lib/queryFreshness';
 import { localDateString } from '@/lib/localDate';
 
 // Local calendar day — see localDate.ts for why not toISOString().
@@ -24,6 +25,7 @@ export function useWaterLog(userId: string | undefined) {
       return data?.cups_logged ?? 0;
     },
     enabled: !!userId,
+    staleTime: ownDataStaleTime,
   });
 }
 

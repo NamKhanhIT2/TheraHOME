@@ -77,6 +77,8 @@ export function useRealtimeSync({
     // Set when the app returning to the foreground is what triggered the
     // rejoin now in flight. See the AppState listener at the bottom.
     let foregroundRejoin = false;
+    // Whether the app really went to the background since it was last active.
+    let wasBackgrounded = false;
 
     function teardown() {
       if (retryTimer) {
@@ -164,7 +166,13 @@ export function useRealtimeSync({
     connect();
 
     const appStateSub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') wasBackgrounded = true;
       if (state !== 'active' || cancelled) return;
+      // `app/_layout.tsx` does not count iOS's 'inactive' as leaving, so
+      // coming back from a notification shade refetches nothing. Only a real
+      // return from the background has a focus refetch to rely on.
+      const refetchedByFocus = wasBackgrounded;
+      wasBackgrounded = false;
       // Coming back from the background. If the socket survived, the channel
       // is still joined and TanStack's own focus refetch has it covered; if it
       // did not, nothing else will ever rebuild it.
@@ -173,7 +181,7 @@ export function useRealtimeSync({
         // that unfroze with the app is already mid-join: whichever attempt
         // actually reaches SUBSCRIBED is the one this foreground's focus
         // refetch covers, so that is the one that must not sync.
-        foregroundRejoin = true;
+        foregroundRejoin = refetchedByFocus;
         attempt = 0;
         connect();
       }

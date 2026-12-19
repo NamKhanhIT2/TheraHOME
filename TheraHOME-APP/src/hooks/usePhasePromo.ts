@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useAppStore } from '@/store/useAppStore';
 import { useMarket, type StoreMarket } from '@/hooks/useMarket';
+import { ownDataStaleTime } from '@/lib/queryFreshness';
 
 // Payment gating is PER PLATFORM: apple_product_id gates iOS,
 // google_product_id gates Android. A phase with only one of them set is
@@ -73,6 +74,7 @@ export function usePhaseLockRequirements() {
         throw e;
       }
     },
+    staleTime: ownDataStaleTime,
   });
 }
 

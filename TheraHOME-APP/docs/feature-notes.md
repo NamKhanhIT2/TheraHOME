@@ -12422,3 +12422,25 @@ Chủ app test cuộc gọi video trên iPhone 11 Pro Max (test14) và iPhone 15
 - **Sửa:** `src/lib/modalSafeArea.ts` → `useModalSafeArea()` lấy giá trị lớn hơn giữa context và `initialWindowMetrics` (cùng cách `community/create` đã làm). Nút thu nhỏ + tên/giờ là một hàng `topChrome` nằm NGOÀI lớp padding, ở `top: inset + 8`; tên dừng trước khung camera nhỏ (`PIP_WIDTH + 8`). Dòng mạng yếu ở `inset + 60`. Lớp nội dung là `View` thường với padding tự tính (trên/dưới/trái/phải), không còn `SafeAreaView`, để inset chỉ cộng một lần trên mọi nền tảng.
 - **Phát hành:** OTA cho cả runtime 1.0.8 (từ `main`) và 1.0.7 (từ `ba6de56` + đúng 3 file này, worktree tạm). Không cần build.
 - **Chưa xử lý:** thanh cuộc gọi thu nhỏ (`OngoingCallBar`, `top: insets.top + 6`) vẫn nổi đè lên header của màn hình bên dưới khi thu nhỏ cuộc gọi — đúng thiết kế hiện tại, chưa có yêu cầu đổi.
+
+## 2026-12-19 — Log Ingestion: app thôi đọc lại dữ liệu của khách mỗi lần mở lại
+
+- **Vì sao:** Log Ingestion (gói Free 1 GB/kỳ, vượt là dự án ngừng phục vụ) tính theo SỐ lượt gọi, mỗi lượt một dòng log. Chủ app hỏi cái gì đang tốn. Đo bằng hiệu hai lần chụp `pg_stat_statements` (16/12 16:06 → 19/12 10:04, 66 giờ): 33.240 lượt của khách (~12.100/ngày), service_role ~160/ngày, cron ~916 lần/ngày (~1.830 dòng). Vậy thủ phạm là app, không phải cron hay edge function.
+- **Nguyên nhân:** `staleTime` mặc định 0 + `focusManager` nên mỗi lần quay lại app là đọc lại hết. `products` (có 5 phút) bị gọi 496 lượt, `user_programs` (không có) trên cùng màn hình 1.762 lượt.
+- **Đo trên simulator, cùng kịch bản, đếm qua proxy localhost:**
+
+  | Thao tác | Trước | Sau |
+  |---|---|---|
+  | Mở app | 36 | 28 |
+  | Rời app rồi quay lại ×5 | 60 | 10 |
+  | Lộ trình ↔ Trang chủ ×2 | 18 | 11 |
+  | Vào Hồ sơ rồi ra | 7 | 2 |
+  | Kéo thanh thông báo rồi đóng | 43 | 0 |
+
+- **`src/lib/queryFreshness.ts`:** dữ liệu của chính khách (chương trình, ngày tập, mức đau, nước, khảo sát, khoá giai đoạn) dùng lại 5 phút. KHÔNG dùng lại khi: qua 0h (ngày tập tính lúc đọc), dữ liệu lấy từ bản lưu trên máy (tắt hẳn mở lại luôn hỏi máy chủ — đúng câu CSKH hay dặn), hoặc khách chưa có thiết bị nào (CSKH vừa kích hoạt hộ là thấy ngay). Hồ sơ chỉ 60 giây vì có cờ `locked`.
+- **Luật khi thêm mutation:** ghi vào các bảng trên thì PHẢI `invalidateQueries`, nếu không khách chờ tới 5 phút mới thấy.
+- **Không được đặt `staleTime` cho query đi cùng `useRealtimeSync`** (chat, cuộc gọi, thông báo). Hook đó dựa vào mặc định 0.
+- **iOS `inactive` không còn tính là rời app** (`app/_layout.tsx`): thanh thông báo, Control Center, bảng hỏi quyền đều bắn `inactive`. `useRealtimeSync` đổi theo: chỉ bỏ qua lần đọc bù khi app thật sự từ `background` quay lại.
+- **Trang chủ** gọi `useCommunityPosts(undefined, { live: false })`: nó chỉ lấy bài chính thức, trước đây nghe mọi lượt thả tim của cả cộng đồng.
+- **Video bài tập (Mux)** báo tiến độ mỗi 3 phút thay vì 1 phút, và chỉ báo khi tạm dừng quá 5 giây (mạng khựng và tua cũng bắn "tạm dừng"). Rời màn hình, rời app, hết bài và mốc 5 phút vẫn báo ngay.
+- **Test:** `npm run test:freshness`.

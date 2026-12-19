@@ -269,7 +269,7 @@ export default function HomeScreen() {
   const isStaff = useIsStaff(userId);
   const notificationsQuery = useNotifications(userId);
   const notifications = notificationsQuery.data ?? [];
-  const officialPostsQuery = useCommunityPosts();
+  const officialPostsQuery = useCommunityPosts(undefined, { live: false });
   const unreadCount = notifications.filter((n) => !n.read).length;
   useEffect(() => {
     void Notifications.setBadgeCountAsync(unreadCount).catch(() => {});

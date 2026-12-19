@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { ownDataStaleTime } from '@/lib/queryFreshness';
 import { useAppStore } from '@/store/useAppStore';
 import type { Json } from '@/types/database';
 
@@ -49,6 +50,7 @@ export function usePhaseQuiz(phaseId: string | undefined) {
       });
     },
     enabled: !!phaseId,
+    staleTime: ownDataStaleTime,
   });
 }
 
@@ -75,6 +77,7 @@ export function useQuizAttempt(userId: string | undefined, phaseId: string | und
       return { score: data.score, totalQuestions: data.total_questions, completedAt: data.completed_at };
     },
     enabled: !!userId && !!phaseId,
+    staleTime: ownDataStaleTime,
   });
 }
 
@@ -100,6 +103,7 @@ export function useQuizResolvedMap(userId: string | undefined, phaseIds: string[
       return map;
     },
     enabled: !!userId && phaseIds.length > 0,
+    staleTime: ownDataStaleTime,
   });
 }
 

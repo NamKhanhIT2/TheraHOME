@@ -96,6 +96,10 @@ export function useProfile(userId: string | undefined) {
       };
     },
     enabled: !!userId,
+    // One minute, not the five the other own-data queries get: this row
+    // carries `locked`/`expires_at`, and the server writes to it too (Apple's
+    // name on first sign-in, staff edits), where nothing here can invalidate.
+    staleTime: 60_000,
   });
 }
 

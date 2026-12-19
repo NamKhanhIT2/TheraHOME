@@ -18,6 +18,7 @@ import { useAppStore, type AppLanguage } from '@/store/useAppStore';
 import { useMarket, type StoreMarket } from '@/hooks/useMarket';
 import { translate, type TranslationKey } from '@/lib/i18n';
 import { errorMessage } from '@/lib/errorMessage';
+import { ownDataStaleTime } from '@/lib/queryFreshness';
 
 export type PostType = 'text' | 'image' | 'progress' | 'exercise' | 'checkin';
 export type PostReaction = 'heart' | 'like' | 'haha' | 'celebrate' | 'support';
@@ -271,14 +272,21 @@ export const DEFAULT_POSTS_PAGE_SIZE = 20;
  * prefix-matches POSTS_KEY for invalidation/optimistic updates elsewhere,
  * e.g. useTogglePostLike's setQueriesData) instead of switching to
  * useInfiniteQuery's paged shape, which would ripple through every mutation
- * that currently does a flat-array optimistic update. */
-export function useCommunityPosts(limit: number = DEFAULT_POSTS_PAGE_SIZE) {
+ * that currently does a flat-array optimistic update.
+ *
+ * `live: false` is for Home, which only takes the official post out of it.
+ * Live, every phone sitting on Home re-read the feed and its reactions each
+ * time anybody in the community reacted to anything, and again on every
+ * return to the app (1,439 requests in 66 hours, 2026-12-19). The Community
+ * tab stays live and shares this cache, so opening it updates Home too. */
+export function useCommunityPosts(limit: number = DEFAULT_POSTS_PAGE_SIZE, { live = true }: { live?: boolean } = {}) {
   const reactionRefetch = useRef<ReturnType<typeof setTimeout> | null>(null);
   const queryClient = useQueryClient();
   const channelId = useRef(`community_posts_${Math.random().toString(36).slice(2)}`);
   const market = useMarket();
 
   useEffect(() => {
+    if (!live) return;
     const channel = supabase
       .channel(channelId.current)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'community_posts' }, () => {
@@ -302,10 +310,11 @@ export function useCommunityPosts(limit: number = DEFAULT_POSTS_PAGE_SIZE) {
       if (reactionRefetch.current) clearTimeout(reactionRefetch.current);
       supabase.removeChannel(channel);
     };
-  }, [queryClient]);
+  }, [queryClient, live]);
 
   return useQuery({
     queryKey: [...POSTS_KEY, limit, market],
+    staleTime: live ? 0 : ownDataStaleTime,
     // Growing the limit must keep the current feed visible while the next
     // batch arrives. Without this, every onEndReached swaps the list back to
     // the full-screen skeleton because the query key changed.

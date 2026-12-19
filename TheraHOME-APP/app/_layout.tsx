@@ -704,6 +704,12 @@ export default function RootLayout() {
   // one bound to a dead module instance.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
+      // 'inactive' (iOS only) is not leaving: it is the notification shade,
+      // Control Center, a system sheet or a permission prompt over an app
+      // that is still running. Counting it made every one of those re-read
+      // the whole screen from the server. Really leaving goes on to
+      // 'background'.
+      if (state === 'inactive') return;
       focusManager.setFocused(state === 'active');
     });
     return () => sub.remove();

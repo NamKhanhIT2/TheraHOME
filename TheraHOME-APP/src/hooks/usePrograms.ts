@@ -9,6 +9,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { localizePhaseName, localizeProductName } from '@/lib/adminContent';
 import { useMarket, type StoreMarket } from '@/hooks/useMarket';
 import { resolveMuxPlaybackId } from '@/lib/lessonWatch';
+import { ownDataStaleTime, ownListStaleTime } from '@/lib/queryFreshness';
 
 /** Resolves a day's market-specific video/support-tools link, falling back
  * to the VN value if the viewer's own market hasn't been filled in yet —
@@ -197,6 +198,7 @@ export function useActivatedPrograms(userId: string | undefined) {
       });
     },
     enabled: !!userId && productsQuery.isSuccess,
+    staleTime: ownListStaleTime,
   });
 }
 
@@ -215,6 +217,7 @@ export function useDefaultProductId(userId: string | undefined) {
       return data;
     },
     enabled: !!userId,
+    staleTime: ownDataStaleTime,
   });
 }
 
@@ -305,6 +308,7 @@ export function useProgramDays(userProgramId: string | undefined, productId: str
       return rows.sort((a, b) => a.id - b.id);
     },
     enabled: !!userProgramId && phasesQuery.isSuccess,
+    staleTime: ownDataStaleTime,
   });
 }
 
@@ -357,6 +361,7 @@ export function useCatalogProgramDays(productId: string | undefined, userProgram
       }));
     },
     enabled: !!productId,
+    staleTime: ownDataStaleTime,
   });
 }
 
@@ -390,6 +395,7 @@ export function usePainLogs(userProgramId: string | undefined) {
         .map((r) => ({ day: r.program_days?.day_number ?? 0, score: r.score }));
     },
     enabled: !!userProgramId,
+    staleTime: ownDataStaleTime,
   });
 }
 

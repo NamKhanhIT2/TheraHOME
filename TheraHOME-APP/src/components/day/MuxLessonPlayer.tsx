@@ -13,10 +13,16 @@
 //
 // REQUEST BUDGET. This project's ceiling is the NUMBER of requests, not
 // their size (docs/feature-notes.md, 2026-11-03). Progress is therefore sent
-// on the moments that matter — pause, end, leaving the app, leaving the
-// screen — plus once a minute while playing, so a killed app loses at most
-// a minute. A send with nothing new in it is skipped. Do not lower the
-// interval without redoing that sum.
+// on the moments that matter — a pause that lasts, the end, the 5 minutes
+// that complete the day, leaving the app, leaving the screen — plus every
+// three minutes while playing, for the app that dies without any of those.
+// A send with nothing new in it is skipped.
+//
+// It was once a minute and on every pause until 2026-12-19: 3,009 requests
+// in under three days for 134 openings, the largest single line in the
+// project's log quota. The player also says "paused" each time the stream
+// stalls or the customer scrubs, which is what PAUSE_SETTLE_MS waits out.
+// Do not lower either without redoing that sum.
 //
 // WATCHING BIGGER (owner, 2026-12-04: "không xoay ngang được như weblink",
 // "kiểm tra lại kỹ các luồng"). Every screen is locked to portrait
@@ -60,7 +66,9 @@ import { supabase } from '@/lib/supabase';
 import { useI18n } from '@/lib/i18n';
 import { createWatchTracker, muxPosterUrl, muxStreamUrl, requiredWatchSec, resumePosition } from '@/lib/lessonWatch';
 
-const SEND_EVERY_MS = 60_000;
+const SEND_EVERY_MS = 3 * 60_000;
+/** A pause shorter than this is a stall or a scrub, not a stop. */
+const PAUSE_SETTLE_MS = 5_000;
 
 export interface MuxLessonPlayerProps {
   playbackId: string;
@@ -238,6 +246,7 @@ export function MuxLessonPlayer({ playbackId, userProgramId, programDayId, onSta
   }, [player, tracker, userProgramId, programDayId, playbackId]);
   const sendRef = useRef(send);
   sendRef.current = send;
+  const pauseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEventListener(player, 'timeUpdate', ({ currentTime }) => {
     tracker.tick(currentTime, playingRef.current);
@@ -256,6 +265,10 @@ export function MuxLessonPlayer({ playbackId, userProgramId, programDayId, onSta
 
   useEventListener(player, 'playingChange', ({ isPlaying }) => {
     playingRef.current = isPlaying;
+    if (pauseTimer.current) {
+      clearTimeout(pauseTimer.current);
+      pauseTimer.current = null;
+    }
     if (isPlaying) {
       if (!startedRef.current) {
         startedRef.current = true;
@@ -264,10 +277,14 @@ export function MuxLessonPlayer({ playbackId, userProgramId, programDayId, onSta
       }
       return;
     }
-    // Close the open reading, then report: a pause is the commonest way a
-    // session ends, and the next thing may be the app being swiped away.
+    // Close the open reading, then report once it has really stopped. The
+    // app being swiped away straight after a pause is still covered: that
+    // goes through the AppState listener below, which sends at once.
     tracker.tick(player.currentTime, false);
-    send();
+    pauseTimer.current = setTimeout(() => {
+      pauseTimer.current = null;
+      sendRef.current();
+    }, PAUSE_SETTLE_MS);
   });
 
   useEventListener(player, 'playToEnd', send);
@@ -290,6 +307,7 @@ export function MuxLessonPlayer({ playbackId, userProgramId, programDayId, onSta
     });
     return () => {
       clearInterval(timer);
+      if (pauseTimer.current) clearTimeout(pauseTimer.current);
       sub.remove();
       send();
     };

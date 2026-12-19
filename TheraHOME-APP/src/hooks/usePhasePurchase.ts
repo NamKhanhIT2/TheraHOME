@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { useIAP, ErrorCode, getAvailablePurchases as fetchOwnedPurchases, type Purchase } from 'react-native-iap';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { ownDataStaleTime } from '@/lib/queryFreshness';
 import { invokeFunction } from '@/lib/invokeFunction';
 
 /** Which phases (by id) this user has a non-revoked verified purchase for,
@@ -22,6 +23,7 @@ export function usePhasePurchases(userId: string | undefined) {
       return new Map(data.map((r) => [r.phase_id, r.purchased_at as string]));
     },
     enabled: !!userId,
+    staleTime: ownDataStaleTime,
   });
 }
 
