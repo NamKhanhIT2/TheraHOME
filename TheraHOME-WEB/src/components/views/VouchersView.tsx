@@ -4,7 +4,7 @@
 // voucher code, announced by an inbox notification + push, which they enter
 // in the app's order form. See src/lib/vouchers.ts and the migration
 // TheraHOME-APP/supabase/migrations/202612102330_gift_vouchers.sql.
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Badge, FieldLabel, GhostBtn, inputStyle, PillTabs, PrimaryBtn, SectionCard } from "@/components/ui/primitives";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
@@ -176,12 +176,33 @@ export function VouchersView() {
     fetchVoucherCampaigns().then(setCampaigns).catch(() => pushToast("Không thể tải danh sách voucher"));
   }
   useEffect(reload, []);
+  // The list only changes on its own when the dispatcher picks up a campaign
+  // that has come due, so re-read it only then, and only while the tab is
+  // being looked at. It used to re-read every 30 s regardless: 2.880 requests
+  // a day for each console tab left open on this page (2026-12-16). Coming
+  // back to the tab re-reads once, which also catches another staff member's edit.
+  const campaignsRef = useRef<VoucherCampaign[] | null>(null);
+  useEffect(() => {
+    campaignsRef.current = campaigns;
+  }, [campaigns]);
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setClock(Date.now());
-      reload();
+      const now = Date.now();
+      setClock(now);
+      if (document.visibilityState !== "visible") return;
+      const waiting = campaignsRef.current?.some(
+        (campaign) => campaign.status === "processing" || (campaign.status === "scheduled" && campaign.enabled && campaign.sendAt != null && new Date(campaign.sendAt).getTime() <= now),
+      );
+      if (waiting) reload();
     }, 30_000);
-    return () => window.clearInterval(timer);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") reload();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
   useEffect(() => {
     fetchVoucherProducts().then(setProducts).catch(() => {});

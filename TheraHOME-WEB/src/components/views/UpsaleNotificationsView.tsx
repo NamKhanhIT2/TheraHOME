@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { cancelUpsellCampaign, createUpsellCampaigns, fetchRoutineProducts, fetchUpsellCampaigns } from "@/lib/db";
 import type { UpsellCampaign } from "@/lib/db";
 import { Badge, FieldLabel, GhostBtn, inputStyle, PrimaryBtn, SectionCard, PillTabs } from "@/components/ui/primitives";
@@ -90,12 +90,33 @@ export function UpsaleNotificationsView() {
     fetchUpsellCampaigns().then(setCampaigns).catch(() => pushToast("Không thể tải lịch Upsale"));
   }
   useEffect(reload, []);
+  // The list only changes on its own when the dispatcher picks up a campaign
+  // that has come due, so re-read it only then, and only while the tab is
+  // being looked at. It used to re-read every 30 s regardless: 2.880 requests
+  // a day for each console tab left open on this page (2026-12-16). Coming
+  // back to the tab re-reads once, which also catches another staff member's edit.
+  const campaignsRef = useRef<UpsellCampaign[] | null>(null);
+  useEffect(() => {
+    campaignsRef.current = campaigns;
+  }, [campaigns]);
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setClock(Date.now());
-      reload();
+      const now = Date.now();
+      setClock(now);
+      if (document.visibilityState !== "visible") return;
+      const waiting = campaignsRef.current?.some(
+        (campaign) => campaign.status === "processing" || (campaign.status === "scheduled" && new Date(campaign.scheduledFor).getTime() <= now),
+      );
+      if (waiting) reload();
     }, 30_000);
-    return () => window.clearInterval(timer);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") reload();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
   useEffect(() => {
     fetchRoutineProducts()
