@@ -302,8 +302,13 @@ export function MuxLessonPlayer({ playbackId, userProgramId, programDayId, onSta
     const timer = setInterval(() => {
       if (playingRef.current) send();
     }, SEND_EVERY_MS);
+    // iOS says 'inactive' and then 'background' for one departure; the first
+    // is enough, and it is the only one a swipe-to-kill is sure to give.
+    let away = false;
     const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') send();
+      const leaving = state !== 'active' && !away;
+      away = state !== 'active';
+      if (leaving) send();
     });
     return () => {
       clearInterval(timer);
